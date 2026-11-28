@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dross/thread/operation_queue.h"
+#include "dross/thread/runloop.h"
 #include "thread/time_source.h"
 
 #include <chrono>
@@ -25,6 +26,11 @@ public:
     static std::expected<operation_queue, error> make(std::size_t max_concurrency,
                                                       std::shared_ptr<const time_source> source,
                                                       std::chrono::milliseconds idle);
+
+    // A queue like main(), on loop rather than the main thread's, whose
+    // waits read the time and wait through source. It stops as any queue
+    // made by create() does.
+    static operation_queue make_on(runloop loop, std::shared_ptr<const time_source> source);
 
     // A reference to a queue that does not keep it alive. lock() makes a
     // handle for as long as it is held, so a queue whose last other handle

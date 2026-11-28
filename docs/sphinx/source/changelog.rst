@@ -103,6 +103,11 @@ Added
   which report a time point or a duration that ``system_clock`` cannot
   hold as ``std::nullopt``
 
+- ``operation_queue::main()``, a queue that runs its tasks one at a time
+  on the main thread's run loop, each as a task of its own there, so the
+  loop's other work runs between them. It never stops, and a run of the
+  loop from inside one of its tasks does not start the next one
+
 Changed
 ~~~~~~~
 

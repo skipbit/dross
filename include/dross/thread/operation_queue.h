@@ -54,7 +54,9 @@ struct operation_options final {
  * higher priority first and otherwise in the order they were submitted.
  *
  * Where runloop and thread aim work at one particular thread, a queue hands
- * it to whichever of its workers is free. Each worker is a dross::thread
+ * it to whichever of its workers is free. main() is the exception: it runs
+ * its tasks on the main thread, as described there, and what is said here of
+ * workers does not apply to it. Each worker is a dross::thread
  * running its own run loop, so a task can use thread::current() and
  * runloop::current() as the way back to its worker, and install a timer on
  * it, the same as on any other thread dross started.
@@ -146,6 +148,23 @@ public:
      * Starts no worker; the first task does.
      */
     [[nodiscard]] static std::expected<operation_queue, error> create(std::size_t max_concurrency);
+
+    /**
+     * @brief Get a handle to the main queue, whose tasks run on the main
+     * thread.
+     * @return A handle to the main queue, the same queue on every call
+     *
+     * Callable from any thread. The main queue runs its tasks one at a
+     * time on runloop::main(), so they run only while the main thread runs
+     * that loop. Each task runs as a task of its own on the loop, so the
+     * loop's other work runs between them. A run of the loop from inside
+     * one of its tasks does not start the next one.
+     *
+     * The main queue never stops: no handle going stops it. max_concurrency()
+     * is 1. enqueue() refuses a task with operation_errc::queue_stopped once
+     * the main thread has ended.
+     */
+    static operation_queue main();
 
     /**
      * @brief Copy constructor, giving another handle to the same queue.

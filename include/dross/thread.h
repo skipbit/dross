@@ -15,7 +15,9 @@
  * workers is free, up to a set number of them. Its workers keep a loop too,
  * so the way back works from them as well. Where the caller would rather
  * wait for what the work returns than have it sent back, enqueue() hands
- * back an operation_result to wait on and read.
+ * back an operation_result to wait on and read. operation_queue::main()
+ * runs its tasks on the main thread instead, one at a time, on the main
+ * thread's loop.
  *
  * Usage:
  * @code
@@ -52,7 +54,7 @@
  *   keeps it alive once installed, not the handle
  * - dross::operation_queue is the same kind of handle; the last one going
  *   stops the queue accepting tasks, and its workers end once they have run
- *   what is left
+ *   what is left. The main queue never stops
  *
  * Errors:
  * - perform() returns false when the task cannot be queued, which the

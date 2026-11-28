@@ -212,6 +212,15 @@ protected:
         return std::nullopt;
     }
 
+    // Whether a task is waiting in one of the lists. Called with _mutex
+    // held.
+    bool has_ready() const
+    {
+        return std::any_of(_tasks.begin(), _tasks.end(), [](const auto& tasks) {
+            return (! tasks.empty());
+        });
+    }
+
     // Marks a task finished and counts it off every task that runs after
     // it; those it was the last for become ready.
     void done(const entry& finished)
@@ -549,6 +558,88 @@ private:
     std::uint64_t _next_worker{ 0 };
 };
 
+// Runs a queue's tasks one at a time on one run loop, one task to each task
+// it performs there, so other work on the loop runs between them. It keeps
+// at most one such task on the loop, and none while a task of the queue is
+// running, so a run of the loop from inside a task does not start the next
+// one; the task's end performs another when tasks are left.
+class single_loop final : public backlog {
+public:
+    single_loop(runloop loop, std::shared_ptr<const time_source> source)
+        : backlog{ 1, std::move(source) }
+        , _loop{ std::move(loop) }
+    {
+    }
+
+private:
+    // A loop whose thread has ended runs nothing more.
+    bool able_to_run() override
+    {
+        return (! runloop_access::finished(_loop));
+    }
+
+    void became_ready() override
+    {
+        schedule();
+    }
+
+    // Tasks left once the queue has stopped still run, so nothing changes.
+    void stopped() override
+    {
+    }
+
+    bool runs_on_this_thread() const override
+    {
+        return (_loop == runloop::current());
+    }
+
+    // Performs a task on the loop that runs the next one, unless one is
+    // already there or a task is running. Called with _mutex held.
+    void schedule()
+    {
+        if (_scheduled || _running) {
+            return;
+        }
+        _scheduled = _loop.perform([self = std::static_pointer_cast<single_loop>(shared_from_this())]() {
+            self->run_next();
+        });
+    }
+
+    // Runs the task of the highest priority waiting, and then schedules the
+    // next, even when the task throws.
+    void run_next()
+    {
+        std::optional<entry> next;
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            _scheduled = false;
+            next = take();
+            if (! next) {
+                return;
+            }
+            _running = true;
+        }
+
+        const struct finish_running final {
+            single_loop& owner;
+            ~finish_running()
+            {
+                const std::lock_guard<std::mutex> guard{ owner._mutex };
+                owner._running = false;
+                if (owner.has_ready()) {
+                    owner.schedule();
+                }
+            }
+        } finishing{ *this };
+        next->run();
+        done(*next);
+    }
+
+    runloop _loop;
+    bool _scheduled{ false };
+    bool _running{ false };
+};
+
 }  // namespace
 
 class operation_queue::storage final {
@@ -557,6 +648,9 @@ public:
     static std::expected<std::shared_ptr<storage>, error> make(std::size_t max_concurrency,
                                                                std::shared_ptr<const time_source> source,
                                                                std::chrono::milliseconds idle);
+
+    // A queue that runs its tasks one at a time on loop.
+    static std::shared_ptr<storage> make_on(runloop loop, std::shared_ptr<const time_source> source);
 
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
@@ -583,6 +677,11 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
     } catch (const std::bad_alloc&) {
         return std::unexpected(error{ std::errc::not_enough_memory });
     }
+}
+
+std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(runloop loop, std::shared_ptr<const time_source> source)
+{
+    return std::make_shared<storage>(std::make_shared<single_loop>(std::move(loop), std::move(source)));
 }
 
 operation_queue::storage::storage(std::shared_ptr<backlog> work) noexcept
@@ -624,6 +723,14 @@ operation_queue::operation_queue(std::shared_ptr<storage> store) noexcept
 std::expected<operation_queue, error> operation_queue::create(std::size_t max_concurrency)
 {
     return operation_queue_access::make(max_concurrency, time_source::steady());
+}
+
+operation_queue operation_queue::main()
+{
+    // Never destroyed, so it never stops, for the same reason as
+    // runloop::main() and built on first use like it.
+    static const std::shared_ptr<storage>* const the_queue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
+    return operation_queue{ *the_queue };
 }
 
 operation_queue::operation_queue(const operation_queue& other) = default;
@@ -670,6 +777,11 @@ std::expected<operation_queue, error> operation_queue_access::make(std::size_t m
     return operation_queue::storage::make(max_concurrency, std::move(source), idle).transform([](std::shared_ptr<operation_queue::storage> store) {
         return operation_queue{ std::move(store) };
     });
+}
+
+operation_queue operation_queue_access::make_on(runloop loop, std::shared_ptr<const time_source> source)
+{
+    return operation_queue{ operation_queue::storage::make_on(std::move(loop), std::move(source)) };
 }
 
 operation_queue_access::weak_queue operation_queue_access::weaken(const operation_queue& queue)
