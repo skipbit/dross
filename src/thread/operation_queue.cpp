@@ -49,21 +49,17 @@ std::uint64_t next_queue_number() noexcept
     return last.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-// What the workers share with the queue's handles: the tasks waiting to run,
-// the ones running, and the workers themselves. The workers hold it, not the
-// handles' storage, so the handles going does not take it from a worker
-// still running. It starts a worker when a task is ready and every worker
-// it has is busy, up to max_concurrency, and holds a handle to each until
-// that worker leaves.
-class backlog final : public std::enable_shared_from_this<backlog> {
+// What runs a queue's tasks shares with the queue's handles: the tasks
+// waiting to run, the ones running, and what runs them. What runs them holds
+// it, not the handles' storage, so the handles going does not take it from a
+// task still running. How the tasks run is up to the class derived from it,
+// which takes them with take() and reports each with done().
+class backlog : public std::enable_shared_from_this<backlog> {
 public:
-    backlog(std::size_t max_concurrency, std::shared_ptr<const time_source> source, std::chrono::milliseconds idle)
-        : _source{ std::move(source) }
-        , _number{ next_queue_number() }
-        , _max_concurrency{ max_concurrency }
-        , _idle{ idle }
-    {
-    }
+    backlog(const backlog& other) = delete;
+    backlog& operator=(const backlog& other) = delete;
+
+    virtual ~backlog() = default;
 
     // Queues task for the workers, with a result its return value fills
     // in. The task is wrapped before _mutex is taken, and a task not
@@ -84,10 +80,10 @@ public:
         if (! _accepting) {
             return std::unexpected(error(operation_errc::queue_stopped));
         }
-        // With no worker, a task accepted could never run. One cancelled as
-        // it is accepted never runs, so it needs none.
+        // A task cancelled as it is accepted never runs, so it needs nothing
+        // to run it.
         const bool cancelled = any_cancelled(options.after);
-        if ((! cancelled) && _workers.empty() && (! start_worker())) {
+        if ((! cancelled) && (! able_to_run())) {
             return std::unexpected(error(operation_errc::queue_stopped));
         }
         operation_result result = operation_access::make(_source, _number);
@@ -129,28 +125,19 @@ public:
         return true;
     }
 
-    // Stops accepting and wakes every worker, so one with nothing left on
-    // its loop leaves at once rather than at the end of its idle wait. The
-    // wake is queued under _mutex, so a worker still here has it ahead of
-    // the check that lets it leave.
+    // Stops accepting tasks.
     void stop()
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         _accepting = false;
-        for (auto& [id, worker] : _workers) {
-            worker.handle.perform([]() {
-                runloop::current().quit();
-            });
-        }
+        stopped();
     }
 
-    // Whether the calling thread is one of the workers.
-    bool on_a_worker()
+    // Whether the calling thread is one that runs this queue's tasks.
+    bool on_its_thread()
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
-        return std::any_of(_workers.begin(), _workers.end(), [](const auto& worker) {
-            return worker.second.handle.is_current();
-        });
+        return runs_on_this_thread();
     }
 
     std::size_t max_concurrency() const noexcept
@@ -179,7 +166,14 @@ public:
         return settled();
     }
 
-private:
+protected:
+    backlog(std::size_t max_concurrency, std::shared_ptr<const time_source> source)
+        : _source{ std::move(source) }
+        , _number{ next_queue_number() }
+        , _max_concurrency{ max_concurrency }
+    {
+    }
+
     // A task in the list, with its place in the order tasks were accepted
     // and the result it fills in. The task is behind a pointer, so moving an
     // entry under _mutex runs none of the task's own code, and what the move
@@ -204,6 +198,59 @@ private:
         std::size_t remaining;
     };
 
+    // The first task of the highest priority waiting, or none once every
+    // list is empty. Called with _mutex held.
+    std::optional<entry> take()
+    {
+        for (auto tasks = _tasks.rbegin(); tasks != _tasks.rend(); ++tasks) {
+            if (! tasks->empty()) {
+                entry next = std::move(tasks->front());
+                tasks->pop_front();
+                return next;
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Marks a task finished and counts it off every task that runs after
+    // it; those it was the last for become ready.
+    void done(const entry& finished)
+    {
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            _unfinished.erase(finished.order);
+            for (const std::uint64_t order : take_dependent_orders(finished.result.id())) {
+                const auto found = _waiting.find(order);
+                // Gone once cancelled.
+                if ((found != _waiting.end()) && (--found->second.remaining == 0)) {
+                    waiting ready = std::move(found->second);
+                    _waiting.erase(found);
+                    make_ready(std::move(ready.task), ready.priority);
+                }
+            }
+        }
+        _settled.notify_all();
+    }
+
+    // How the queue reads the time and waits.
+    const std::shared_ptr<const time_source>& source() const noexcept
+    {
+        return _source;
+    }
+
+    // Each of these is called with _mutex held.
+    // Whether a task accepted now will run; makes it so if it can.
+    virtual bool able_to_run() = 0;
+    // A task has been added to the list of its priority.
+    virtual void became_ready() = 0;
+    // The queue has stopped accepting tasks.
+    virtual void stopped() = 0;
+    virtual bool runs_on_this_thread() const = 0;
+
+    std::mutex _mutex;
+    bool _accepting{ true };
+
+private:
     // Whether every result in after was made by this queue.
     bool all_from_here(const std::vector<operation_result>& after) const
     {
@@ -253,153 +300,11 @@ private:
         }
     }
 
-    // A worker, its loop, and whether it has a sweep on that loop.
-    struct worker final {
-        thread handle;
-        runloop loop;
-        bool sweeping;
-
-        // Free to take a task at once: no sweep, and nothing else running
-        // on its loop.
-        bool free() const
-        {
-            return ((! sweeping) && (! runloop_access::running_work(loop)));
-        }
-    };
-
-    // Adds a task to the list of its priority and hands a sweep to every
-    // worker that has none, starting one first when no worker is free and
-    // the queue is still below max_concurrency. A sweep keeps taking
-    // until every list is empty, so an existing one reaches the task too.
-    // Every idle worker gets one, not just the first, since a worker with
-    // no sweep may still be busy running something else on its loop.
-    // Whichever gets there first takes the task, and the rest find the
-    // lists empty. Called with _mutex held. Once the queue has stopped no
-    // worker is started, as the worker whose done() made the task ready
-    // takes it as it sweeps.
+    // Adds a task to the list of its priority. Called with _mutex held.
     void make_ready(entry task, operation_priority priority)
     {
         _tasks[static_cast<std::size_t>(priority)].push_back(std::move(task));
-
-        const bool none_free = std::none_of(_workers.begin(), _workers.end(), [](const auto& each) {
-            return each.second.free();
-        });
-        if (none_free && _accepting && (_workers.size() < _max_concurrency)) {
-            // A worker that does not start leaves the task to the others.
-            start_worker();
-        }
-        for (auto& [id, each] : _workers) {
-            if (! each.sweeping) {
-                each.sweeping = true;
-                each.handle.perform(sweep(id));
-            }
-        }
-    }
-
-    // Starts a worker with no sweep yet; false when the system will not
-    // start one. Called with _mutex held, which the new thread does not
-    // take before it is started.
-    bool start_worker()
-    {
-        const std::uint64_t id = _next_worker++;
-        auto started = thread_access::start([self = shared_from_this(), id]() {
-            self->serve(id);
-        }, _source);
-        if (! started) {
-            return false;
-        }
-        runloop loop = thread_access::loop(*started);
-        _workers.emplace(id, worker{ std::move(*started), std::move(loop), false });
-        return true;
-    }
-
-    // The body of a worker: runs its loop, which takes its sweeps, until it
-    // leaves.
-    void serve(std::uint64_t id)
-    {
-        runloop loop = runloop::current();
-        for (;;) {
-            const std::size_t ran = loop.run_for(_idle);
-            if (leave(id, ran, loop)) {
-                return;
-            }
-        }
-    }
-
-    // Lets the worker go once it has been idle for a whole wait, or at once
-    // after the queue has stopped, as long as nothing is queued on its loop
-    // and no timer is installed there. Its handle is dropped once _mutex is
-    // released. Called between waits, when no sweep is running on it.
-    bool leave(std::uint64_t id, std::size_t ran, const runloop& loop)
-    {
-        std::optional<thread> gone;
-        {
-            const std::lock_guard<std::mutex> guard{ _mutex };
-            if (_accepting && (ran > 0)) {
-                return false;
-            }
-            if ((loop.pending_count() > 0) || (loop.timer_count() > 0)) {
-                return false;
-            }
-            const auto found = _workers.find(id);
-            if (found != _workers.end()) {
-                gone = std::move(found->second.handle);
-                _workers.erase(found);
-            }
-        }
-        return true;
-    }
-
-    std::function<void()> sweep(std::uint64_t id)
-    {
-        return [self = shared_from_this(), id]() {
-            self->run_until_empty(id);
-        };
-    }
-
-    void run_until_empty(std::uint64_t id)
-    {
-        while (auto next = take(id)) {
-            next->run();
-            done(*next);
-        }
-    }
-
-    // The first task of the highest priority waiting, or none once every
-    // list is empty, which also clears this worker's sweep so the next
-    // enqueue() hands it another.
-    std::optional<entry> take(std::uint64_t id)
-    {
-        const std::lock_guard<std::mutex> guard{ _mutex };
-        for (auto tasks = _tasks.rbegin(); tasks != _tasks.rend(); ++tasks) {
-            if (! tasks->empty()) {
-                entry next = std::move(tasks->front());
-                tasks->pop_front();
-                return next;
-            }
-        }
-        _workers.at(id).sweeping = false;
-        return std::nullopt;
-    }
-
-    // Marks a task finished and counts it off every task that runs after
-    // it; those it was the last for become ready.
-    void done(const entry& finished)
-    {
-        {
-            const std::lock_guard<std::mutex> guard{ _mutex };
-            _unfinished.erase(finished.order);
-            for (const std::uint64_t order : take_dependent_orders(finished.result.id())) {
-                const auto found = _waiting.find(order);
-                // Gone once cancelled.
-                if ((found != _waiting.end()) && (--found->second.remaining == 0)) {
-                    waiting ready = std::move(found->second);
-                    _waiting.erase(found);
-                    make_ready(std::move(ready.task), ready.priority);
-                }
-            }
-        }
-        _settled.notify_all();
+        became_ready();
     }
 
     // The task whose result has id, taken off its list or out of those
@@ -456,10 +361,7 @@ private:
     const std::shared_ptr<const time_source> _source;
     const std::uint64_t _number;
     const std::size_t _max_concurrency;
-    // How long a worker waits with nothing to do before it leaves.
-    const std::chrono::milliseconds _idle;
 
-    std::mutex _mutex;
     std::condition_variable _settled;
     // One list per operation_priority, indexed by its value so the lowest
     // comes first, each in the order its tasks were accepted.
@@ -476,10 +378,175 @@ private:
     std::unordered_map<operation_id, std::vector<std::uint64_t>> _dependents;
     // Every task waiting for results to return before it runs, by order.
     std::map<std::uint64_t, waiting> _waiting;
+};
+
+// Runs a queue's tasks on worker threads of its own. It starts a worker when
+// a task is ready and no worker is free, up to max_concurrency, and holds a
+// handle to each until that worker leaves.
+class worker_pool final : public backlog {
+public:
+    worker_pool(std::size_t max_concurrency, std::shared_ptr<const time_source> source, std::chrono::milliseconds idle)
+        : backlog{ max_concurrency, std::move(source) }
+        , _idle{ idle }
+    {
+    }
+
+private:
+    // A worker, its loop, and whether it has a sweep on that loop.
+    struct worker final {
+        thread handle;
+        runloop loop;
+        bool sweeping;
+
+        // Free to take a task at once: no sweep, and nothing else running
+        // on its loop.
+        bool free() const
+        {
+            return ((! sweeping) && (! runloop_access::running_work(loop)));
+        }
+    };
+
+    // With no worker, a task accepted could never run.
+    bool able_to_run() override
+    {
+        return ((! _workers.empty()) || start_worker());
+    }
+
+    // Hands a sweep to every worker that has none, starting one first when
+    // no worker is free and the queue is still below max_concurrency. A
+    // sweep keeps taking until every list is empty, so an existing one
+    // reaches the task too. Every idle worker gets one, not just the first,
+    // since a worker with no sweep may still be busy running something else
+    // on its loop. Whichever gets there first takes the task, and the rest
+    // find the lists empty. Once the queue has stopped no worker is started,
+    // as the worker whose done() made the task ready takes it as it sweeps.
+    void became_ready() override
+    {
+        const bool none_free = std::none_of(_workers.begin(), _workers.end(), [](const auto& each) {
+            return each.second.free();
+        });
+        if (none_free && _accepting && (_workers.size() < max_concurrency())) {
+            // A worker that does not start leaves the task to the others.
+            start_worker();
+        }
+        for (auto& [id, each] : _workers) {
+            if (! each.sweeping) {
+                each.sweeping = true;
+                each.handle.perform(sweep(id));
+            }
+        }
+    }
+
+    // Wakes every worker, so one with nothing left on its loop leaves at
+    // once rather than at the end of its idle wait. The wake is queued under
+    // _mutex, so a worker still here has it ahead of the check that lets it
+    // leave.
+    void stopped() override
+    {
+        for (auto& [id, worker] : _workers) {
+            worker.handle.perform([]() {
+                runloop::current().quit();
+            });
+        }
+    }
+
+    bool runs_on_this_thread() const override
+    {
+        return std::any_of(_workers.begin(), _workers.end(), [](const auto& worker) {
+            return worker.second.handle.is_current();
+        });
+    }
+
+    std::shared_ptr<worker_pool> self()
+    {
+        return std::static_pointer_cast<worker_pool>(shared_from_this());
+    }
+
+    // Starts a worker with no sweep yet; false when the system will not
+    // start one. Called with _mutex held, which the new thread does not
+    // take before it is started.
+    bool start_worker()
+    {
+        const std::uint64_t id = _next_worker++;
+        auto started = thread_access::start([self = self(), id]() {
+            self->serve(id);
+        }, source());
+        if (! started) {
+            return false;
+        }
+        runloop loop = thread_access::loop(*started);
+        _workers.emplace(id, worker{ std::move(*started), std::move(loop), false });
+        return true;
+    }
+
+    // The body of a worker: runs its loop, which takes its sweeps, until it
+    // leaves.
+    void serve(std::uint64_t id)
+    {
+        runloop loop = runloop::current();
+        for (;;) {
+            const std::size_t ran = loop.run_for(_idle);
+            if (leave(id, ran, loop)) {
+                return;
+            }
+        }
+    }
+
+    // Lets the worker go once it has been idle for a whole wait, or at once
+    // after the queue has stopped, as long as nothing is queued on its loop
+    // and no timer is installed there. Its handle is dropped once _mutex is
+    // released. Called between waits, when no sweep is running on it.
+    bool leave(std::uint64_t id, std::size_t ran, const runloop& loop)
+    {
+        std::optional<thread> gone;
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            if (_accepting && (ran > 0)) {
+                return false;
+            }
+            if ((loop.pending_count() > 0) || (loop.timer_count() > 0)) {
+                return false;
+            }
+            const auto found = _workers.find(id);
+            if (found != _workers.end()) {
+                gone = std::move(found->second.handle);
+                _workers.erase(found);
+            }
+        }
+        return true;
+    }
+
+    std::function<void()> sweep(std::uint64_t id)
+    {
+        return [self = self(), id]() {
+            self->run_until_empty(id);
+        };
+    }
+
+    // Takes and runs tasks until every list is empty, which also clears
+    // this worker's sweep so the next task ready hands it another.
+    void run_until_empty(std::uint64_t id)
+    {
+        for (;;) {
+            std::optional<entry> next;
+            {
+                const std::lock_guard<std::mutex> guard{ _mutex };
+                next = take();
+                if (! next) {
+                    _workers.at(id).sweeping = false;
+                    return;
+                }
+            }
+            next->run();
+            done(*next);
+        }
+    }
+
+    // How long a worker waits with nothing to do before it leaves.
+    const std::chrono::milliseconds _idle;
     // Every worker that has not left, by a number of its own.
     std::map<std::uint64_t, worker> _workers;
     std::uint64_t _next_worker{ 0 };
-    bool _accepting{ true };
 };
 
 }  // namespace
@@ -512,7 +579,7 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
         return std::unexpected(error{ std::errc::invalid_argument });
     }
     try {
-        return std::make_shared<storage>(std::make_shared<backlog>(max_concurrency, std::move(source), idle));
+        return std::make_shared<storage>(std::make_shared<worker_pool>(max_concurrency, std::move(source), idle));
     } catch (const std::bad_alloc&) {
         return std::unexpected(error{ std::errc::not_enough_memory });
     }
@@ -541,7 +608,7 @@ bool operation_queue::storage::cancel(const operation_id& id)
 
 bool operation_queue::storage::wait_for(std::chrono::milliseconds timeout)
 {
-    return _backlog->wait_for(timeout, (! _backlog->on_a_worker()));
+    return _backlog->wait_for(timeout, (! _backlog->on_its_thread()));
 }
 
 std::size_t operation_queue::storage::max_concurrency() const noexcept
