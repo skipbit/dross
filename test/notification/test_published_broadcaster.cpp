@@ -49,7 +49,7 @@ public:
         auto made = dross::unix_transport::connect(dross::path{ path }, *this);
         if (made) {
             _transport = std::move(*made);
-            _transport->start();
+            EXPECT_TRUE(_transport->start().has_value());
         }
     }
 

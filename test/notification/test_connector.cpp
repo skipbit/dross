@@ -111,7 +111,7 @@ public:
         EXPECT_TRUE(made.has_value());
         if (made) {
             _transport = std::move(*made);
-            _transport->start();
+            EXPECT_TRUE(_transport->start().has_value());
         }
     }
 
@@ -188,7 +188,7 @@ TEST_F(connector_test, connects_to_a_peer_that_listens_after_it_started)
 {
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
 
     EXPECT_FALSE(events->wait_for([&] {
         return events->connections_held() > 0;
@@ -206,7 +206,7 @@ TEST_F(connector_test, carries_messages_both_ways)
     peer there{ at("s") };
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(events->wait_for([&] {
         return events->connections_held() == 1;
     }));
@@ -227,7 +227,7 @@ TEST_F(connector_test, drops_what_is_sent_while_not_connected)
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
     link.send(bytes("early"));
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
 
     peer there{ at("s") };
     ASSERT_TRUE(events->wait_for([&] {
@@ -247,7 +247,7 @@ TEST_F(connector_test, connects_again_once_the_peer_has_gone_and_come_back)
     dross::connector link{ place("s"), events };
     {
         peer there{ at("s") };
-        link.start();
+        ASSERT_TRUE(link.start().has_value());
         ASSERT_TRUE(events->wait_for([&] {
             return events->connections_held() == 1;
         }));
@@ -267,7 +267,7 @@ TEST_F(connector_test, reports_a_peer_that_ends_the_connection_in_order_with_no_
     peer there{ at("s") };
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(events->wait_for([&] {
         return events->connections_held() == 1;
     }));
@@ -288,7 +288,7 @@ TEST_F(connector_test, reports_the_reason_given_to_close_and_connects_again)
     peer there{ at("s") };
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(events->wait_for([&] {
         return events->connections_held() == 1;
     }));
@@ -359,7 +359,7 @@ TEST_F(connector_test, connects_again_only_once_the_end_has_been_reported)
     peer there{ at("s") };
     auto events = std::make_shared<slow_to_hear_the_end>();
     dross::connector link{ place("s"), events };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(events->wait_for([&] {
         return events->connections_held() == 1;
     }));
@@ -423,7 +423,7 @@ TEST_F(connector_test, may_be_let_go_from_inside_its_own_event)
     peer there{ at("s") };
     auto events = std::make_shared<letting_go>();
     auto link = std::make_unique<dross::connector>(place("s"), events);
-    link->start();
+    ASSERT_TRUE(link->start().has_value());
     events->hold(std::move(link));
 
     EXPECT_TRUE(events->let_go());
@@ -435,7 +435,7 @@ TEST_F(connector_test, calls_nothing_once_the_layer_above_has_gone)
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), std::weak_ptr<above>{ events } };
     events.reset();
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
 
     EXPECT_TRUE(there.joined());
 }
@@ -561,7 +561,7 @@ TEST(connector_part_test, what_comes_before_connect_returns_is_told_after_connec
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->log_held().size() == 3;
     }));
@@ -579,7 +579,7 @@ TEST(connector_part_test, an_end_before_connect_returns_is_told_after_connected_
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->log_held().size() == 4;
     }));
@@ -596,7 +596,7 @@ TEST(connector_part_test, a_failed_try_is_not_told_and_is_tried_again)
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->log_held().size() == 1;
     }));
@@ -614,7 +614,7 @@ TEST(connector_part_test, nothing_is_told_once_the_connector_is_gone)
     });
     auto above = std::make_shared<told>();
     auto link = std::make_unique<dross::connector>(part, above);
-    link->start();
+    ASSERT_TRUE(link->start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->log_held().size() == 1;
     }));
@@ -643,7 +643,7 @@ TEST(connector_part_test, what_a_part_tells_from_its_own_thread_while_connect_re
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->log_held().size() >= 103;
     }));
@@ -668,7 +668,7 @@ void tell_after_the_end()
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     (void)above->wait_for([] {
         return false;
     });
@@ -683,7 +683,7 @@ void connect_to_nothing()
     });
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
-    link.start();
+    ASSERT_TRUE(link.start().has_value());
     (void)above->wait_for([] {
         return false;
     });
@@ -759,7 +759,7 @@ TEST(connector_part_test, the_layer_above_may_go_for_good_while_the_part_tells_i
     });
     auto above = std::make_shared<owning_above>();
     above->link = std::make_unique<dross::connector>(part, above);
-    above->link->start();
+    ASSERT_TRUE(above->link->start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->connected_held();
     }));
@@ -805,7 +805,7 @@ TEST(connector_part_test, the_connector_may_go_while_a_part_that_holds_nothing_m
     });
     auto above = std::make_shared<owning_above>();
     above->link = std::make_unique<dross::connector>(part, above);
-    above->link->start();
+    ASSERT_TRUE(above->link->start().has_value());
     ASSERT_TRUE(above->wait_for([&] {
         return above->connected_held();
     }));

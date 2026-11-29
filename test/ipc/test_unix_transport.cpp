@@ -156,11 +156,11 @@ void link(linked& both, const std::string& name)
     auto server = dross::unix_transport::listen(dross::path{ name }, both.server_events);
     ASSERT_TRUE(server.has_value());
     both.server = std::move(*server);
-    both.server->start();
+    ASSERT_TRUE(both.server->start().has_value());
     auto client = dross::unix_transport::connect(dross::path{ name }, both.client_events);
     ASSERT_TRUE(client.has_value());
     both.client = std::move(*client);
-    both.client->start();
+    ASSERT_TRUE(both.client->start().has_value());
 
     const auto connected = [](const std::vector<entry>& entries) {
         return has(entries, entry::kind::connected);
@@ -294,7 +294,7 @@ TEST_F(unix_transport_test, a_peer_that_goes_in_the_middle_of_a_message_is_close
     recorder events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     {
         const auto peer = raw_peer(events, at("s"));
         ASSERT_TRUE(dross::send_some(peer.get(), bytes_of({ 0, 0, 0, 10, 1, 2, 3 })).has_value());
@@ -310,7 +310,7 @@ TEST_F(unix_transport_test, a_length_over_the_limit_closes_the_connection_with_m
     recorder events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     const auto peer = raw_peer(events, at("s"));
     ASSERT_TRUE(dross::send_some(peer.get(), bytes_of({ 0, 1, 0, 1 })).has_value());
 
@@ -324,7 +324,7 @@ TEST_F(unix_transport_test, a_peer_of_another_user_is_closed_without_being_conne
     recorder events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events, ::geteuid() + 1);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     const auto peer = dross::unix_connect(dross::path{ at("s") });
     ASSERT_TRUE(peer.has_value());
 
@@ -340,7 +340,7 @@ TEST_F(unix_transport_test, connecting_to_a_peer_of_another_user_fails)
     recorder server_events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, server_events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
 
     recorder client_events;
     const auto client = dross::unix_transport::connect(dross::path{ at("s") }, client_events, ::geteuid() + 1);
@@ -366,7 +366,7 @@ TEST_F(unix_transport_test, a_peer_that_does_not_read_overflows_the_queue_and_is
     });
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     const auto peer = raw_peer(events, at("s"));
     const dross::connection_id id = first_of(events.entries(), entry::kind::connected)->id;
 
@@ -416,14 +416,14 @@ TEST_F(unix_transport_test, each_connection_is_connected_and_then_closed_once)
     recorder events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     std::vector<recorder> client_events(3);
     std::vector<std::unique_ptr<dross::unix_transport>> clients;
     for (auto& each : client_events) {
         auto client = dross::unix_transport::connect(dross::path{ at("s") }, each);
         ASSERT_TRUE(client.has_value());
         clients.push_back(std::move(*client));
-        clients.back()->start();
+        ASSERT_TRUE(clients.back()->start().has_value());
     }
     ASSERT_TRUE(events.wait_for([](const std::vector<entry>& entries) {
         return has(entries, entry::kind::connected, 3);
@@ -499,7 +499,7 @@ TEST_F(unix_transport_test, destroyed_from_its_own_event_it_calls_nothing_more_a
         ASSERT_TRUE(made.has_value());
         const std::lock_guard guard{ owner_lock };
         server = std::move(*made);
-        server->start();
+        ASSERT_TRUE(server->start().has_value());
     }
     const auto peer = raw_peer(server_events, at("s"));
 
@@ -540,7 +540,7 @@ TEST_F(unix_transport_test, no_event_comes_before_start)
     std::this_thread::sleep_for(100ms);
     EXPECT_TRUE(events.entries().empty());
 
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
     EXPECT_TRUE(events.wait_for([](const auto& entries) {
         return has(entries, entry::kind::connected);
     }));
@@ -587,7 +587,7 @@ TEST_F(unix_transport_test, a_connection_that_cannot_be_accepted_does_not_spin_t
     recorder events;
     auto server = dross::unix_transport::listen(dross::path{ at("s") }, events);
     ASSERT_TRUE(server.has_value());
-    (*server)->start();
+    ASSERT_TRUE((*server)->start().has_value());
 
     // Made while descriptors are left, and connected once none are.
     std::vector<int> peers;

@@ -169,7 +169,7 @@ public:
         EXPECT_TRUE(made.has_value());
         if (made) {
             _transport = std::move(*made);
-            _transport->start();
+            EXPECT_TRUE(_transport->start().has_value());
         }
     }
 
