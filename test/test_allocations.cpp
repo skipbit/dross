@@ -1,5 +1,6 @@
-// Replaces operator new to count allocations, which would reach every test
-// in the program, so this file is a test executable of its own.
+// Counts allocations with a replacement of operator new, which reaches
+// every test in the program, so this file is a test executable of its own.
+#include "allocation_counter.h"
 #include "dross/format/toml.h"
 #include "dross/notification/delivery.h"
 #include "dross/notification/observable.h"
@@ -14,9 +15,7 @@
 
 #include <gtest/gtest.h>
 
-#include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <new>
 #include <string>
 #include <utility>
@@ -24,26 +23,20 @@
 
 namespace {
 
-std::atomic<long> allocations{ 0 };
-std::atomic<long> deallocations{ 0 };
-// How many more allocations succeed before one throws std::bad_alloc, which
-// puts it back to -1; -1 never throws.
-std::atomic<long> allocations_left{ -1 };
-
 template <typename Function>
 long count_allocations(Function function)
 {
-    const long before = allocations.load();
+    const long before = dross_test::allocations();
     function();
-    return allocations.load() - before;
+    return dross_test::allocations() - before;
 }
 
 template <typename Function>
 long count_deallocations(Function function)
 {
-    const long before = deallocations.load();
+    const long before = dross_test::deallocations();
     function();
-    return deallocations.load() - before;
+    return dross_test::deallocations() - before;
 }
 
 template <typename Function>
@@ -53,44 +46,6 @@ void expect_no_allocation(const char* what, Function function)
 }
 
 }  // namespace
-
-void* operator new(std::size_t size)
-{
-    allocations.fetch_add(1);
-    if ((allocations_left.load() >= 0) && (allocations_left.fetch_sub(1) == 0)) {
-        throw std::bad_alloc();
-    }
-    if (void* p = std::malloc((size != 0) ? size : 1)) {
-        return p;
-    }
-    throw std::bad_alloc();
-}
-
-// The nothrow forms are replaced too, so that memory is never freed by an
-// operator delete from another allocator.
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept
-{
-    allocations.fetch_add(1);
-    return std::malloc((size != 0) ? size : 1);
-}
-
-void operator delete(void* p) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
-
-void operator delete(void* p, std::size_t) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
-
-void operator delete(void* p, const std::nothrow_t&) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
 
 // A timestamp holds its date, time and timezone directly.
 TEST(timestamp_allocation_test, building_and_copying_allocate_nothing)
@@ -439,13 +394,13 @@ TEST(observable_allocation_test, running_out_of_memory_in_set_leaves_later_chang
     for (int nth = 0; nth < 100; ++nth) {
         SCOPED_TRACE(nth);
         bool threw = false;
-        allocations_left.store(nth);
+        dross_test::fail_allocation_after(nth);
         try {
             (void)volume.set(nth + 1);
         } catch (const std::bad_alloc&) {
             threw = true;
         }
-        allocations_left.store(-1);
+        dross_test::fail_allocation_after(-1);
         loop.run_pending();
         if (! threw) {
             break;
