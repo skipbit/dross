@@ -62,7 +62,7 @@ operation_queue_access::weak_queue& this_workers_queue()
 // waiting to run, the ones running, and what runs them. What runs them holds
 // it, not the handles' storage, so the handles going does not take it from a
 // task still running. How the tasks run is up to the class derived from it,
-// which takes them with take() and reports each with done().
+// which takes them with take() and runs each with run_and_report().
 class backlog : public std::enable_shared_from_this<backlog> {
 public:
     backlog(const backlog& other) = delete;
@@ -142,28 +142,23 @@ public:
         stopped();
     }
 
-    // Whether the calling thread is one that runs this queue's tasks.
-    bool on_its_thread()
-    {
-        const std::lock_guard<std::mutex> guard{ _mutex };
-        return runs_on_this_thread();
-    }
-
     std::size_t max_concurrency() const noexcept
     {
         return _max_concurrency;
     }
 
     // Waits until every task accepted before the call has finished, or
-    // until timeout has passed; with wait false, only reports whether they
-    // have.
-    bool wait_for(std::chrono::milliseconds timeout, bool wait)
+    // until timeout has passed. Called from a thread that runs the queue's
+    // tasks, it only reports whether they have, since the task it is called
+    // from cannot finish while it waits.
+    bool wait_for(std::chrono::milliseconds timeout)
     {
         std::unique_lock<std::mutex> lock{ _mutex };
         const std::uint64_t target = _accepted;
         const auto settled = [this, target]() {
             return (_unfinished.empty() || (*_unfinished.begin() >= target));
         };
+        const bool wait = (! runs_on_this_thread());
         if ((! wait) || (timeout <= std::chrono::milliseconds::zero())) {
             return settled();
         }
@@ -230,6 +225,38 @@ protected:
         });
     }
 
+    // Runs a task take() handed out and reports it with done(). Called
+    // without _mutex held, as done() takes it.
+    void run_and_report(const entry& task)
+    {
+        task.run();
+        done(task);
+    }
+
+    // How the queue reads the time and waits.
+    const std::shared_ptr<const time_source>& source() const noexcept
+    {
+        return _source;
+    }
+
+    // Whether the queue still accepts tasks. Called with _mutex held.
+    bool accepting() const noexcept
+    {
+        return _accepting;
+    }
+
+    // Each of these is called with _mutex held.
+    // Whether a task accepted now will run; makes it so if it can.
+    virtual bool able_to_run() = 0;
+    // A task has been added to the list of its priority.
+    virtual void became_ready() = 0;
+    // The queue has stopped accepting tasks.
+    virtual void stopped() = 0;
+    virtual bool runs_on_this_thread() const = 0;
+
+    std::mutex _mutex;
+
+private:
     // Marks a task finished and counts it off every task that runs after
     // it; those it was the last for become ready.
     void done(const entry& finished)
@@ -250,25 +277,6 @@ protected:
         _settled.notify_all();
     }
 
-    // How the queue reads the time and waits.
-    const std::shared_ptr<const time_source>& source() const noexcept
-    {
-        return _source;
-    }
-
-    // Each of these is called with _mutex held.
-    // Whether a task accepted now will run; makes it so if it can.
-    virtual bool able_to_run() = 0;
-    // A task has been added to the list of its priority.
-    virtual void became_ready() = 0;
-    // The queue has stopped accepting tasks.
-    virtual void stopped() = 0;
-    virtual bool runs_on_this_thread() const = 0;
-
-    std::mutex _mutex;
-    bool _accepting{ true };
-
-private:
     // Whether every result in after was made by this queue.
     bool all_from_here(const std::vector<operation_result>& after) const
     {
@@ -380,6 +388,7 @@ private:
     const std::uint64_t _number;
     const std::size_t _max_concurrency;
 
+    bool _accepting{ true };
     std::condition_variable _settled;
     // One list per operation_priority, indexed by its value so the lowest
     // comes first, each in the order its tasks were accepted.
@@ -450,7 +459,7 @@ private:
         const bool none_free = std::none_of(_workers.begin(), _workers.end(), [](const auto& each) {
             return each.second.free();
         });
-        if (none_free && _accepting && (_workers.size() < max_concurrency())) {
+        if (none_free && accepting() && (_workers.size() < max_concurrency())) {
             // A worker that does not start leaves the task to the others.
             start_worker();
         }
@@ -527,7 +536,7 @@ private:
         std::optional<thread> gone;
         {
             const std::lock_guard<std::mutex> guard{ _mutex };
-            if (_accepting && (ran > 0)) {
+            if (accepting() && (ran > 0)) {
                 return false;
             }
             if ((loop.pending_count() > 0) || (loop.timer_count() > 0)) {
@@ -563,8 +572,7 @@ private:
                     return;
                 }
             }
-            next->run();
-            done(*next);
+            run_and_report(*next);
         }
     }
 
@@ -649,8 +657,7 @@ private:
                 }
             }
         } finishing{ *this };
-        next->run();
-        done(*next);
+        run_and_report(*next);
     }
 
     runloop _loop;
@@ -728,7 +735,7 @@ bool operation_queue::storage::cancel(const operation_id& id)
 
 bool operation_queue::storage::wait_for(std::chrono::milliseconds timeout)
 {
-    return _backlog->wait_for(timeout, (! _backlog->on_its_thread()));
+    return _backlog->wait_for(timeout);
 }
 
 std::size_t operation_queue::storage::max_concurrency() const noexcept
