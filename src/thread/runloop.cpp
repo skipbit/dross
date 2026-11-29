@@ -200,14 +200,8 @@ runloop::storage::held_task runloop::storage::take_due_timer(std::chrono::steady
     }
 
     return std::make_unique<std::function<void()>>([which]() {
-        const struct invalidate_after final {
-            const std::shared_ptr<timer::storage>& target;
-            ~invalidate_after()
-            {
-                target->mark_invalid();
-            }
-        } guard{ which };
         which->fire();
+        which->mark_invalid();
     });
 }
 
