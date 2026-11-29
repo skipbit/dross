@@ -190,11 +190,6 @@ protected:
         std::uint64_t order;
         operation_result result;
         std::unique_ptr<std::function<std::any()>> call;
-
-        void run() const
-        {
-            operation_access::finish(result, (*call)());
-        }
     };
 
     // A task that runs after others, with how many of them have not
@@ -228,13 +223,15 @@ protected:
         });
     }
 
-    // Runs a task take() handed out and reports it with done(). Called
-    // without _mutex held, as done() takes it. A task that lets an exception
-    // out is a misuse, and the program stops.
+    // Runs a task take() handed out, fills in its result, and reports it
+    // with done(). Called without _mutex held, as done() takes it. A task
+    // that lets an exception out is a misuse, and the program stops; only
+    // the task's own call counts as that.
     void run_and_report(const entry& task)
     {
+        std::any value;
         try {
-            task.run();
+            value = (*task.call)();
         } catch (const std::exception& thrown) {
             std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
             std::abort();
@@ -242,6 +239,7 @@ protected:
             std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
             std::abort();
         }
+        operation_access::finish(task.result, std::move(value));
         done(task);
     }
 
