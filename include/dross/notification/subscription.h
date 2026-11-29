@@ -31,10 +31,9 @@ namespace dross {
  *   empty, and not active
  *
  * Exceptions:
- * - An exception thrown by the function is not caught. It propagates out of
- *   the call that ran the function: the sending call for
- *   dross::delivery::direct() unless the sender deferred it, and the running
- *   call of the run loop or the worker otherwise
+ * - The function lets no exception out. One that does is a misuse: a line
+ *   goes to standard error, with what() for a std::exception, and the
+ *   program stops, however the notification was delivered
  */
 class subscription final {
 public:

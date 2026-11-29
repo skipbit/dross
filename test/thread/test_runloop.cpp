@@ -467,18 +467,6 @@ TEST(runloop_test, running_work_is_true_only_while_a_task_runs)
     EXPECT_FALSE(dross::runloop_access::running_work(loop));
 }
 
-TEST(runloop_test, running_work_is_false_after_a_task_throws)
-{
-    dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
-    loop.perform([]() {
-        throw std::runtime_error{ "thrown" };
-    });
-
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-
-    EXPECT_FALSE(dross::runloop_access::running_work(loop));
-}
-
 TEST(runloop_test, is_running_is_true_inside_a_task)
 {
     reset_main_loop();
@@ -518,42 +506,32 @@ TEST(runloop_test, run_pending_from_inside_a_task_restores_the_outer_running_sta
     EXPECT_FALSE(loop.is_running());
 }
 
-TEST(runloop_test, an_exception_from_a_task_propagates)
+TEST(runloop_test, a_task_that_lets_an_exception_out_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
-
-    loop.perform([]() {
-        throw std::runtime_error{ "from a task" };
-    });
-    loop.perform([]() {
-    });
-
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-    EXPECT_EQ(loop.pending_count(), 1U);
-    EXPECT_FALSE(loop.is_running());
-
-    loop.clear();
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
+            loop.perform([]() {
+                throw std::runtime_error{ "from a task" };
+            });
+            loop.run_pending();
+        },
+        "dross: runloop: a task or a timer's callback let an exception out: from a task");
 }
 
-TEST(runloop_test, an_exception_from_a_task_propagates_out_of_run)
+TEST(runloop_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
-
-    loop.perform([]() {
-        throw std::runtime_error{ "from a task" };
-    });
-
-    EXPECT_THROW(loop.run(), std::runtime_error);
-    EXPECT_FALSE(loop.is_running());
-
-    bool ran = false;
-    loop.perform([&ran]() {
-        ran = true;
-    });
-    EXPECT_EQ(loop.run_pending(), 1U);
-    EXPECT_TRUE(ran);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
+            loop.perform([]() {
+                throw 1;
+            });
+            loop.run();
+        },
+        "dross: runloop: a task or a timer's callback let an exception out");
 }
 
 TEST(runloop_test, a_due_timer_fires_before_a_queued_task)

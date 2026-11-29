@@ -110,7 +110,7 @@ void timer::storage::fire()
         return;
     }
 
-    // Puts the callback back once it returns or throws, if the timer is
+    // Puts the callback back once it returns, if the timer is
     // still to fire again; otherwise running releases it, outside the lock.
     const struct put_back final {
         storage& self;

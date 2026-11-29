@@ -123,10 +123,8 @@ struct operation_options final {
  * Exceptions:
  * - A task lets no exception out. One that does is a misuse: the queue
  *   writes a line to standard error, with what() for a std::exception, and
- *   stops the program, on a worker and on the main queue alike
- * - A task given to thread::perform() and a timer's callback are unlike
- *   it: an exception from them propagates out of the run() call that was
- *   running it
+ *   stops the program, on a worker and on the main queue alike, the same as
+ *   for a task given to thread::perform()
  *
  * @code
  * int expensive_work();

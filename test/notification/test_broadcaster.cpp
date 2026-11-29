@@ -450,20 +450,19 @@ TEST(broadcaster_test, the_error_category_is_named_and_describes_its_values)
     EXPECT_FALSE(code.message().empty());
 }
 
-TEST(broadcaster_test, an_exception_from_a_direct_subscriber_propagates_out_of_notify_and_stops_the_rest)
+TEST(broadcaster_test, a_direct_subscriber_that_lets_an_exception_out_stops_the_program)
 {
-    auto news = dross::broadcaster::create();
-    auto ears = dross::listener::create(news);
-    int after = 0;
-    auto throwing = subscribe(ears, kCount, [](const int&) {
-        throw std::runtime_error{ "from the subscriber" };
-    }, dross::delivery::direct());
-    auto later = subscribe(ears, kCount, [&after](const int&) {
-        ++after;
-    }, dross::delivery::direct());
-
-    EXPECT_THROW(news.notify(kCount, 1), std::runtime_error);
-    EXPECT_EQ(after, 0);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            auto news = dross::broadcaster::create();
+            auto ears = dross::listener::create(news);
+            auto throwing = subscribe(ears, kCount, [](const int&) {
+                throw std::runtime_error{ "from the subscriber" };
+            }, dross::delivery::direct());
+            news.notify(kCount, 1);
+        },
+        "dross: subscription: a subscriber's function let an exception out: from the subscriber");
 }
 
 TEST(broadcaster_test, a_subscriber_on_another_thread_is_called_there)

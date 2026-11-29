@@ -52,10 +52,9 @@ class timer;
  *   runloop::main()'s own doc comment for what that leaves unhandled
  *
  * Exceptions:
- * - An exception thrown by a task or a timer's callback propagates out of
- *   the running call that was executing it. It is not caught, stored or
- *   translated; the tasks behind it stay queued and a timer that threw
- *   stays installed
+ * - A task or a timer's callback lets no exception out. One that does is a
+ *   misuse: the loop writes a line to standard error, with what() for a
+ *   std::exception, and stops the program
  *
  * @code
  * #include <thread>

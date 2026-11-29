@@ -147,11 +147,9 @@ private:
  *   order, as dross::delivery says
  *
  * Exceptions:
- * - An exception thrown by a function is not caught. It propagates out of
- *   the call that ran the function. For dross::delivery::direct(), that is
- *   the call that applied the change: the set() made on the owner's thread,
- *   or the owner's run loop for a value posted to it. Otherwise it is the
- *   running call of the run loop or the worker
+ * - A function lets no exception out. One that does is a misuse: a line
+ *   goes to standard error, with what() for a std::exception, and the
+ *   program stops, however the change was delivered
  * - When it leaves the call that applied a change, the functions after it
  *   are not given that change, nor any change made inside it that had yet to
  *   be handed on. The value keeps the latest change

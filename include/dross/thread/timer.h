@@ -63,10 +63,8 @@ namespace dross {
  *   tolerance
  *
  * Exceptions:
- * - An exception thrown by the callback propagates out of the running call
- *   that was executing it, the same way a task's does. A repeating timer
- *   stays installed; a one-shot does not, since it is removed before it
- *   fires regardless of whether the callback throws
+ * - The callback lets no exception out. One that does is a misuse, and the
+ *   program stops, the same as for a task; see runloop
  *
  * @code
  * dross::timer heartbeat = dross::timer::repeating(

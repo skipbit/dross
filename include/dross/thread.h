@@ -66,11 +66,10 @@
  * - operation_result::get_as() returns an error of operation_errc, rather
  *   than a value, for a result that is not finished, was cancelled, or is
  *   not of the type asked for
- * - An exception thrown by a task or a timer's callback propagates out of
- *   the run() call that was running it. It is not caught, stored or
- *   translated
- * - A task of an operation_queue is the exception: one that lets an
- *   exception out stops the program, as a misuse
+ * - A task, whether given to perform() or to an operation_queue, and a
+ *   timer's callback let no exception out. One that does is a misuse: a
+ *   line goes to standard error, with what() for a std::exception, and the
+ *   program stops
  *
  * Platform support:
  * - Linux and macOS only

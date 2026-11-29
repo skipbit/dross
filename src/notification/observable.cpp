@@ -146,17 +146,6 @@ private:
         }
 
         _handing_on = true;
-        // An exception from a watcher's function leaves the changes not yet
-        // handed on behind, as notify() leaves the subscribers after it.
-        struct finish final {
-            storage& self;
-            ~finish()
-            {
-                self._changes.clear();
-                self._handing_on = false;
-            }
-        } const guard{ *this };
-
         while (! _changes.empty()) {
             const pending current = std::move(_changes.front());
             _changes.pop_front();
@@ -166,6 +155,7 @@ private:
                 }
             }
         }
+        _handing_on = false;
     }
 
     std::shared_ptr<const watchers> snapshot() const
