@@ -156,22 +156,34 @@ TEST(main_queue_test, a_run_of_the_loop_inside_a_task_does_not_start_the_next)
     EXPECT_EQ(*order, (std::vector<std::string>{ "first starts", "second queued", "first ends", "second" }));
 }
 
-TEST(main_queue_test, a_task_that_throws_leaves_the_rest_to_run)
+TEST(main_queue_test, a_task_that_lets_an_exception_out_stops_the_program)
 {
-    dross::runloop loop = make_loop();
-    auto queue = queue_on(loop);
-    ASSERT_TRUE(queue.enqueue([]() {
-        throw std::runtime_error{ "from a task" };
-    }));
-    const auto after = queue.enqueue([]() {
-        return 2;
-    });
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = make_loop();
+            auto queue = queue_on(loop);
+            (void)queue.enqueue([]() {
+                throw std::runtime_error{ "from a task" };
+            });
+            loop.run_pending();
+        },
+        "dross: operation_queue: a task let an exception out: from a task");
+}
 
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-    drain(loop);
-
-    ASSERT_TRUE(after.has_value());
-    EXPECT_EQ(after->get_as<int>(), 2);
+TEST(main_queue_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the_program)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = make_loop();
+            auto queue = queue_on(loop);
+            (void)queue.enqueue([]() {
+                throw 1;
+            });
+            loop.run_pending();
+        },
+        "dross: operation_queue: a task let an exception out");
 }
 
 TEST(main_queue_test, a_cancelled_task_never_runs)

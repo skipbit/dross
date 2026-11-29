@@ -119,9 +119,12 @@ struct operation_options final {
  *   including from a task running on one of the queue's own workers
  *
  * Exceptions:
- * - An exception thrown by a task propagates out of the worker's loop, the
- *   same as a task given to thread::perform(). It is not caught, stored or
- *   translated
+ * - A task lets no exception out. One that does is a misuse: the queue
+ *   writes a line to standard error, with what() for a std::exception, and
+ *   stops the program, on a worker and on the main queue alike
+ * - A task given to thread::perform() and a timer's callback are unlike
+ *   it: an exception from them propagates out of the run() call that was
+ *   running it
  *
  * @code
  * int expensive_work();
@@ -217,7 +220,9 @@ public:
      * system will not start one
      *
      * The task is queued and this returns at once; it does not wait for the
-     * task to run. The result is filled in when the task returns.
+     * task to run. The result is filled in when the task returns. A task
+     * that lets an exception out stops the program, as the class's
+     * "Exceptions" note says.
      */
     template <operation_task_type F>
     std::expected<operation_result, error> enqueue(F&& task, operation_options options = {});

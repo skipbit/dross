@@ -18,7 +18,10 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <exception>
 #include <expected>
 #include <functional>
 #include <map>
@@ -226,10 +229,19 @@ protected:
     }
 
     // Runs a task take() handed out and reports it with done(). Called
-    // without _mutex held, as done() takes it.
+    // without _mutex held, as done() takes it. A task that lets an exception
+    // out is a misuse, and the program stops.
     void run_and_report(const entry& task)
     {
-        task.run();
+        try {
+            task.run();
+        } catch (const std::exception& thrown) {
+            std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
+            std::abort();
+        } catch (...) {
+            std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
+            std::abort();
+        }
         done(task);
     }
 
@@ -632,7 +644,7 @@ private:
     }
 
     // Runs the task of the highest priority waiting, and then schedules the
-    // next, even when the task throws.
+    // next.
     void run_next()
     {
         std::optional<entry> next;
@@ -646,18 +658,13 @@ private:
             _running = true;
         }
 
-        const struct finish_running final {
-            single_loop& owner;
-            ~finish_running()
-            {
-                const std::lock_guard<std::mutex> guard{ owner._mutex };
-                owner._running = false;
-                if (owner.has_ready()) {
-                    owner.schedule();
-                }
-            }
-        } finishing{ *this };
         run_and_report(*next);
+
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        _running = false;
+        if (has_ready()) {
+            schedule();
+        }
     }
 
     runloop _loop;

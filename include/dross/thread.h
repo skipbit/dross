@@ -69,6 +69,8 @@
  * - An exception thrown by a task or a timer's callback propagates out of
  *   the run() call that was running it. It is not caught, stored or
  *   translated
+ * - A task of an operation_queue is the exception: one that lets an
+ *   exception out stops the program, as a misuse
  *
  * Platform support:
  * - Linux and macOS only

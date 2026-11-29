@@ -178,6 +178,11 @@ Changed
   system will not start one. ``thread::current().quit()`` from a task no
   longer ends its worker
 
+- A task of an ``operation_queue`` that lets an exception out stops the
+  program, with a line on standard error, as a misuse. The exception used
+  to propagate out of the worker's loop, which ended the program through
+  ``std::terminate()``
+
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30
   allocations instead of 7,036
