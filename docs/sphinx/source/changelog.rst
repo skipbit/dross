@@ -108,6 +108,10 @@ Added
   loop's other work runs between them. It never stops, and a run of the
   loop from inside one of its tasks does not start the next one
 
+- ``operation_queue::current()``, the queue the calling thread runs tasks
+  for: the queue whose worker it is, the main queue on the main thread, or
+  ``std::nullopt`` on any other thread
+
 Changed
 ~~~~~~~
 

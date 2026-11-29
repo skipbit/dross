@@ -3,6 +3,7 @@
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
 #include "thread/deadline.h"
+#include "thread/native.h"
 #include "thread/operation_access.h"
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
@@ -47,6 +48,14 @@ std::uint64_t next_queue_number() noexcept
 {
     static std::atomic<std::uint64_t> last{ 0 };
     return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+// The queue whose worker the calling thread is, set as the worker starts.
+// It expires with the queue's last handle.
+operation_queue_access::weak_queue& this_workers_queue()
+{
+    thread_local operation_queue_access::weak_queue queue;
+    return queue;
 }
 
 // What runs a queue's tasks shares with the queue's handles: the tasks
@@ -400,6 +409,13 @@ public:
     {
     }
 
+    // The queue the workers started from now on run tasks for.
+    void belongs_to(operation_queue_access::weak_queue queue)
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        _queue = std::move(queue);
+    }
+
 private:
     // A worker, its loop, and whether it has a sweep on that loop.
     struct worker final {
@@ -477,8 +493,8 @@ private:
     bool start_worker()
     {
         const std::uint64_t id = _next_worker++;
-        auto started = thread_access::start([self = self(), id]() {
-            self->serve(id);
+        auto started = thread_access::start([self = self(), id, queue = _queue]() {
+            self->serve(id, queue);
         }, source());
         if (! started) {
             return false;
@@ -490,8 +506,9 @@ private:
 
     // The body of a worker: runs its loop, which takes its sweeps, until it
     // leaves.
-    void serve(std::uint64_t id)
+    void serve(std::uint64_t id, const operation_queue_access::weak_queue& queue)
     {
+        this_workers_queue() = queue;
         runloop loop = runloop::current();
         for (;;) {
             const std::size_t ran = loop.run_for(_idle);
@@ -556,6 +573,7 @@ private:
     // Every worker that has not left, by a number of its own.
     std::map<std::uint64_t, worker> _workers;
     std::uint64_t _next_worker{ 0 };
+    operation_queue_access::weak_queue _queue;
 };
 
 // Runs a queue's tasks one at a time on one run loop, one task to each task
@@ -673,7 +691,10 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
         return std::unexpected(error{ std::errc::invalid_argument });
     }
     try {
-        return std::make_shared<storage>(std::make_shared<worker_pool>(max_concurrency, std::move(source), idle));
+        auto pool = std::make_shared<worker_pool>(max_concurrency, std::move(source), idle);
+        auto store = std::make_shared<storage>(pool);
+        pool->belongs_to(store);
+        return store;
     } catch (const std::bad_alloc&) {
         return std::unexpected(error{ std::errc::not_enough_memory });
     }
@@ -731,6 +752,14 @@ operation_queue operation_queue::main()
     // runloop::main() and built on first use like it.
     static const std::shared_ptr<storage>* const the_queue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
     return operation_queue{ *the_queue };
+}
+
+std::optional<operation_queue> operation_queue::current()
+{
+    if (native::on_main_thread()) {
+        return main();
+    }
+    return operation_queue_access::lock(this_workers_queue());
 }
 
 operation_queue::operation_queue(const operation_queue& other) = default;

@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -59,7 +60,8 @@ struct operation_options final {
  * workers does not apply to it. Each worker is a dross::thread
  * running its own run loop, so a task can use thread::current() and
  * runloop::current() as the way back to its worker, and install a timer on
- * it, the same as on any other thread dross started.
+ * it, the same as on any other thread dross started. current() is the way
+ * back to the queue itself.
  *
  * Workers:
  * - A queue starts with no worker. It starts one when a task is ready to
@@ -165,6 +167,20 @@ public:
      * the main thread has ended.
      */
     static operation_queue main();
+
+    /**
+     * @brief Get a handle to the queue the calling thread runs tasks for.
+     * @return The queue whose worker the caller is, the main queue on the
+     * main thread, or std::nullopt on any other thread
+     *
+     * Callable from any thread. On a worker, everything that runs on its
+     * loop gets the worker's queue, not only the queue's own tasks: so does
+     * a task another thread queued there with thread::perform(), and a
+     * timer's callback. Once the last handle to the queue has gone, its
+     * workers get std::nullopt for what they still run, as a queue that has
+     * stopped can be given no new handle.
+     */
+    static std::optional<operation_queue> current();
 
     /**
      * @brief Copy constructor, giving another handle to the same queue.

@@ -17,7 +17,8 @@
  * wait for what the work returns than have it sent back, enqueue() hands
  * back an operation_result to wait on and read. operation_queue::main()
  * runs its tasks on the main thread instead, one at a time, on the main
- * thread's loop.
+ * thread's loop, and operation_queue::current() names the queue the calling
+ * thread runs tasks for.
  *
  * Usage:
  * @code
