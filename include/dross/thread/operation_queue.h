@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -54,10 +55,13 @@ struct operation_options final {
  * higher priority first and otherwise in the order they were submitted.
  *
  * Where runloop and thread aim work at one particular thread, a queue hands
- * it to whichever of its workers is free. Each worker is a dross::thread
+ * it to whichever of its workers is free. main() is the exception: it runs
+ * its tasks on the main thread, as described there, and what is said here of
+ * workers does not apply to it. Each worker is a dross::thread
  * running its own run loop, so a task can use thread::current() and
  * runloop::current() as the way back to its worker, and install a timer on
- * it, the same as on any other thread dross started.
+ * it, the same as on any other thread dross started. current() is the way
+ * back to the queue itself.
  *
  * Workers:
  * - A queue starts with no worker. It starts one when a task is ready to
@@ -107,17 +111,22 @@ struct operation_options final {
  * Waiting:
  * - wait_for() waits for the tasks already submitted to finish, while the
  *   queue goes on accepting more
- * - Called from one of the queue's own workers, it returns at once instead,
- *   since the task it is called from can never finish while it waits
+ * - Called from a thread that runs the queue's tasks, one of its workers
+ *   or, for main(), the main thread, it returns at once instead, since the
+ *   task it is called from can never finish while it waits
  *
  * Thread safety:
  * - Every operation is free of data races when called from any thread,
- *   including from a task running on one of the queue's own workers
+ *   including from a task running on one of the queue's own workers or,
+ *   for main(), on the main thread
  *
  * Exceptions:
- * - An exception thrown by a task propagates out of the worker's loop, the
- *   same as a task given to thread::perform(). It is not caught, stored or
- *   translated
+ * - A task lets no exception out. One that does is a misuse: the queue
+ *   writes a line to standard error, with what() for a std::exception, and
+ *   stops the program, on a worker and on the main queue alike
+ * - A task given to thread::perform() and a timer's callback are unlike
+ *   it: an exception from them propagates out of the run() call that was
+ *   running it
  *
  * @code
  * int expensive_work();
@@ -146,6 +155,42 @@ public:
      * Starts no worker; the first task does.
      */
     [[nodiscard]] static std::expected<operation_queue, error> create(std::size_t max_concurrency);
+
+    /**
+     * @brief Get a handle to the main queue, whose tasks run on the main
+     * thread.
+     * @return A handle to the main queue, the same queue on every call
+     *
+     * Callable from any thread. The main queue runs its tasks one at a
+     * time on runloop::main(), so they run only while the main thread runs
+     * that loop. Each task runs as a task of its own on the loop, so the
+     * loop's other work runs between them. A run of the loop from inside
+     * one of its tasks does not start the next one.
+     *
+     * The main queue never stops: no handle going stops it. max_concurrency()
+     * is 1. enqueue() refuses a task with operation_errc::queue_stopped once
+     * the main thread has ended.
+     *
+     * runloop::clear() on the main thread's loop leaves the main queue's
+     * tasks to run, as cancel() is what takes one off. While the queue has
+     * tasks waiting, the loop holds the task that runs the next of them, so
+     * it is not empty after a clear().
+     */
+    static operation_queue main();
+
+    /**
+     * @brief Get a handle to the queue the calling thread runs tasks for.
+     * @return The queue whose worker the caller is, the main queue on the
+     * main thread, or std::nullopt on any other thread
+     *
+     * Callable from any thread. On a worker, everything that runs on its
+     * loop gets the worker's queue, not only the queue's own tasks: so does
+     * a task another thread queued there with thread::perform(), and a
+     * timer's callback. Once the last handle to the queue has gone, its
+     * workers get std::nullopt for what they still run, as a queue that has
+     * stopped can be given no new handle.
+     */
+    static std::optional<operation_queue> current();
 
     /**
      * @brief Copy constructor, giving another handle to the same queue.
@@ -182,7 +227,9 @@ public:
      * system will not start one
      *
      * The task is queued and this returns at once; it does not wait for the
-     * task to run. The result is filled in when the task returns.
+     * task to run. The result is filled in when the task returns. A task
+     * that lets an exception out stops the program, as the class's
+     * "Exceptions" note says.
      */
     template <operation_task_type F>
     std::expected<operation_result, error> enqueue(F&& task, operation_options options = {});
@@ -211,8 +258,9 @@ public:
      *
      * Tasks submitted after the call starts are not waited for. A timeout of
      * zero does not wait; it reports whether they have already finished.
-     * Called from one of the queue's own workers, this does not wait either,
-     * for the same reason as thread::join().
+     * Called from a thread that runs the queue's tasks, one of its workers
+     * or, for main(), the main thread, this does not wait either, for the
+     * same reason as thread::join().
      */
     bool wait_for(std::chrono::milliseconds timeout);
 

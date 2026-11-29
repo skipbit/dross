@@ -26,6 +26,12 @@ constexpr auto kNoDeadline = std::chrono::steady_clock::time_point::max();
 
 }  // namespace
 
+const runloop::storage*& runloop::storage::made_for_this_thread() noexcept
+{
+    thread_local const storage* loop = nullptr;
+    return loop;
+}
+
 runloop::storage::running_mark::running_mark(storage& owner)
     : _owner{ owner }
 {
@@ -90,6 +96,7 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
 
         ~holder()
         {
+            made_for_this_thread() = nullptr;
             // Set before finish(), not after: finish() now runs the
             // destructors of whatever this loop's queued tasks and
             // installed timers captured, and one of those could call back
@@ -102,8 +109,19 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
     };
 
     static thread_local const holder current{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
+    made_for_this_thread() = current.loop.get();
 
     return current.loop;
+}
+
+bool runloop::storage::is_current_thread_loop() const
+{
+    // The main thread's loop is main_loop() whether or not that thread has
+    // called runloop::current() yet.
+    if (native::on_main_thread()) {
+        return (this == main_loop().get());
+    }
+    return (this == made_for_this_thread());
 }
 
 bool runloop::storage::enqueue(std::function<void()>&& task)
@@ -556,6 +574,11 @@ runloop runloop_access::standalone(std::shared_ptr<const time_source> source)
 bool runloop_access::finished(const runloop& loop)
 {
     return loop._store->finished();
+}
+
+bool runloop_access::is_current(const runloop& loop)
+{
+    return loop._store->is_current_thread_loop();
 }
 
 bool runloop_access::running_work(const runloop& loop)

@@ -206,7 +206,9 @@ public:
      *
      * A timeout of zero does not wait; it reports whether the operation has
      * already finished. Called from one of the queue's own workers, this
-     * waits too, since another worker may run the operation.
+     * waits too, since another worker may run the operation. Called on the
+     * main thread for a task of operation_queue::main(), it waits out
+     * timeout, since nothing runs the task meanwhile.
      */
     bool wait_for(std::chrono::milliseconds timeout) const;
 

@@ -34,6 +34,10 @@ public:
     static std::shared_ptr<storage> main_loop();
     static std::shared_ptr<storage> for_current_thread();
 
+    // Whether this is the calling thread's loop, without making the thread
+    // a loop when it has none yet.
+    bool is_current_thread_loop() const;
+
     bool enqueue(std::function<void()>&& task);
 
     std::size_t run();
@@ -72,6 +76,10 @@ public:
     time_source::time_point now() const;
 
 private:
+    // The loop for_current_thread() has made for this thread, or nullptr
+    // before it has made one and once the thread's teardown has begun.
+    static const storage*& made_for_this_thread() noexcept;
+
     // Each task is behind a pointer, so moving it under _mutex runs none of
     // its own code, and what the move leaves behind holds nothing: a
     // std::function may copy a small task as it moves.

@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -415,6 +416,39 @@ TEST(runloop_test, run_for_with_a_huge_timeout_does_not_overflow)
     const auto started = manual.clock->now();
     EXPECT_EQ(loop.run_for(std::chrono::milliseconds::max()), 1U);
     EXPECT_EQ(manual.clock->now(), started);
+}
+
+TEST(runloop_test, is_current_names_the_calling_threads_loop_only)
+{
+    const dross::runloop main_loop = dross::runloop::main();
+    EXPECT_TRUE(dross::runloop_access::is_current(main_loop));
+    EXPECT_FALSE(dross::runloop_access::is_current(dross::runloop_access::standalone(dross::time_source::steady())));
+
+    bool main_on_other = true;
+    bool own_on_other = false;
+    std::thread{ [&main_loop, &main_on_other, &own_on_other]() {
+        main_on_other = dross::runloop_access::is_current(main_loop);
+        own_on_other = dross::runloop_access::is_current(dross::runloop::current());
+    } }.join();
+
+    EXPECT_FALSE(main_on_other);
+    EXPECT_TRUE(own_on_other);
+}
+
+TEST(runloop_test, is_current_names_the_main_loop_on_a_main_thread_that_has_not_asked_for_a_loop)
+{
+    // A fresh process, whose main thread has not asked for a loop yet.
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_EXIT(
+        {
+            std::optional<dross::runloop> main_loop;
+            std::thread{ [&main_loop]() {
+                main_loop = dross::runloop::main();
+            } }.join();
+            std::exit(dross::runloop_access::is_current(*main_loop) ? 0 : 1);
+        },
+        testing::ExitedWithCode(0),
+        "");
 }
 
 TEST(runloop_test, running_work_is_true_only_while_a_task_runs)

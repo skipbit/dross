@@ -15,7 +15,10 @@
  * workers is free, up to a set number of them. Its workers keep a loop too,
  * so the way back works from them as well. Where the caller would rather
  * wait for what the work returns than have it sent back, enqueue() hands
- * back an operation_result to wait on and read.
+ * back an operation_result to wait on and read. operation_queue::main()
+ * runs its tasks on the main thread instead, one at a time, on the main
+ * thread's loop, and operation_queue::current() names the queue the calling
+ * thread runs tasks for.
  *
  * Usage:
  * @code
@@ -48,11 +51,11 @@
  *   semantics; a thread dross did not start, such as the process's own, is
  *   named through thread::main() and thread::current()
  * - dross::timer installs a callback on a loop, firing it once or on an
- *   interval; it is the same kind of handle again, but the loop is what
- *   keeps it alive once installed, not the handle
+ *   interval; it is the same kind of handle again, and a timer runs only
+ *   while a handle to it remains
  * - dross::operation_queue is the same kind of handle; the last one going
  *   stops the queue accepting tasks, and its workers end once they have run
- *   what is left
+ *   what is left. The main queue never stops
  *
  * Errors:
  * - perform() returns false when the task cannot be queued, which the
@@ -66,6 +69,8 @@
  * - An exception thrown by a task or a timer's callback propagates out of
  *   the run() call that was running it. It is not caught, stored or
  *   translated
+ * - A task of an operation_queue is the exception: one that lets an
+ *   exception out stops the program, as a misuse
  *
  * Platform support:
  * - Linux and macOS only

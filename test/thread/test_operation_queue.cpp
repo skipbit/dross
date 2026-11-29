@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -2034,4 +2035,18 @@ TEST(operation_queue_test, tasks_from_many_threads_each_run_after_the_ones_they_
             EXPECT_EQ(chain[n].get_as<int>(), n);
         }
     }
+}
+
+TEST(operation_queue_test, a_task_that_lets_an_exception_out_stops_the_program)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            auto queue = dross::operation_queue::create(1);
+            const auto result = queue->enqueue([]() {
+                throw std::runtime_error{ "from a task" };
+            });
+            (void)result->wait_for(kTimeout);
+        },
+        "dross: operation_queue: a task let an exception out: from a task");
 }

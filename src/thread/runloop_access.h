@@ -20,6 +20,10 @@ public:
     // Whether loop's thread has ended, so a task given to it never runs.
     static bool finished(const runloop& loop);
 
+    // Whether loop is the calling thread's, as runloop::current() would say,
+    // without making the thread a loop when it has none yet.
+    static bool is_current(const runloop& loop);
+
     // Whether a task or a timer's callback is running on loop right now.
     static bool running_work(const runloop& loop);
 

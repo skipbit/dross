@@ -103,6 +103,15 @@ Added
   which report a time point or a duration that ``system_clock`` cannot
   hold as ``std::nullopt``
 
+- ``operation_queue::main()``, a queue that runs its tasks one at a time
+  on the main thread's run loop, each as a task of its own there, so the
+  loop's other work runs between them. It never stops, and a run of the
+  loop from inside one of its tasks does not start the next one
+
+- ``operation_queue::current()``, the queue the calling thread runs tasks
+  for: the queue whose worker it is, the main queue on the main thread, or
+  ``std::nullopt`` on any other thread
+
 Changed
 ~~~~~~~
 
@@ -168,6 +177,11 @@ Changed
   ``operation_errc::queue_stopped`` when the queue has no worker and the
   system will not start one. ``thread::current().quit()`` from a task no
   longer ends its worker
+
+- A task of an ``operation_queue`` that lets an exception out stops the
+  program, with a line on standard error, as a misuse. The exception used
+  to propagate out of the worker's loop, which ended the program through
+  ``std::terminate()``
 
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30
