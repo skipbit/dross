@@ -55,6 +55,8 @@ class timer;
  * - A task or a timer's callback lets no exception out. One that does is a
  *   misuse: the loop writes a line to standard error, with what() for a
  *   std::exception, and stops the program
+ * - A task that calls pthread_exit(), or runs on a thread that is
+ *   cancelled, is not supported: the program stops the same way
  *
  * @code
  * #include <thread>

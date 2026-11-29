@@ -150,9 +150,6 @@ private:
  * - A function lets no exception out. One that does is a misuse: a line
  *   goes to standard error, with what() for a std::exception, and the
  *   program stops, however the change was delivered
- * - When it leaves the call that applied a change, the functions after it
- *   are not given that change, nor any change made inside it that had yet to
- *   be handed on. The value keeps the latest change
  *
  * Misuse:
  * - get() from a thread that does not own the observable writes a line to

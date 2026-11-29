@@ -70,6 +70,9 @@
  *   timer's callback let no exception out. One that does is a misuse: a
  *   line goes to standard error, with what() for a std::exception, and the
  *   program stops
+ * - A task that calls pthread_exit(), or runs on a thread that is
+ *   cancelled, is not supported, and stops the program the same way. A
+ *   dross::thread ends by quit(), or when its body returns
  *
  * Platform support:
  * - Linux and macOS only
