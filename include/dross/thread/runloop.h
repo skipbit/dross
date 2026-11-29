@@ -226,7 +226,9 @@ public:
     /**
      * @brief Discard every queued task.
      *
-     * Tasks already running are unaffected.
+     * Tasks already running are unaffected. The tasks of
+     * operation_queue::main() are not among those discarded; see its own
+     * doc comment.
      */
     void clear();
 

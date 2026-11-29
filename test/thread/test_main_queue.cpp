@@ -206,6 +206,42 @@ TEST(main_queue_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the
         "dross: operation_queue: a task let an exception out");
 }
 
+TEST(main_queue_test, a_clear_of_the_loop_leaves_the_tasks_of_the_queue_to_run)
+{
+    dross::runloop loop = make_loop();
+    auto queue = queue_on(loop);
+    const auto before = queue.enqueue([]() {
+        return 1;
+    });
+    ASSERT_TRUE(before.has_value());
+
+    loop.clear();
+    EXPECT_EQ(loop.pending_count(), 1U);
+    const auto after = queue.enqueue([]() {
+        return 2;
+    });
+    ASSERT_TRUE(after.has_value());
+    drain(loop);
+
+    EXPECT_EQ(before->get_as<int>(), 1);
+    EXPECT_EQ(after->get_as<int>(), 2);
+}
+
+TEST(main_queue_test, a_loop_that_ends_with_a_task_waiting_is_left_with_nothing_queued)
+{
+    dross::runloop loop = make_loop();
+    auto queue = queue_on(loop);
+    ASSERT_TRUE(queue.enqueue([]() {
+    }));
+    ASSERT_EQ(loop.pending_count(), 1U);
+
+    loop.quit();
+    dross::runloop_access::run_to_end(loop);
+
+    EXPECT_TRUE(dross::runloop_access::finished(loop));
+    EXPECT_EQ(loop.pending_count(), 0U);
+}
+
 TEST(main_queue_test, a_cancelled_task_never_runs)
 {
     dross::runloop loop = make_loop();

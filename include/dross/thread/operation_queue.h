@@ -170,6 +170,11 @@ public:
      * The main queue never stops: no handle going stops it. max_concurrency()
      * is 1. enqueue() refuses a task with operation_errc::queue_stopped once
      * the main thread has ended.
+     *
+     * runloop::clear() on the main thread's loop leaves the main queue's
+     * tasks to run, as cancel() is what takes one off. While the queue has
+     * tasks waiting, the loop holds the task that runs the next of them, so
+     * it is not empty after a clear().
      */
     static operation_queue main();
 

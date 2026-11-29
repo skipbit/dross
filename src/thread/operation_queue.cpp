@@ -600,7 +600,9 @@ private:
 // it performs there, so other work on the loop runs between them. It keeps
 // at most one such task on the loop, and none while a task of the queue is
 // running, so a run of the loop from inside a task does not start the next
-// one; the task's end performs another when tasks are left.
+// one; the task's end performs another when tasks are left. A clear() of the
+// loop does not drop the queue's tasks, as the task it drops performs
+// another in its place.
 class single_loop final : public backlog {
 public:
     single_loop(runloop loop, std::shared_ptr<const time_source> source)
@@ -631,16 +633,63 @@ private:
         return (_loop == runloop::current());
     }
 
-    // Performs a task on the loop that runs the next one, unless one is
-    // already there or a task is running. Called with _mutex held.
+    // The task performed on the loop to run the next of the queue's tasks.
+    // One the loop drops without running it performs another in its place.
+    // It takes no lock, since a loop that refuses it drops it inside
+    // schedule(), where _mutex is held.
+    class next_run final {
+    public:
+        explicit next_run(std::shared_ptr<single_loop> owner) noexcept
+            : _owner{ std::move(owner) }
+        {
+        }
+
+        next_run(const next_run& other) = delete;
+        next_run& operator=(const next_run& other) = delete;
+
+        ~next_run()
+        {
+            if (! _ran) {
+                _owner->perform_next_run();
+            }
+        }
+
+        void run()
+        {
+            _ran = true;
+            _owner->run_next();
+        }
+
+    private:
+        std::shared_ptr<single_loop> _owner;
+        bool _ran{ false };
+    };
+
+    // Performs a next_run on the loop; false when the loop has finished or
+    // there is no memory for it.
+    bool perform_next_run() noexcept
+    {
+        if (runloop_access::finished(_loop)) {
+            return false;
+        }
+        try {
+            auto next = std::make_shared<next_run>(std::static_pointer_cast<single_loop>(shared_from_this()));
+            return _loop.perform([next]() {
+                next->run();
+            });
+        } catch (const std::bad_alloc&) {
+            return false;
+        }
+    }
+
+    // Performs a next_run, unless one is already there or a task is
+    // running. Called with _mutex held.
     void schedule()
     {
         if (_scheduled || _running) {
             return;
         }
-        _scheduled = _loop.perform([self = std::static_pointer_cast<single_loop>(shared_from_this())]() {
-            self->run_next();
-        });
+        _scheduled = perform_next_run();
     }
 
     // Runs the task of the highest priority waiting, and then schedules the
