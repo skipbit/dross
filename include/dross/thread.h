@@ -50,8 +50,8 @@
  *   semantics; a thread dross did not start, such as the process's own, is
  *   named through thread::main() and thread::current()
  * - dross::timer installs a callback on a loop, firing it once or on an
- *   interval; it is the same kind of handle again, but the loop is what
- *   keeps it alive once installed, not the handle
+ *   interval; it is the same kind of handle again, and a timer runs only
+ *   while a handle to it remains
  * - dross::operation_queue is the same kind of handle; the last one going
  *   stops the queue accepting tasks, and its workers end once they have run
  *   what is left. The main queue never stops
