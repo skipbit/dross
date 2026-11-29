@@ -111,12 +111,14 @@ struct operation_options final {
  * Waiting:
  * - wait_for() waits for the tasks already submitted to finish, while the
  *   queue goes on accepting more
- * - Called from one of the queue's own workers, it returns at once instead,
- *   since the task it is called from can never finish while it waits
+ * - Called from a thread that runs the queue's tasks, one of its workers
+ *   or, for main(), the main thread, it returns at once instead, since the
+ *   task it is called from can never finish while it waits
  *
  * Thread safety:
  * - Every operation is free of data races when called from any thread,
- *   including from a task running on one of the queue's own workers
+ *   including from a task running on one of the queue's own workers or,
+ *   for main(), on the main thread
  *
  * Exceptions:
  * - A task lets no exception out. One that does is a misuse: the queue
@@ -251,8 +253,9 @@ public:
      *
      * Tasks submitted after the call starts are not waited for. A timeout of
      * zero does not wait; it reports whether they have already finished.
-     * Called from one of the queue's own workers, this does not wait either,
-     * for the same reason as thread::join().
+     * Called from a thread that runs the queue's tasks, one of its workers
+     * or, for main(), the main thread, this does not wait either, for the
+     * same reason as thread::join().
      */
     bool wait_for(std::chrono::milliseconds timeout);
 

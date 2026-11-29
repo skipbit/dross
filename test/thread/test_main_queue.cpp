@@ -99,6 +99,26 @@ TEST(main_queue_test, wait_for_on_the_main_thread_returns_at_once)
     EXPECT_TRUE(queue.wait_for(std::chrono::milliseconds::zero()));
 }
 
+TEST(main_queue_test, waiting_on_the_main_thread_for_a_result_waits_out_the_timeout)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+    const auto result = dross::operation_queue::main().enqueue([]() {
+        return 4;
+    });
+    ASSERT_TRUE(result.has_value());
+
+    const auto bound = std::chrono::milliseconds{ 50 };
+    const auto started = std::chrono::steady_clock::now();
+    const bool finished = result->wait_for(bound);
+    const auto took = std::chrono::steady_clock::now() - started;
+    drain(loop);
+
+    EXPECT_FALSE(finished);
+    EXPECT_GE(took, bound);
+    EXPECT_EQ(result->get_as<int>(), 4);
+}
+
 TEST(main_queue_test, other_work_on_the_loop_runs_between_tasks)
 {
     dross::runloop loop = make_loop();
