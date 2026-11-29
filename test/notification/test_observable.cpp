@@ -601,22 +601,18 @@ TEST(observable_test, a_moved_from_observable_can_be_assigned_to_again)
     EXPECT_EQ(first.get(), 6);
 }
 
-TEST(observable_test, an_exception_from_a_direct_function_propagates_out_of_set_and_later_changes_still_arrive)
+TEST(observable_test, a_direct_function_that_lets_an_exception_out_stops_the_program)
 {
-    const dross::observable<int> volume{ 1 };
-    record calls;
-    auto token = volume.when_changed([&calls](const int& now) {
-        if (now == 2) {
-            throw std::runtime_error{ "from the function" };
-        }
-        calls.add(now);
-    }, dross::delivery::direct());
-
-    EXPECT_THROW(volume.set(2), std::runtime_error);
-    EXPECT_EQ(volume.get(), 2);
-    volume.set(3);
-
-    EXPECT_EQ(calls.values(), (std::vector<int>{ 3 }));
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            const dross::observable<int> volume{ 1 };
+            auto token = volume.when_changed([](const int&) {
+                throw std::runtime_error{ "from the function" };
+            }, dross::delivery::direct());
+            volume.set(2);
+        },
+        "dross: subscription: a subscriber's function let an exception out: from the function");
 }
 
 TEST(observable_death_test, get_from_a_thread_that_does_not_own_it_stops_the_program)

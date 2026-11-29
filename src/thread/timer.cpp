@@ -110,20 +110,16 @@ void timer::storage::fire()
         return;
     }
 
-    // Puts the callback back once it returns or throws, if the timer is
-    // still to fire again; otherwise running releases it, outside the lock.
-    const struct put_back final {
-        storage& self;
-        std::function<void(timer)>& running;
-        ~put_back()
-        {
-            const std::lock_guard<std::mutex> guard{ self._callback_mutex };
-            if (self._repeats && self._valid.load()) {
-                self._callback.swap(running);
-            }
-        }
-    } restore{ *this, running };
     running(timer{ std::move(handle) });
+
+    // Puts the callback back if the timer is still to fire again; otherwise
+    // running releases it, outside the lock.
+    {
+        const std::lock_guard<std::mutex> guard{ _callback_mutex };
+        if (_repeats && _valid.load()) {
+            _callback.swap(running);
+        }
+    }
 }
 
 void timer::storage::mark_invalid()

@@ -507,23 +507,30 @@ TEST(subscription_test, a_queue_made_only_to_be_passed_leaves_it_inactive_from_t
     EXPECT_FALSE(token.active());
 }
 
-TEST(subscription_test, an_exception_from_a_direct_function_propagates_out_of_the_send)
+TEST(subscription_test, a_direct_function_that_lets_an_exception_out_stops_the_program)
 {
-    auto [sender_side, token] = subscribe(dross::delivery::direct(), [](int) {
-        throw std::runtime_error{ "from the subscriber" };
-    });
-
-    EXPECT_THROW(send(*sender_side, 1), std::runtime_error);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            const auto made = subscribe(dross::delivery::direct(), [](int) {
+                throw std::runtime_error{ "from the subscriber" };
+            });
+            send(*made.sender_side, 1);
+        },
+        "dross: subscription: a subscriber's function let an exception out: from the subscriber");
 }
 
-TEST(subscription_test, an_exception_from_a_queued_function_propagates_out_of_the_running_call)
+TEST(subscription_test, a_queued_function_that_lets_out_what_is_not_a_std_exception_stops_the_program)
 {
-    dross_test::reset_main_loop();
-    auto [sender_side, token] = subscribe(dross::delivery::queued(), [](int) {
-        throw std::runtime_error{ "from the subscriber" };
-    });
-
-    send(*sender_side, 1);
-
-    EXPECT_THROW(dross::runloop::current().run_pending(), std::runtime_error);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross_test::reset_main_loop();
+            const auto made = subscribe(dross::delivery::queued(), [](int) {
+                throw 1;
+            });
+            send(*made.sender_side, 1);
+            dross::runloop::current().run_pending();
+        },
+        "dross: subscription: a subscriber's function let an exception out");
 }

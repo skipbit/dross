@@ -178,10 +178,12 @@ Changed
   system will not start one. ``thread::current().quit()`` from a task no
   longer ends its worker
 
-- A task of an ``operation_queue`` that lets an exception out stops the
-  program, with a line on standard error, as a misuse. The exception used
-  to propagate out of the worker's loop, which ended the program through
-  ``std::terminate()``
+- A task, whether given to ``perform()`` or to an ``operation_queue``, a
+  timer's callback, and a subscriber's function stop the program when they
+  let an exception out, with a line on standard error, as a misuse. The
+  exception used to propagate out of the call that ran it, which could
+  catch it, and ended the program through ``std::terminate()`` on a thread
+  dross started
 
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30

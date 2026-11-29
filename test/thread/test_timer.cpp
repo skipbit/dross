@@ -479,44 +479,32 @@ TEST(timer_test, a_slow_fire_does_not_shorten_another_timers_next_interval)
     }
 }
 
-TEST(timer_test, an_exception_from_the_callback_propagates_and_the_timer_stays_installed)
+TEST(timer_test, a_callback_that_lets_an_exception_out_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
-
-    int fire_count = 0;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [&fire_count](dross::timer) {
-        ++fire_count;
-        throw std::runtime_error{ "from a timer" };
-    }, loop);
-    const dross_test::invalidate_on_exit cleanup{ t };
-
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-    EXPECT_EQ(fire_count, 1);
-    EXPECT_TRUE(t.valid());
-    EXPECT_EQ(loop.timer_count(), 1U);
-
-    // Still installed: it fires again on the next opportunity.
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-    EXPECT_EQ(fire_count, 2);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
+            const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+                throw std::runtime_error{ "from a timer" };
+            }, loop);
+            loop.run_pending();
+        },
+        "dross: runloop: a task or a timer's callback let an exception out: from a timer");
 }
 
-TEST(timer_test, an_exception_from_a_one_shot_callback_propagates_and_the_timer_is_gone)
+TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
-
-    // Unlike a repeating timer, a one-shot is removed before it fires
-    // regardless of whether the callback throws, so it does not stay
-    // installed the way the repeating case above does.
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](dross::timer) {
-        throw std::runtime_error{ "from a timer" };
-    }, loop);
-    const dross_test::invalidate_on_exit cleanup{ t };
-
-    EXPECT_THROW(loop.run_pending(), std::runtime_error);
-    EXPECT_FALSE(t.valid());
-    EXPECT_EQ(loop.timer_count(), 0U);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
+            const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+                throw std::runtime_error{ "from a timer" };
+            }, loop);
+            loop.run_pending();
+        },
+        "dross: runloop: a task or a timer's callback let an exception out: from a timer");
 }
 
 TEST(timer_test, an_empty_callback_is_not_installed)

@@ -142,7 +142,7 @@ private:
 
     // Runs one task or timer fire with the lock released, and takes the
     // lock back after. The captures go too, so their own code runs outside
-    // the lock as well. If the work throws, the lock stays released.
+    // the lock as well. Work that lets an exception out stops the program.
     void run_released(std::unique_lock<std::mutex>& lock, held_task& work);
 
     std::size_t run_until(std::chrono::steady_clock::time_point deadline, when_idle idle);

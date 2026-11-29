@@ -97,8 +97,9 @@
  *   rather than failing; active() reports it
  * - observable::get() from a thread that does not own the observable, or on
  *   a moved-from one, is a misuse, and stops the program
- * - An exception thrown by a subscriber's function propagates out of the
- *   call that ran it. It is not caught, stored or translated
+ * - A subscriber's function lets no exception out. One that does is a
+ *   misuse: a line goes to standard error, with what() for a
+ *   std::exception, and the program stops, however it was delivered
  *
  * Platform support:
  * - Wherever the thread module runs, with run-time type information on

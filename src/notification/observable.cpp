@@ -146,8 +146,10 @@ private:
         }
 
         _handing_on = true;
-        // An exception from a watcher's function leaves the changes not yet
-        // handed on behind, as notify() leaves the subscribers after it.
+        // A watcher's function lets no exception out, but handing on can
+        // still leave by one, as when there is no memory to queue a
+        // delivery. The changes not yet handed on are then dropped, so the
+        // next change is handed on again.
         struct finish final {
             storage& self;
             ~finish()
@@ -162,9 +164,22 @@ private:
             _changes.pop_front();
             for (const auto& each : *current.to) {
                 if (each.waiting->offer(current.what)) {
-                    each.subscriber->deliver(nullptr, _sent, false);
+                    hand_on(each);
                 }
             }
+        }
+    }
+
+    // Gives each the delivery its waiting change now needs. One that leaves
+    // by an exception takes the change back first, as nothing is then on
+    // its way to take it, so the next change offered hands on another.
+    void hand_on(const watcher& each)
+    {
+        try {
+            each.subscriber->deliver(nullptr, _sent, false);
+        } catch (...) {
+            (void)each.waiting->take();
+            throw;
         }
     }
 

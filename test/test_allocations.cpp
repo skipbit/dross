@@ -1,6 +1,10 @@
-// Replaces operator new to count allocations, which would reach every test
-// in the program, so this file is a test executable of its own.
+// Counts allocations with a replacement of operator new, which reaches
+// every test in the program, so this file is a test executable of its own.
+#include "allocation_counter.h"
 #include "dross/format/toml.h"
+#include "dross/notification/delivery.h"
+#include "dross/notification/observable.h"
+#include "dross/thread/runloop.h"
 #include "dross/type/array.h"
 #include "dross/type/data.h"
 #include "dross/type/dictionary.h"
@@ -11,32 +15,28 @@
 
 #include <gtest/gtest.h>
 
-#include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <new>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
-
-std::atomic<long> allocations{ 0 };
-std::atomic<long> deallocations{ 0 };
 
 template <typename Function>
 long count_allocations(Function function)
 {
-    const long before = allocations.load();
+    const long before = dross_test::allocations();
     function();
-    return allocations.load() - before;
+    return dross_test::allocations() - before;
 }
 
 template <typename Function>
 long count_deallocations(Function function)
 {
-    const long before = deallocations.load();
+    const long before = dross_test::deallocations();
     function();
-    return deallocations.load() - before;
+    return dross_test::deallocations() - before;
 }
 
 template <typename Function>
@@ -46,41 +46,6 @@ void expect_no_allocation(const char* what, Function function)
 }
 
 }  // namespace
-
-void* operator new(std::size_t size)
-{
-    allocations.fetch_add(1);
-    if (void* p = std::malloc((size != 0) ? size : 1)) {
-        return p;
-    }
-    throw std::bad_alloc();
-}
-
-// The nothrow forms are replaced too, so that memory is never freed by an
-// operator delete from another allocator.
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept
-{
-    allocations.fetch_add(1);
-    return std::malloc((size != 0) ? size : 1);
-}
-
-void operator delete(void* p) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
-
-void operator delete(void* p, std::size_t) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
-
-void operator delete(void* p, const std::nothrow_t&) noexcept
-{
-    deallocations.fetch_add(1);
-    std::free(p);
-}
 
 // A timestamp holds its date, time and timezone directly.
 TEST(timestamp_allocation_test, building_and_copying_allocate_nothing)
@@ -412,4 +377,41 @@ TEST(toml_allocation_test, reading_tables_under_one_parent_allocates_in_proporti
         ASSERT_GT(small_count, 0);
         EXPECT_LE(large_count, 3 * small_count);
     }
+}
+
+// A set() that runs out of memory, at whichever of its allocations, leaves
+// the observable handing on the changes after it.
+TEST(observable_allocation_test, running_out_of_memory_in_set_leaves_later_changes_handed_on)
+{
+    dross::runloop loop = dross::runloop::main();
+    const dross::observable<int> volume{ 0 };
+    std::vector<int> seen;
+    auto token = volume.when_changed([&seen](const int& now) {
+        seen.push_back(now);
+    }, dross::delivery::queued());
+
+    int failed = 0;
+    for (int nth = 0; nth < 100; ++nth) {
+        SCOPED_TRACE(nth);
+        bool threw = false;
+        dross_test::fail_allocation_after(nth);
+        try {
+            (void)volume.set(nth + 1);
+        } catch (const std::bad_alloc&) {
+            threw = true;
+        }
+        dross_test::fail_allocation_after(-1);
+        loop.run_pending();
+        if (! threw) {
+            break;
+        }
+        ++failed;
+
+        seen.clear();
+        (void)volume.set(-(nth + 1));
+        loop.run_pending();
+        ASSERT_EQ(seen.size(), 1U);
+        EXPECT_EQ(seen.front(), -(nth + 1));
+    }
+    EXPECT_GT(failed, 0);
 }

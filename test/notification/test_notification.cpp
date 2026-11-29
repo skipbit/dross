@@ -98,17 +98,21 @@ TEST(notification_test, a_deferred_notification_reaches_a_direct_subscriber_afte
     EXPECT_EQ(seen, (std::vector<int>{ 2, 1 }));
 }
 
-TEST(notification_test, an_exception_from_a_deferred_direct_subscriber_propagates_out_of_the_running_loop)
+TEST(notification_test, a_deferred_direct_subscriber_that_lets_an_exception_out_stops_the_program)
 {
-    dross_test::reset_main_loop();
-    auto news = dross::broadcaster::create();
-    auto ears = dross::listener::create(news);
-    auto token = subscribe(ears, kCount, [](const int&) {
-        throw std::runtime_error{ "from the subscriber" };
-    }, dross::delivery::direct());
-
-    EXPECT_NO_THROW(news.notify(kCount, 1, kDeferred));
-    EXPECT_THROW(dross::runloop::current().run_pending(), std::runtime_error);
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(
+        {
+            dross_test::reset_main_loop();
+            auto news = dross::broadcaster::create();
+            auto ears = dross::listener::create(news);
+            auto token = subscribe(ears, kCount, [](const int&) {
+                throw std::runtime_error{ "from the subscriber" };
+            }, dross::delivery::direct());
+            news.notify(kCount, 1, kDeferred);
+            dross::runloop::current().run_pending();
+        },
+        "dross: subscription: a subscriber's function let an exception out: from the subscriber");
 }
 
 TEST(notification_test, deferring_leaves_a_queued_subscriber_called_once)

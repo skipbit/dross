@@ -157,13 +157,10 @@ struct notify_options final {
  *   connection it could not accept, so that listener connects again
  *
  * Exceptions:
- * - An exception thrown by a subscriber's function called with
- *   dross::delivery::direct() propagates out of notify(), and the
- *   subscribers after it are not handed the notification. Unless notify()
- *   was deferred: the exception then propagates out of the running call of
- *   the sending thread's loop
- * - A notify() that leaves by an exception returns no dross::notification,
- *   so what it had already handed on still runs and cannot be cancelled
+ * - A subscriber's function lets no exception out. One that does is a
+ *   misuse: a line goes to standard error, with what() for a
+ *   std::exception, and the program stops, whether the function was called
+ *   with dross::delivery::direct() inside notify() or later
  *
  * Type identity:
  * - Topic types are told apart through typeid, so code that sends or

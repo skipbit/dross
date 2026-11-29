@@ -98,9 +98,7 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  * - The listener has a thread of its own that connects, and what the place
  *   carries comes on threads of its own; at a dross::ipc::unix_socket, the
  *   connection has one that receives. A subscriber that chose
- *   dross::delivery::direct() runs on the receiving thread, so an exception
- *   it throws leaves that thread and ends the program, as one leaving a
- *   worker of an operation_queue does
+ *   dross::delivery::direct() runs on the receiving thread
  * - A listener made from a broadcaster in this process never reports on
  *   link
  *

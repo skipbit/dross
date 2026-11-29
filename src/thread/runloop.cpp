@@ -10,7 +10,10 @@
 #include <algorithm>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -197,14 +200,8 @@ runloop::storage::held_task runloop::storage::take_due_timer(std::chrono::steady
     }
 
     return std::make_unique<std::function<void()>>([which]() {
-        const struct invalidate_after final {
-            const std::shared_ptr<timer::storage>& target;
-            ~invalidate_after()
-            {
-                target->mark_invalid();
-            }
-        } guard{ which };
         which->fire();
+        which->mark_invalid();
     });
 }
 
@@ -291,29 +288,21 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
 
 void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_task& work)
 {
-    // Counts the work down even when it throws, so running_work() does not
-    // stay true once the throw has left the loop.
-    struct counted final {
-        storage& owner;
-        std::unique_lock<std::mutex>& held;
-
-        ~counted()
-        {
-            if (held.owns_lock()) {
-                --owner._running_work;
-            } else {
-                const std::lock_guard<std::mutex> guard{ owner._mutex };
-                --owner._running_work;
-            }
-        }
-    };
-
     ++_running_work;
-    const counted mark{ *this, lock };
     lock.unlock();
-    (*work)();
+    // Work that lets an exception out is a misuse, and the program stops.
+    try {
+        (*work)();
+    } catch (const std::exception& thrown) {
+        std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
+        std::abort();
+    } catch (...) {
+        std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
+        std::abort();
+    }
     work = nullptr;  // release the captures outside the lock
     lock.lock();
+    --_running_work;
 }
 
 std::size_t runloop::storage::run_until(std::chrono::steady_clock::time_point deadline, when_idle idle)

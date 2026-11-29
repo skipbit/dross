@@ -6,6 +6,9 @@
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
 
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -93,7 +96,17 @@ void subscription::storage::call(const void* value, const sending& sent) const
     if (_ended.load() || sent.cancelled()) {
         return;
     }
-    _function(value);
+    // A function that lets an exception out is a misuse, and the program
+    // stops, however the notification was delivered.
+    try {
+        _function(value);
+    } catch (const std::exception& thrown) {
+        std::fprintf(stderr, "dross: subscription: a subscriber's function let an exception out: %s\n", thrown.what());
+        std::abort();
+    } catch (...) {
+        std::fputs("dross: subscription: a subscriber's function let an exception out\n", stderr);
+        std::abort();
+    }
 }
 
 subscription::subscription() noexcept = default;
