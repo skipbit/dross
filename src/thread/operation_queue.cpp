@@ -630,7 +630,7 @@ private:
 
     bool runs_on_this_thread() const override
     {
-        return (_loop == runloop::current());
+        return runloop_access::is_current(_loop);
     }
 
     // The task performed on the loop to run the next of the queue's tasks.
