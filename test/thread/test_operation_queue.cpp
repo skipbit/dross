@@ -97,9 +97,9 @@ std::vector<dross::thread> workers_of(dross::operation_queue& queue)
 {
     auto gather = std::make_shared<gathering>(queue.max_concurrency());
     for (std::size_t n = 0; n < queue.max_concurrency(); ++n) {
-        queue.enqueue([gather]() {
+        EXPECT_TRUE(queue.enqueue([gather]() {
             gather->arrive();
-        });
+        }));
     }
     return gather->await();
 }
