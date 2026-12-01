@@ -41,7 +41,9 @@ void subscription::storage::deliver(const std::shared_ptr<const void>& value, co
     };
     const auto on_queue = [this, &value, &sent](const operation_queue_access::weak_queue& weak) {
         if (auto queue = operation_queue_access::lock(weak)) {
-            queue->enqueue(make_task(value, sent));
+            // A notification the queue refuses is not handed on, as the
+            // delivery class says.
+            (void)queue->enqueue(make_task(value, sent));
         }
     };
     std::visit(overloaded{ on_direct, on_loop, on_queue }, _target);
