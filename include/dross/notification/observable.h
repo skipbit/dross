@@ -82,10 +82,10 @@ private:
  * public:
  *     const dross::observable<int>& volume() const { return _volume; }
  *
- *     void fade_out_on(dross::operation_queue& workers)
+ *     bool fade_out_on(dross::operation_queue& workers)
  *     {
  *         auto volume = _volume.make_proxy();
- *         workers.enqueue([volume] { volume.set(0); });
+ *         return workers.enqueue([volume] { volume.set(0); }).has_value();
  *     }
  *
  * private:

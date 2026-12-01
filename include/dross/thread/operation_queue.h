@@ -40,8 +40,8 @@ concept operation_task_type = std::copy_constructible<std::decay_t<F>> && std::i
  *     auto loaded = queue->enqueue(load);
  *     auto checked = queue->enqueue(check);
  *
- *     queue->enqueue(render, { .priority = dross::operation_priority::high });
- *     queue->enqueue(save, { .after = { *loaded, *checked } });
+ *     auto rendered = queue->enqueue(render, { .priority = dross::operation_priority::high });
+ *     auto saved = queue->enqueue(save, { .after = { *loaded, *checked } });
  * }
  * @endcode
  */
@@ -133,10 +133,13 @@ struct operation_options final {
  * auto queue = dross::operation_queue::create(4);
  * if (queue) {
  *     dross::runloop main_loop = dross::runloop::main();
- *     queue->enqueue([main_loop]() mutable {
+ *     auto started = queue->enqueue([main_loop]() mutable {
  *         auto answer = expensive_work();
  *         main_loop.perform([answer]() { show(answer); });
  *     });
+ *     if (!started) {
+ *         show(expensive_work());
+ *     }
  * }
  * @endcode
  */
