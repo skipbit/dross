@@ -371,6 +371,7 @@ jobs:
     # A host that rate-limits the runner (429) is not a broken link.
     # cppreference answers the runner with 403. GitHub is checked on its own.
     - name: Check for broken links
+      id: links
       uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
       with:
         args: >-
@@ -383,9 +384,10 @@ jobs:
           docs/build/sphinx/html README.md SECURITY.md
 
     # GitHub answers the runner with 503 now and then, on pages that are
-    # there, so 503 is accepted from GitHub only.
+    # there, so 503 is accepted from GitHub only. It runs whenever the step
+    # above ran, passed or not.
     - name: Check for broken links to GitHub
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && steps.links.outcome != 'skipped' }}
       uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
       with:
         args: >-
