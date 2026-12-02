@@ -369,7 +369,7 @@ jobs:
     # GitHub. Only the HTML pages are read from the build: the _sources copies
     # would have links in code examples followed. Anchors are checked as well.
     # A host that rate-limits the runner (429) is not a broken link.
-    # cppreference answers the runner with 403.
+    # cppreference answers the runner with 403. GitHub is checked on its own.
     - name: Check for broken links
       uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
       with:
@@ -378,5 +378,20 @@ jobs:
           --include-fragments
           --accept '100..=103,200..=299,429'
           --exclude '^https://en\.cppreference\.com/'
+          --exclude '^https://github\.com/'
+          --extensions html
+          docs/build/sphinx/html README.md SECURITY.md
+
+    # GitHub answers the runner with 503 now and then, on pages that are
+    # there, so 503 is accepted from GitHub only.
+    - name: Check for broken links to GitHub
+      if: ${{ !cancelled() }}
+      uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+      with:
+        args: >-
+          --no-progress
+          --include-fragments
+          --accept '100..=103,200..=299,429,503'
+          --include '^https://github\.com/'
           --extensions html
           docs/build/sphinx/html README.md SECURITY.md
