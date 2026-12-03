@@ -12,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 // The state behind a runloop handle, and the timer bookkeeping that shares
@@ -38,7 +39,13 @@ public:
     // a loop when it has none yet.
     bool is_current_thread_loop() const;
 
-    bool enqueue(std::function<void()>&& task);
+    // Returns the id of the queued task, or nothing when the task is empty
+    // or the loop is finished.
+    std::optional<std::uint64_t> enqueue(std::function<void()>&& task);
+
+    // Takes the queued task with this id off the queue. False when no
+    // queued task has it.
+    bool cancel(std::uint64_t id);
 
     std::size_t run();
     bool run_one();
@@ -160,9 +167,11 @@ private:
     mutable std::mutex _mutex;
     std::condition_variable _wake;
 
-    // A queued task and its place in the order tasks were posted.
+    // A queued task, its place in the order tasks were posted, and the id
+    // perform() handed out for it.
     struct queued final {
         std::uint64_t sequence;
+        std::uint64_t id;
         held_task task;
     };
 

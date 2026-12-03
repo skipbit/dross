@@ -1,9 +1,13 @@
 #pragma once
 
 #include <chrono>
+#include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <ostream>
 
 namespace dross {
 
@@ -79,6 +83,56 @@ class timer;
 class runloop final {
 public:
     /**
+     * @brief Names one task perform() has queued, unique within the process.
+     *
+     * Only perform() makes one. Ids from different loops never compare
+     * equal, and an id compares less than every id made after it.
+     */
+    class task_id final {
+    public:
+        /**
+         * @brief Copy constructor.
+         * @param other The id to copy
+         */
+        task_id(const task_id& other) noexcept;
+
+        /**
+         * @brief Destructor.
+         */
+        ~task_id();
+
+        /**
+         * @brief Copy assignment.
+         * @param other The id to copy
+         * @return Reference to this id
+         */
+        task_id& operator=(const task_id& other) noexcept;
+
+        /**
+         * @brief Test whether two ids name the same task.
+         * @param other The id to compare with
+         * @return true when both name one task
+         */
+        bool operator==(const task_id& other) const noexcept;
+
+        /**
+         * @brief Order two ids by when they were made.
+         * @param other The id to compare with
+         * @return The order, earlier first
+         */
+        std::strong_ordering operator<=>(const task_id& other) const noexcept;
+
+    private:
+        explicit task_id(std::uint64_t value) noexcept;
+
+        std::uint64_t _value;
+
+        friend class runloop;
+        friend struct std::hash<task_id>;
+        friend std::ostream& operator<<(std::ostream& os, const task_id& id);
+    };
+
+    /**
      * @brief Get a handle to the main thread's run loop.
      * @return A handle to the loop belonging to the main thread
      *
@@ -140,19 +194,30 @@ public:
     /**
      * @brief Add a task for the owning thread to run.
      * @param task The task, which must be callable
-     * @return true when the task was queued
+     * @return The id cancel() takes the task off with, once it was queued
      *
      * The task is queued and this returns at once; it does not wait for the
      * task to run. Tasks run in the order they were added.
      *
-     * Returns false when the task can never run:
+     * Returns no id when the task can never run:
      * - the owning thread has ended
      * - the task is empty
      *
      * A loop that is merely not running at the moment still accepts tasks,
      * because it may run later.
      */
-    bool perform(std::function<void()> task);
+    std::optional<task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Take a task perform() queued off the loop before it starts.
+     * @param id The id perform() returned for the task
+     * @return true when the task was taken off and will never run
+     *
+     * Returns false once the task has started, or is no longer queued: it
+     * was taken off already, clear() discarded it, or the loop's thread
+     * ended and dropped it. Also false for an id from another loop.
+     */
+    bool cancel(const task_id& id);
 
     /**
      * @brief Run tasks and due timers until quit() is requested.
@@ -285,4 +350,17 @@ private:
     friend class runloop_access;
 };
 
+/**
+ * @brief Write an id, as a number, for a log.
+ * @param os The stream
+ * @param id The id
+ * @return os
+ */
+std::ostream& operator<<(std::ostream& os, const runloop::task_id& id);
+
 }  // namespace dross
+
+template <>
+struct std::hash<dross::runloop::task_id> {
+    std::size_t operator()(const dross::runloop::task_id& id) const noexcept;
+};

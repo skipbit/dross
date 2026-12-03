@@ -372,7 +372,7 @@ bool thread::storage::perform(std::function<void()> task)
     if (! _loop) {
         return false;
     }
-    return _loop->perform(std::move(task));
+    return _loop->perform(std::move(task)).has_value();
 }
 
 const std::optional<runloop>& thread::storage::loop() const noexcept
