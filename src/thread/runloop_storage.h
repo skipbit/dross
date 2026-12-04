@@ -58,6 +58,7 @@ public:
     std::size_t run_to_end(when_idle idle);
 
     void quit();
+    bool quit_requested() const;
     void clear();
     void finish();
 

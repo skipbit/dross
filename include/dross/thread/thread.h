@@ -51,12 +51,12 @@ namespace dross {
  * - The destructor does nothing to the thread: it neither stops nor joins
  *   it, and nothing happens to the thread automatically at process exit
  *
- * Cancellation:
- * - cancel() only raises a stop request that a body polls; it does not
- *   touch the thread's run loop. A body observes it by polling
- *   thread::current().stop_requested() and returning on its own
+ * Stopping:
  * - quit() stops the thread's run loop once the task it is running
  *   returns; the thread then ends, dropping the tasks still queued
+ * - A task or a body that runs long observes the request by polling
+ *   thread::current().quit_requested() and returning on its own
+ * - cancel() takes one queued task off before it starts
  *
  * Waiting:
  * - For a thread dross started, join() and join_for() wait until the OS
@@ -76,12 +76,10 @@ namespace dross {
  * auto worker = dross::thread::create();
  * if (worker) {
  *     worker->perform([]() {
- *         if (dross::thread::current().stop_requested()) {
- *             return;
+ *         while (! dross::thread::current().quit_requested()) {
+ *             // one step of the work
  *         }
- *         // ...
  *     });
- *     worker->cancel();
  *     worker->quit();
  *     worker->join_for(std::chrono::seconds{1});
  * }
@@ -206,13 +204,13 @@ public:
     void quit();
 
     /**
-     * @brief Request that this thread stop.
+     * @brief Test whether quit() has been requested and not yet seen.
+     * @return true from quit() until the thread's run loop sees it
      *
-     * Only records the request; it does not stop the run loop or the
-     * thread. A body observes the request with stop_requested() and returns
-     * on its own.
+     * Delegates to the thread's run loop; see runloop::quit_requested().
+     * A body polls this to return early, since quit() waits for it.
      */
-    void cancel();
+    bool quit_requested() const;
 
     /**
      * @brief Wait for this thread to end.
@@ -249,12 +247,6 @@ public:
      * @return The opposite of running()
      */
     bool finished() const;
-
-    /**
-     * @brief Test whether cancel() has been requested.
-     * @return true once cancel() has been called on this thread
-     */
-    bool stop_requested() const;
 
     /**
      * @brief Test whether the caller is the thread this handle names.

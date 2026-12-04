@@ -9,7 +9,6 @@
 #include "thread/thread_access.h"
 #include "thread/time_source.h"
 
-#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <expected>
@@ -42,14 +41,13 @@ public:
     bool cancel(const runloop::task_id& id);
 
     void quit();
-    void cancel();
+    bool quit_requested() const;
 
     void join();
     bool join_for(std::chrono::milliseconds timeout);
 
     bool running() const;
     bool finished() const;
-    bool stop_requested() const;
     bool is_current() const;
 
     std::optional<std::uint64_t> native_id() const;
@@ -124,11 +122,6 @@ private:
     // rather than _os_thread.joinable(), which the join itself changes
     // outside _mutex.
     bool _os_thread_kept{ false };
-
-    // A plain flag rather than std::stop_source: <stop_token> is not in the
-    // standard library Apple Clang ships, and nothing here needs more than
-    // setting a flag and reading it.
-    std::atomic<bool> _stop_requested{ false };
 };
 
 thread::storage::storage(std::shared_ptr<const time_source> source)
@@ -396,14 +389,12 @@ void thread::storage::quit()
     }
 }
 
-void thread::storage::cancel()
+bool thread::storage::quit_requested() const
 {
-    _stop_requested.store(true);
-}
-
-bool thread::storage::stop_requested() const
-{
-    return _stop_requested.load();
+    if (! _loop) {
+        return false;
+    }
+    return _loop->quit_requested();
 }
 
 bool thread::storage::running() const
@@ -569,9 +560,9 @@ void thread::quit()
     _store->quit();
 }
 
-void thread::cancel()
+bool thread::quit_requested() const
 {
-    _store->cancel();
+    return _store->quit_requested();
 }
 
 void thread::join()
@@ -592,11 +583,6 @@ bool thread::running() const
 bool thread::finished() const
 {
     return _store->finished();
-}
-
-bool thread::stop_requested() const
-{
-    return _store->stop_requested();
 }
 
 bool thread::is_current() const

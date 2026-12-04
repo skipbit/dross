@@ -368,6 +368,45 @@ TEST(runloop_test, run_pending_does_not_consume_a_pending_quit)
     EXPECT_EQ(manual.clock->now(), started);
 }
 
+TEST(runloop_test, quit_requested_holds_from_quit_until_the_outermost_run_sees_it)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+
+    EXPECT_FALSE(loop.quit_requested());
+    loop.quit();
+    EXPECT_TRUE(loop.quit_requested());
+
+    EXPECT_EQ(loop.run_pending(), 0U);
+    EXPECT_TRUE(loop.quit_requested());
+
+    EXPECT_EQ(loop.run_for(kTimeout), 0U);
+    EXPECT_FALSE(loop.quit_requested());
+}
+
+TEST(runloop_test, a_running_task_sees_quit_requested)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    bool before = true;
+    bool after = false;
+    bool after_nested_run = false;
+
+    loop.perform([loop, &before, &after, &after_nested_run]() mutable {
+        before = loop.quit_requested();
+        loop.quit();
+        after = loop.quit_requested();
+        loop.run_one();
+        after_nested_run = loop.quit_requested();
+    });
+
+    EXPECT_EQ(loop.run_for(kTimeout), 1U);
+    EXPECT_FALSE(before);
+    EXPECT_TRUE(after);
+    EXPECT_TRUE(after_nested_run);
+    EXPECT_FALSE(loop.quit_requested());
+}
+
 TEST(runloop_test, a_quit_from_another_thread_ends_a_waiting_run)
 {
     const auto source = std::make_shared<dross_test::observed_time_source>();

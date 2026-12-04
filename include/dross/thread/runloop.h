@@ -290,6 +290,16 @@ public:
     void quit();
 
     /**
+     * @brief Test whether quit() has been requested and not yet seen.
+     * @return true from quit() until the outermost running call sees it
+     *
+     * Lets a task that runs long notice that its loop is being stopped and
+     * return early. Once the outermost running call has seen the request,
+     * this is false again.
+     */
+    bool quit_requested() const;
+
+    /**
      * @brief Discard every queued task.
      *
      * Tasks already running are unaffected. The tasks of

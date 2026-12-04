@@ -368,25 +368,56 @@ TEST(thread_test, a_one_shot_thread_the_system_will_not_start_does_not_run_its_b
     EXPECT_FALSE(ran.load());
 }
 
-TEST(thread_test, cancel_sets_stop_requested_and_a_polling_body_sees_it)
+TEST(thread_test, a_task_polling_quit_requested_sees_quit)
 {
     auto worker = dross::thread::create().value();
-    std::atomic<bool> saw_stop{ false };
+    std::atomic<bool> started{ false };
+    std::atomic<bool> saw_quit{ false };
 
-    ASSERT_TRUE(worker.perform([&saw_stop]() {
-        while (! dross::thread::current().stop_requested()) {
+    ASSERT_TRUE(worker.perform([&started, &saw_quit]() {
+        started.store(true);
+        while (! dross::thread::current().quit_requested()) {
             std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
         }
-        saw_stop.store(true);
-        dross::thread::current().quit();
+        saw_quit.store(true);
     }));
+    // A quit() that comes before the task starts stops the loop without
+    // running it.
+    const auto deadline = std::chrono::steady_clock::now() + kTimeout;
+    while (! started.load() && (std::chrono::steady_clock::now() < deadline)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
+    }
+    ASSERT_TRUE(started.load());
 
-    EXPECT_FALSE(worker.stop_requested());
-    worker.cancel();
-    EXPECT_TRUE(worker.stop_requested());
+    EXPECT_FALSE(worker.quit_requested());
+    worker.quit();
 
     ASSERT_TRUE(worker.join_for(kTimeout));
-    EXPECT_TRUE(saw_stop.load());
+    EXPECT_TRUE(saw_quit.load());
+}
+
+TEST(thread_test, a_body_polling_quit_requested_sees_quit)
+{
+    std::atomic<bool> started{ false };
+    std::atomic<bool> saw_quit{ false };
+    auto worker = dross::thread::create([&started, &saw_quit]() {
+        started.store(true);
+        while (! dross::thread::current().quit_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
+        }
+        saw_quit.store(true);
+    }).value();
+
+    const auto deadline = std::chrono::steady_clock::now() + kTimeout;
+    while (! started.load() && (std::chrono::steady_clock::now() < deadline)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
+    }
+    ASSERT_TRUE(started.load());
+
+    worker.quit();
+
+    ASSERT_TRUE(worker.join_for(kTimeout));
+    EXPECT_TRUE(saw_quit.load());
 }
 
 TEST(thread_test, cancel_takes_a_queued_task_off_the_thread)

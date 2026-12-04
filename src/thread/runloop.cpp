@@ -438,6 +438,12 @@ void runloop::storage::quit()
     _wake.notify_all();
 }
 
+bool runloop::storage::quit_requested() const
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return _quit;
+}
+
 void runloop::storage::clear()
 {
     std::deque<queued> discarded;
@@ -589,6 +595,11 @@ std::size_t runloop::run_for(std::chrono::milliseconds timeout)
 void runloop::quit()
 {
     _store->quit();
+}
+
+bool runloop::quit_requested() const
+{
+    return _store->quit_requested();
 }
 
 void runloop::clear()
