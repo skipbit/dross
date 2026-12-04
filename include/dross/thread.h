@@ -58,7 +58,7 @@
  *   what is left. The main queue never stops
  *
  * Errors:
- * - perform() returns false when the task cannot be queued, which the
+ * - perform() returns no id when the task cannot be queued, which the
  *   caller can act on
  * - A timer factory call that cannot install, because callback is empty or
  *   loop has already finished, returns a handle that is already invalid

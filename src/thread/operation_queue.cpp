@@ -672,9 +672,10 @@ private:
         }
         try {
             auto next = std::make_shared<next_run>(std::static_pointer_cast<single_loop>(shared_from_this()));
-            return _loop.perform([next]() {
+            const auto queued = _loop.perform([next]() {
                 next->run();
             });
+            return queued.has_value();
         } catch (const std::bad_alloc&) {
             return false;
         }

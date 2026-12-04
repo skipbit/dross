@@ -8,6 +8,8 @@
 #include "thread/timer_storage.h"
 
 #include <algorithm>
+#include <atomic>
+#include <compare>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +18,8 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <ostream>
 #include <utility>
 
 namespace dross {
@@ -26,6 +30,13 @@ namespace {
 // flag, so the same parameter carries both cases; the branch that checks for
 // it exists to avoid handing time_point::max() to wait_until().
 constexpr auto kNoDeadline = std::chrono::steady_clock::time_point::max();
+
+// Shared by every loop, so an id from one loop is never found on another.
+std::uint64_t next_task_id() noexcept
+{
+    static std::atomic<std::uint64_t> last{ 0 };
+    return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
 
 }  // namespace
 
@@ -127,25 +138,47 @@ bool runloop::storage::is_current_thread_loop() const
     return (this == made_for_this_thread());
 }
 
-bool runloop::storage::enqueue(std::function<void()>&& task)
+std::optional<std::uint64_t> runloop::storage::enqueue(std::function<void()>&& task)
 {
     if (! task) {
-        return false;
+        return std::nullopt;
     }
 
     // Wrapped before the lock is taken: wrapping may copy a small task.
     // Declared before the guard, so a task refused below is destroyed after
     // the lock is released.
     held_task held = std::make_unique<std::function<void()>>(std::move(task));
+    std::uint64_t id = 0;
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         if (_finished) {
-            return false;
+            return std::nullopt;
         }
-        _pending.emplace_back(_next_sequence++, std::move(held));
+        // Taken under the lock, so ids on one loop follow the queue order.
+        id = next_task_id();
+        _pending.emplace_back(_next_sequence++, id, std::move(held));
     }
 
     _wake.notify_one();
+    return id;
+}
+
+bool runloop::storage::cancel(std::uint64_t id)
+{
+    // Destroyed after the lock is released: a task's captures run their own
+    // code.
+    held_task taken;
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        const auto found = std::find_if(_pending.begin(), _pending.end(), [id](const queued& each) {
+            return (each.id == id);
+        });
+        if (found == _pending.end()) {
+            return false;
+        }
+        taken = std::move(found->task);
+        _pending.erase(found);
+    }
     return true;
 }
 
@@ -407,6 +440,12 @@ void runloop::storage::quit()
     _wake.notify_all();
 }
 
+bool runloop::storage::quit_requested() const
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return _quit;
+}
+
 void runloop::storage::clear()
 {
     std::deque<queued> discarded;
@@ -484,6 +523,32 @@ runloop runloop::current()
     return runloop{ storage::for_current_thread() };
 }
 
+runloop::task_id::task_id(std::uint64_t value) noexcept
+    : _value{ value }
+{
+}
+
+runloop::task_id::task_id(const task_id& other) noexcept = default;
+
+runloop::task_id::~task_id() = default;
+
+runloop::task_id& runloop::task_id::operator=(const task_id& other) noexcept = default;
+
+bool runloop::task_id::operator==(const task_id& other) const noexcept
+{
+    return (_value == other._value);
+}
+
+std::strong_ordering runloop::task_id::operator<=>(const task_id& other) const noexcept
+{
+    return (_value <=> other._value);
+}
+
+std::ostream& operator<<(std::ostream& os, const runloop::task_id& id)
+{
+    return (os << id._value);
+}
+
 runloop::runloop(std::shared_ptr<storage> store) noexcept
     : _store{ std::move(store) }
 {
@@ -495,9 +560,18 @@ runloop::~runloop() = default;
 
 runloop& runloop::operator=(const runloop& other) = default;
 
-bool runloop::perform(std::function<void()> task)
+std::optional<runloop::task_id> runloop::perform(std::function<void()> task)
 {
-    return _store->enqueue(std::move(task));
+    const auto value = _store->enqueue(std::move(task));
+    if (! value) {
+        return std::nullopt;
+    }
+    return task_id{ *value };
+}
+
+bool runloop::cancel(const task_id& id)
+{
+    return _store->cancel(id._value);
 }
 
 std::size_t runloop::run()
@@ -523,6 +597,11 @@ std::size_t runloop::run_for(std::chrono::milliseconds timeout)
 void runloop::quit()
 {
     _store->quit();
+}
+
+bool runloop::quit_requested() const
+{
+    return _store->quit_requested();
 }
 
 void runloop::clear()
@@ -586,3 +665,8 @@ std::size_t runloop_access::run_to_end_when_idle(runloop& loop)
 }
 
 }  // namespace dross
+
+std::size_t std::hash<dross::runloop::task_id>::operator()(const dross::runloop::task_id& id) const noexcept
+{
+    return std::hash<std::uint64_t>{}(id._value);
+}

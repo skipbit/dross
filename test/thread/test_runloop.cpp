@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -17,6 +19,7 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -112,7 +115,7 @@ TEST(runloop_test, perform_rejects_an_empty_task)
     EXPECT_TRUE(loop.empty());
 }
 
-TEST(runloop_test, perform_reports_false_after_the_thread_ended)
+TEST(runloop_test, perform_returns_no_id_after_the_thread_ended)
 {
     std::optional<dross::runloop> theirs;
     std::thread worker{ [&theirs]() {
@@ -196,6 +199,185 @@ TEST(runloop_test, clear_discards_the_queue)
     EXPECT_FALSE(ran);
 }
 
+TEST(runloop_test, perform_returns_a_later_id_for_a_later_task)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    const auto first = loop.perform([]() {
+    });
+    const auto second = loop.perform([]() {
+    });
+
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    EXPECT_NE(*first, *second);
+    EXPECT_LT(*first, *second);
+
+    loop.clear();
+}
+
+TEST(runloop_test, tasks_posted_from_several_threads_run_in_the_order_of_their_ids)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    constexpr std::size_t kPosters = 4;
+    constexpr std::size_t kTasksPerPoster = 2000;
+
+    // ids[p][n] is the id of poster p's task n; ran is filled by the tasks
+    // themselves, on this thread, as run_pending() runs them.
+    std::vector<std::vector<std::optional<dross::runloop::task_id>>> ids(
+        kPosters, std::vector<std::optional<dross::runloop::task_id>>(kTasksPerPoster));
+    std::vector<std::pair<std::size_t, std::size_t>> ran;
+    ran.reserve(kPosters * kTasksPerPoster);
+
+    std::vector<std::thread> posters;
+    for (std::size_t p = 0; p < kPosters; ++p) {
+        posters.emplace_back([&loop, &ids, &ran, p]() {
+            for (std::size_t n = 0; n < kTasksPerPoster; ++n) {
+                ids[p][n] = loop.perform([&ran, p, n]() {
+                    ran.emplace_back(p, n);
+                });
+            }
+        });
+    }
+    for (auto& each : posters) {
+        each.join();
+    }
+
+    EXPECT_EQ(loop.run_pending(), kPosters * kTasksPerPoster);
+    ASSERT_EQ(ran.size(), kPosters * kTasksPerPoster);
+    std::vector<dross::runloop::task_id> in_run_order;
+    for (const auto& [p, n] : ran) {
+        ASSERT_TRUE(ids[p][n].has_value());
+        in_run_order.push_back(*ids[p][n]);
+    }
+    EXPECT_TRUE(std::is_sorted(in_run_order.begin(), in_run_order.end()));
+}
+
+TEST(runloop_test, cancel_takes_a_queued_task_off_and_leaves_the_others)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    std::vector<int> order;
+    loop.perform([&order]() {
+        order.push_back(1);
+    });
+    const auto second = loop.perform([&order]() {
+        order.push_back(2);
+    });
+    loop.perform([&order]() {
+        order.push_back(3);
+    });
+    ASSERT_TRUE(second.has_value());
+
+    EXPECT_TRUE(loop.cancel(*second));
+    EXPECT_EQ(loop.pending_count(), 2U);
+    EXPECT_EQ(loop.run_pending(), 2U);
+    EXPECT_EQ(order, (std::vector<int>{ 1, 3 }));
+}
+
+TEST(runloop_test, cancel_releases_what_the_task_captured)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    auto captured = std::make_shared<int>(0);
+    const auto id = loop.perform([captured]() {
+    });
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(captured.use_count(), 2);
+
+    EXPECT_TRUE(loop.cancel(*id));
+    EXPECT_EQ(captured.use_count(), 1);
+}
+
+TEST(runloop_test, cancel_reports_false_for_a_task_already_taken_off)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    const auto id = loop.perform([]() {
+    });
+    ASSERT_TRUE(id.has_value());
+
+    EXPECT_TRUE(loop.cancel(*id));
+    EXPECT_FALSE(loop.cancel(*id));
+}
+
+TEST(runloop_test, cancel_reports_false_once_the_task_has_run)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    const auto id = loop.perform([]() {
+    });
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(loop.run_pending(), 1U);
+
+    EXPECT_FALSE(loop.cancel(*id));
+}
+
+TEST(runloop_test, cancel_reports_false_for_the_task_that_is_running)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    std::optional<dross::runloop::task_id> self;
+    std::optional<bool> cancelled;
+    self = loop.perform([loop, &self, &cancelled]() mutable {
+        cancelled = loop.cancel(*self);
+    });
+    ASSERT_TRUE(self.has_value());
+
+    EXPECT_EQ(loop.run_pending(), 1U);
+    EXPECT_EQ(cancelled, false);
+}
+
+TEST(runloop_test, cancel_reports_false_for_a_task_clear_discarded)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+
+    const auto id = loop.perform([]() {
+    });
+    ASSERT_TRUE(id.has_value());
+    loop.clear();
+
+    EXPECT_FALSE(loop.cancel(*id));
+}
+
+TEST(runloop_test, cancel_reports_false_for_an_id_from_another_loop)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+    dross::runloop other = dross::runloop_access::standalone(dross::time_source::steady());
+
+    const auto theirs = other.perform([]() {
+    });
+    ASSERT_TRUE(theirs.has_value());
+
+    EXPECT_FALSE(loop.cancel(*theirs));
+    EXPECT_EQ(other.pending_count(), 1U);
+}
+
+TEST(runloop_test, cancel_reports_false_for_a_task_dropped_as_the_thread_ended)
+{
+    std::optional<dross::runloop> theirs;
+    std::optional<dross::runloop::task_id> id;
+    std::thread worker{ [&theirs, &id]() {
+        theirs = dross::runloop::current();
+        id = theirs->perform([]() {
+        });
+    } };
+    worker.join();
+
+    ASSERT_TRUE(theirs.has_value());
+    ASSERT_TRUE(id.has_value());
+    EXPECT_FALSE(theirs->cancel(*id));
+}
+
 TEST(runloop_test, quit_ends_run_and_keeps_the_queue)
 {
     reset_main_loop();
@@ -225,6 +407,45 @@ TEST(runloop_test, run_pending_does_not_consume_a_pending_quit)
     const auto started = manual.clock->now();
     EXPECT_EQ(loop.run_for(std::chrono::milliseconds{ 200 }), 0U);
     EXPECT_EQ(manual.clock->now(), started);
+}
+
+TEST(runloop_test, quit_requested_holds_from_quit_until_the_outermost_run_sees_it)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+
+    EXPECT_FALSE(loop.quit_requested());
+    loop.quit();
+    EXPECT_TRUE(loop.quit_requested());
+
+    EXPECT_EQ(loop.run_pending(), 0U);
+    EXPECT_TRUE(loop.quit_requested());
+
+    EXPECT_EQ(loop.run_for(kTimeout), 0U);
+    EXPECT_FALSE(loop.quit_requested());
+}
+
+TEST(runloop_test, a_running_task_sees_quit_requested)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    bool before = true;
+    bool after = false;
+    bool after_nested_run = false;
+
+    loop.perform([loop, &before, &after, &after_nested_run]() mutable {
+        before = loop.quit_requested();
+        loop.quit();
+        after = loop.quit_requested();
+        loop.run_one();
+        after_nested_run = loop.quit_requested();
+    });
+
+    EXPECT_EQ(loop.run_for(kTimeout), 1U);
+    EXPECT_FALSE(before);
+    EXPECT_TRUE(after);
+    EXPECT_TRUE(after_nested_run);
+    EXPECT_FALSE(loop.quit_requested());
 }
 
 TEST(runloop_test, a_quit_from_another_thread_ends_a_waiting_run)
@@ -305,10 +526,11 @@ TEST(runloop_test, a_worker_hands_work_back_to_the_main_thread)
     std::atomic<std::thread::id> ran_on{};
     std::atomic<bool> queued{ false };
     std::thread worker{ [loop, &ran_on, &queued]() mutable {
-        queued.store(loop.perform([loop, &ran_on]() mutable {
+        const auto id = loop.perform([loop, &ran_on]() mutable {
             ran_on.store(std::this_thread::get_id());
             loop.quit();
-        }));
+        });
+        queued.store(id.has_value());
     } };
 
     EXPECT_EQ(loop.run_for(std::chrono::seconds{ 5 }), 1U);
@@ -650,8 +872,9 @@ TEST(runloop_test, current_is_defined_from_a_thread_local_destructor_that_outliv
         // in test_thread.cpp for the equivalent covering thread::current().
         thread_local destructor_probe probe{ [&performed]() {
             dross::runloop loop = dross::runloop::current();
-            performed = loop.perform([]() {
+            const auto id = loop.perform([]() {
             });
+            performed = id.has_value();
         } };
         static_cast<void>(probe);
 

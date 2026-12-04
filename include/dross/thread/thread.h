@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dross/thread/runloop.h"
 #include "dross/type/error.h"
 
 #include <chrono>
@@ -28,7 +29,7 @@ namespace dross {
  * body always runs to its end, even when quit() comes first; quit() then
  * stops the loop once body has returned. Either kind refuses tasks from the
  * moment its loop stops, so a task perform() accepts always runs unless
- * quit() drops it.
+ * quit() drops it or cancel() takes it off.
  *
  * A thread the library did not start can still be named: thread::main() names
  * the process's initial thread, and thread::current() adopts whichever thread
@@ -50,12 +51,12 @@ namespace dross {
  * - The destructor does nothing to the thread: it neither stops nor joins
  *   it, and nothing happens to the thread automatically at process exit
  *
- * Cancellation:
- * - cancel() only raises a stop request that a body polls; it does not
- *   touch the thread's run loop. A body observes it by polling
- *   thread::current().stop_requested() and returning on its own
+ * Stopping:
  * - quit() stops the thread's run loop once the task it is running
  *   returns; the thread then ends, dropping the tasks still queued
+ * - A task or a body that runs long observes the request by polling
+ *   thread::current().quit_requested() and returning on its own
+ * - cancel() takes one queued task off before it starts
  *
  * Waiting:
  * - For a thread dross started, join() and join_for() wait until the OS
@@ -75,12 +76,10 @@ namespace dross {
  * auto worker = dross::thread::create();
  * if (worker) {
  *     worker->perform([]() {
- *         if (dross::thread::current().stop_requested()) {
- *             return;
+ *         while (! dross::thread::current().quit_requested()) {
+ *             // one step of the work
  *         }
- *         // ...
  *     });
- *     worker->cancel();
  *     worker->quit();
  *     worker->join_for(std::chrono::seconds{1});
  * }
@@ -135,7 +134,7 @@ public:
      *
      * Adopts the calling thread on first use, whether or not dross started
      * it. The handle belongs to the thread for as long as it runs; once the
-     * thread ends, perform() on a handle to it reports false.
+     * thread ends, perform() on a handle to it returns no id.
      *
      * Defined even when called from a thread-local destructor that runs
      * after this thread's own bookkeeping has already been torn down, such
@@ -179,12 +178,22 @@ public:
     /**
      * @brief Add a task for this thread to run.
      * @param task The task, which must be callable
-     * @return true when the task was queued
+     * @return The id cancel() takes the task off with, once it was queued
      *
-     * Delegates to the thread's run loop. Returns false when the task is
+     * Delegates to the thread's run loop. Returns no id when the task is
      * empty, or once the thread's loop has stopped.
      */
-    bool perform(std::function<void()> task);
+    std::optional<runloop::task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Take a task perform() queued off this thread before it starts.
+     * @param id The id perform() returned for the task
+     * @return true when the task was taken off and will never run
+     *
+     * Delegates to the thread's run loop; see runloop::cancel(). Tasks
+     * dropped as the thread ended are no longer queued, so false.
+     */
+    bool cancel(const runloop::task_id& id);
 
     /**
      * @brief Stop this thread's run loop.
@@ -195,13 +204,13 @@ public:
     void quit();
 
     /**
-     * @brief Request that this thread stop.
+     * @brief Test whether quit() has been requested and not yet seen.
+     * @return true from quit() until the thread's run loop sees it
      *
-     * Only records the request; it does not stop the run loop or the
-     * thread. A body observes the request with stop_requested() and returns
-     * on its own.
+     * Delegates to the thread's run loop; see runloop::quit_requested().
+     * A body polls this to return early, since quit() waits for it.
      */
-    void cancel();
+    bool quit_requested() const;
 
     /**
      * @brief Wait for this thread to end.
@@ -238,12 +247,6 @@ public:
      * @return The opposite of running()
      */
     bool finished() const;
-
-    /**
-     * @brief Test whether cancel() has been requested.
-     * @return true once cancel() has been called on this thread
-     */
-    bool stop_requested() const;
 
     /**
      * @brief Test whether the caller is the thread this handle names.

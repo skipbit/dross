@@ -98,11 +98,12 @@ public:
             return true;
         }
         runloop owner = _owner;
-        return owner.perform([self = weak_from_this(), value = std::move(value)]() mutable {
+        const auto queued = owner.perform([self = weak_from_this(), value = std::move(value)]() mutable {
             if (const auto alive = self.lock()) {
                 alive->apply(std::move(value));
             }
         });
+        return queued.has_value();
     }
 
     void add(watcher which)
