@@ -86,7 +86,8 @@ public:
      * @brief Names one task perform() has queued, unique within the process.
      *
      * Only perform() makes one. Ids from different loops never compare
-     * equal, and an id compares less than every id made after it.
+     * equal, and an id compares less than every id made after it. On one
+     * loop, tasks run in the order of their ids.
      */
     class task_id final {
     public:
@@ -216,6 +217,8 @@ public:
      * Returns false once the task has started, or is no longer queued: it
      * was taken off already, clear() discarded it, or the loop's thread
      * ended and dropped it. Also false for an id from another loop.
+     *
+     * What the task captured is released on the thread that calls this.
      */
     bool cancel(const task_id& id);
 

@@ -148,12 +148,14 @@ std::optional<std::uint64_t> runloop::storage::enqueue(std::function<void()>&& t
     // Declared before the guard, so a task refused below is destroyed after
     // the lock is released.
     held_task held = std::make_unique<std::function<void()>>(std::move(task));
-    const std::uint64_t id = next_task_id();
+    std::uint64_t id = 0;
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         if (_finished) {
             return std::nullopt;
         }
+        // Taken under the lock, so ids on one loop follow the queue order.
+        id = next_task_id();
         _pending.emplace_back(_next_sequence++, id, std::move(held));
     }
 

@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -17,6 +19,7 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -212,6 +215,44 @@ TEST(runloop_test, perform_returns_a_later_id_for_a_later_task)
     EXPECT_LT(*first, *second);
 
     loop.clear();
+}
+
+TEST(runloop_test, tasks_posted_from_several_threads_run_in_the_order_of_their_ids)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    constexpr std::size_t kPosters = 4;
+    constexpr std::size_t kTasksPerPoster = 2000;
+
+    // ids[p][n] is the id of poster p's task n; ran is filled by the tasks
+    // themselves, on this thread, as run_pending() runs them.
+    std::vector<std::vector<std::optional<dross::runloop::task_id>>> ids(
+        kPosters, std::vector<std::optional<dross::runloop::task_id>>(kTasksPerPoster));
+    std::vector<std::pair<std::size_t, std::size_t>> ran;
+    ran.reserve(kPosters * kTasksPerPoster);
+
+    std::vector<std::thread> posters;
+    for (std::size_t p = 0; p < kPosters; ++p) {
+        posters.emplace_back([&loop, &ids, &ran, p]() {
+            for (std::size_t n = 0; n < kTasksPerPoster; ++n) {
+                ids[p][n] = loop.perform([&ran, p, n]() {
+                    ran.emplace_back(p, n);
+                });
+            }
+        });
+    }
+    for (auto& each : posters) {
+        each.join();
+    }
+
+    EXPECT_EQ(loop.run_pending(), kPosters * kTasksPerPoster);
+    ASSERT_EQ(ran.size(), kPosters * kTasksPerPoster);
+    std::vector<dross::runloop::task_id> in_run_order;
+    for (const auto& [p, n] : ran) {
+        ASSERT_TRUE(ids[p][n].has_value());
+        in_run_order.push_back(*ids[p][n]);
+    }
+    EXPECT_TRUE(std::is_sorted(in_run_order.begin(), in_run_order.end()));
 }
 
 TEST(runloop_test, cancel_takes_a_queued_task_off_and_leaves_the_others)

@@ -120,8 +120,8 @@ Added
 
 - ``runloop::quit_requested()`` and ``thread::quit_requested()``, which
   tell a task or a thread's ``body`` that runs long whether ``quit()`` is
-  waiting for it to return. The request is cleared once the run it stops
-  has returned
+  waiting for it to return. The request stays until the outermost running
+  call sees it
 
 Changed
 ~~~~~~~
