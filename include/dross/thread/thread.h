@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dross/thread/runloop.h"
 #include "dross/type/error.h"
 
 #include <chrono>
@@ -179,12 +180,22 @@ public:
     /**
      * @brief Add a task for this thread to run.
      * @param task The task, which must be callable
-     * @return true when the task was queued
+     * @return The id cancel() takes the task off with, once it was queued
      *
-     * Delegates to the thread's run loop. Returns false when the task is
+     * Delegates to the thread's run loop. Returns no id when the task is
      * empty, or once the thread's loop has stopped.
      */
-    bool perform(std::function<void()> task);
+    std::optional<runloop::task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Take a task perform() queued off this thread before it starts.
+     * @param id The id perform() returned for the task
+     * @return true when the task was taken off and will never run
+     *
+     * Delegates to the thread's run loop; see runloop::cancel(). Tasks
+     * dropped as the thread ended are no longer queued, so false.
+     */
+    bool cancel(const runloop::task_id& id);
 
     /**
      * @brief Stop this thread's run loop.

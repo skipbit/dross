@@ -38,7 +38,8 @@ public:
     static std::shared_ptr<storage> current_thread_storage();
     static std::vector<std::shared_ptr<storage>> all();
 
-    bool perform(std::function<void()> task);
+    std::optional<runloop::task_id> perform(std::function<void()> task);
+    bool cancel(const runloop::task_id& id);
 
     void quit();
     void cancel();
@@ -354,7 +355,7 @@ std::vector<std::shared_ptr<thread::storage>> thread::storage::all()
     return registry();
 }
 
-bool thread::storage::perform(std::function<void()> task)
+std::optional<runloop::task_id> thread::storage::perform(std::function<void()> task)
 {
     {
         // Checked first and on its own: destruction order between this
@@ -364,15 +365,23 @@ bool thread::storage::perform(std::function<void()> task)
         // run it must hold regardless of what the loop still thinks.
         const std::lock_guard<std::mutex> guard{ _mutex };
         if (_finished) {
-            return false;
+            return std::nullopt;
         }
     }
 
     // Only the finished placeholder has no loop, and it returned above.
     if (! _loop) {
+        return std::nullopt;
+    }
+    return _loop->perform(std::move(task));
+}
+
+bool thread::storage::cancel(const runloop::task_id& id)
+{
+    if (! _loop) {
         return false;
     }
-    return _loop->perform(std::move(task)).has_value();
+    return _loop->cancel(id);
 }
 
 const std::optional<runloop>& thread::storage::loop() const noexcept
@@ -545,9 +554,14 @@ thread::~thread() = default;
 
 thread& thread::operator=(const thread& other) = default;
 
-bool thread::perform(std::function<void()> task)
+std::optional<runloop::task_id> thread::perform(std::function<void()> task)
 {
     return _store->perform(std::move(task));
+}
+
+bool thread::cancel(const runloop::task_id& id)
+{
+    return _store->cancel(id);
 }
 
 void thread::quit()

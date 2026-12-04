@@ -257,9 +257,10 @@ TEST(thread_test, a_one_shot_threads_body_runs_before_a_task_performed_at_once)
 
     // Accepted or refused depending on whether the thread has already ended;
     // either way the body has run first.
-    const bool accepted = worker.perform([&body_ran, &task_saw_body]() {
+    const auto id = worker.perform([&body_ran, &task_saw_body]() {
         task_saw_body.store(body_ran.load());
     });
+    const bool accepted = id.has_value();
 
     ASSERT_TRUE(worker.join_for(kTimeout));
     EXPECT_EQ(task_saw_body.load(), accepted);
@@ -386,6 +387,56 @@ TEST(thread_test, cancel_sets_stop_requested_and_a_polling_body_sees_it)
 
     ASSERT_TRUE(worker.join_for(kTimeout));
     EXPECT_TRUE(saw_stop.load());
+}
+
+TEST(thread_test, cancel_takes_a_queued_task_off_the_thread)
+{
+    auto worker = dross::thread::create().value();
+    std::atomic<bool> release{ false };
+    std::atomic<bool> cancelled_ran{ false };
+    std::atomic<bool> later_ran{ false };
+
+    ASSERT_TRUE(worker.perform([&release]() {
+        while (! release.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
+        }
+    }));
+    const auto id = worker.perform([&cancelled_ran]() {
+        cancelled_ran.store(true);
+    });
+    ASSERT_TRUE(id.has_value());
+    ASSERT_TRUE(worker.perform([&later_ran]() {
+        later_ran.store(true);
+        dross::thread::current().quit();
+    }));
+
+    EXPECT_TRUE(worker.cancel(*id));
+    release.store(true);
+
+    ASSERT_TRUE(worker.join_for(kTimeout));
+    EXPECT_FALSE(cancelled_ran.load());
+    EXPECT_TRUE(later_ran.load());
+}
+
+TEST(thread_test, cancel_reports_false_for_a_task_dropped_as_the_thread_ended)
+{
+    auto worker = dross::thread::create().value();
+    std::atomic<bool> release{ false };
+
+    ASSERT_TRUE(worker.perform([&release]() {
+        while (! release.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{ 1 });
+        }
+        dross::thread::current().quit();
+    }));
+    const auto id = worker.perform([]() {
+    });
+    ASSERT_TRUE(id.has_value());
+
+    release.store(true);
+    ASSERT_TRUE(worker.join_for(kTimeout));
+
+    EXPECT_FALSE(worker.cancel(*id));
 }
 
 TEST(thread_test, finished_and_running_reflect_the_threads_lifetime)
@@ -700,8 +751,9 @@ TEST(thread_test, current_is_defined_from_a_thread_local_destructor_that_outlive
         // library's when the user's was constructed first.
         thread_local destructor_probe probe{ [&performed, &was_finished]() {
             dross::thread self = dross::thread::current();
-            performed = self.perform([]() {
+            const auto id = self.perform([]() {
             });
+            performed = id.has_value();
             was_finished = self.finished();
         } };
         static_cast<void>(probe);
@@ -726,9 +778,10 @@ TEST(thread_test, a_worker_asking_for_the_main_thread_first_still_reaches_the_re
     std::atomic<bool> queued{ false };
     auto finder = dross::thread::create([&queued]() {
         dross::thread main_handle = dross::thread::main();
-        queued.store(main_handle.perform([]() {
+        const auto id = main_handle.perform([]() {
             dross::runloop::main().quit();
-        }));
+        });
+        queued.store(id.has_value());
     }).value();
     ASSERT_TRUE(finder.join_for(kTimeout));
     ASSERT_TRUE(queued.load());
