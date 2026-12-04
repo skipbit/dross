@@ -37,7 +37,7 @@ class timer;
  * - operator== asks whether two handles name the same loop
  * - There is no empty handle and no null state. A handle keeps its loop
  *   alive, so posting to a loop whose thread has ended is well defined and
- *   reports false rather than reaching into freed memory
+ *   returns no id rather than reaching into freed memory
  * - Moving copies. The cost is one atomic increment, and it means a
  *   moved-from handle is still a usable handle
  *
@@ -160,7 +160,7 @@ public:
      *
      * The loop is created on first use and belongs to the thread for as long
      * as the thread runs, whether or not dross started that thread. When the
-     * thread ends, perform() on a handle to its loop reports false.
+     * thread ends, perform() on a handle to its loop returns no id.
      *
      * Defined even when called from a thread-local destructor that runs
      * after this thread's own bookkeeping has already been torn down, such

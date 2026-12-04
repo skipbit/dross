@@ -112,6 +112,17 @@ Added
   for: the queue whose worker it is, the main queue on the main thread, or
   ``std::nullopt`` on any other thread
 
+- ``runloop::cancel()`` and ``thread::cancel()``, which take a task
+  ``perform()`` queued off before it starts, given the
+  ``runloop::task_id`` that ``perform()`` returned for it. A task that has
+  started, or that the loop dropped as its thread ended, is not taken off,
+  and ``cancel()`` returns false for it
+
+- ``runloop::quit_requested()`` and ``thread::quit_requested()``, which
+  tell a task or a thread's ``body`` that runs long whether ``quit()`` is
+  waiting for it to return. The request is cleared once the run it stops
+  has returned
+
 Changed
 ~~~~~~~
 
@@ -145,6 +156,17 @@ Changed
   refuses tasks as soon as its run loop stops, and drops the tasks
   ``quit()`` left queued then, rather than accepting tasks it would never
   run until the thread had ended
+
+- ``runloop::perform()`` and ``thread::perform()`` return a
+  ``std::optional<runloop::task_id>`` instead of a ``bool``: the id of the
+  task queued, or none where they returned false. Code that tests the
+  result as a condition is unchanged; code that keeps it in a ``bool``
+  uses ``has_value()``
+
+- ``thread::cancel()`` without an argument and ``thread::stop_requested()``
+  are removed. The flag they set and read stopped nothing; ``quit()``
+  stops the thread, and ``quit_requested()`` tells its task or ``body`` to
+  return
 
 - A timer stops once the last handle to it is gone, the same as after
   ``invalidate()``; its loop used to keep it firing until ``invalidate()``.

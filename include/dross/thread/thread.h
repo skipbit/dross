@@ -29,7 +29,7 @@ namespace dross {
  * body always runs to its end, even when quit() comes first; quit() then
  * stops the loop once body has returned. Either kind refuses tasks from the
  * moment its loop stops, so a task perform() accepts always runs unless
- * quit() drops it.
+ * quit() drops it or cancel() takes it off.
  *
  * A thread the library did not start can still be named: thread::main() names
  * the process's initial thread, and thread::current() adopts whichever thread
@@ -134,7 +134,7 @@ public:
      *
      * Adopts the calling thread on first use, whether or not dross started
      * it. The handle belongs to the thread for as long as it runs; once the
-     * thread ends, perform() on a handle to it reports false.
+     * thread ends, perform() on a handle to it returns no id.
      *
      * Defined even when called from a thread-local destructor that runs
      * after this thread's own bookkeeping has already been torn down, such
