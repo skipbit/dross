@@ -303,6 +303,46 @@ public:
     bool quit_requested() const;
 
     /**
+     * @brief Stop running tasks and firing timers until resume().
+     *
+     * Takes effect once the task the loop is running returns; a task is
+     * never stopped partway, except where it calls wait_while_suspended().
+     * While suspended, a running call sleeps without using the processor,
+     * tasks can still be queued, and timers that come due wait: each fires
+     * once after resume(), however many times it came due meanwhile.
+     *
+     * Suspensions are counted, so the loop runs again only once resume() has
+     * been called as many times as this. quit() still stops a suspended loop.
+     */
+    void suspend();
+
+    /**
+     * @brief Undo one suspend().
+     * @return true when a suspend() was undone, false when none was left to
+     * undo
+     *
+     * The loop runs again once every suspend() has been undone.
+     */
+    bool resume();
+
+    /**
+     * @brief Test whether a suspend() is left to undo.
+     * @return true while suspend() has been called more times than resume()
+     */
+    bool is_suspended() const;
+
+    /**
+     * @brief Sleep while this loop is suspended.
+     *
+     * Lets a task that runs long, such as the body of thread::create(body),
+     * stop at points of its own choosing: called from the task, it returns
+     * at once unless the loop is suspended, and otherwise returns once it is
+     * resumed or quit() is requested. A task that may be quit tells the two
+     * apart with quit_requested().
+     */
+    void wait_while_suspended();
+
+    /**
      * @brief Discard every queued task.
      *
      * Tasks already running are unaffected. The tasks of
