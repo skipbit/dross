@@ -24,6 +24,8 @@ permissions:
 # request, because a link breaks with an external site rather than with a
 # change. The documentation build and its formatting are pull request checks,
 # in check.yml.
+#
+# A job that does not pass opens an issue, or comments on the one still open.
 
 jobs:
   newest-gcc:
@@ -397,3 +399,45 @@ jobs:
           --include '^https://github\.com/'
           --extensions html
           docs/build/sphinx/html README.md SECURITY.md
+
+  # A job cancelled because no runner took it ran no step and is not
+  # reported: only a job that ran and did not pass, by failing or by
+  # running out of time, says something about the toolchain or the links.
+  report:
+    name: report
+    needs: [newest-gcc, newest-clang, floating-runners, docs-links]
+    if: always()
+    runs-on: ubuntu-24.04
+    # Two failing runs at once would each find no open issue and open one.
+    concurrency:
+      group: nightly-toolchain-watch-report
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Nightly Toolchain Watch failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+    # Every job but this one is read, so a job added above and left out of
+    # needs is still running here and shows up in the issue as such.
+    - name: Open an issue or comment on the open one
+      run: |
+        failed=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+          --jq '.jobs[] | select(.name != "report" and (.conclusion | IN("success", "skipped") | not) and (.steps | length) > 0) | "- \(.name): \(.conclusion // "still running, so missing from the needs of this report")"')
+        if [ -z "$failed" ]; then
+          echo "no job ran and did not pass"
+          exit 0
+        fi
+        echo "$failed"
+        body=$(printf 'A job of the nightly toolchain watch did not pass in %s:\n\n%s\n' "$RUN_URL" "$failed")
+        number=$(gh issue list --state open --limit 500 --json number,title --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+        if [ -n "$number" ]; then
+          gh issue comment "$number" --body "$body"
+        else
+          gh issue create --title "$TITLE" --body "$body"
+        fi
