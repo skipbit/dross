@@ -2050,3 +2050,94 @@ TEST(operation_queue_test, a_task_that_lets_an_exception_out_stops_the_program)
         },
         "dross: operation_queue: a task let an exception out: from a task");
 }
+
+TEST(operation_queue_test, suspensions_of_a_queue_are_counted)
+{
+    auto queue = dross::operation_queue::create(1).value();
+
+    EXPECT_FALSE(queue.is_suspended());
+    queue.suspend();
+    queue.suspend();
+    EXPECT_TRUE(queue.resume());
+    EXPECT_TRUE(queue.is_suspended());
+    EXPECT_TRUE(queue.resume());
+    EXPECT_FALSE(queue.is_suspended());
+    EXPECT_FALSE(queue.resume());
+}
+
+TEST(operation_queue_test, a_suspended_queue_accepts_a_task_and_starts_it_only_after_resume)
+{
+    auto queue = dross::operation_queue::create(2).value();
+
+    queue.suspend();
+    auto result = queue.enqueue([]() {
+        return 1;
+    });
+    ASSERT_TRUE(result.has_value());
+
+    EXPECT_FALSE(result->wait_for(std::chrono::milliseconds{ 50 }));
+
+    EXPECT_TRUE(queue.resume());
+    ASSERT_TRUE(result->wait_for(kTimeout));
+    EXPECT_EQ(result->get_as<int>().value(), 1);
+}
+
+TEST(operation_queue_test, a_running_task_goes_on_to_its_end_after_suspend)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    event started;
+    event release;
+
+    auto first = queue.enqueue([&started, &release]() {
+        started.set();
+        release.wait();
+    });
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(started.wait());
+    auto second = queue.enqueue([]() {
+    });
+    ASSERT_TRUE(second.has_value());
+
+    queue.suspend();
+    release.set();
+
+    ASSERT_TRUE(first->wait_for(kTimeout));
+    EXPECT_FALSE(second->wait_for(std::chrono::milliseconds{ 50 }));
+
+    EXPECT_TRUE(queue.resume());
+    EXPECT_TRUE(second->wait_for(kTimeout));
+}
+
+TEST(operation_queue_test, a_suspended_queue_leaves_a_workers_own_loop_running)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    std::vector<dross::thread> workers = workers_of(queue);
+    ASSERT_EQ(workers.size(), 1U);
+    // Shared, so the worker still inside set() never outlives it.
+    auto ran = std::make_shared<event>();
+
+    queue.suspend();
+    ASSERT_TRUE(workers.front().perform([ran]() {
+        ran->set();
+    }));
+
+    EXPECT_TRUE(ran->wait());
+    EXPECT_TRUE(queue.resume());
+}
+
+TEST(operation_queue_test, tasks_left_when_the_last_handle_of_a_suspended_queue_goes_still_run)
+{
+    std::optional<dross::operation_result> result;
+    {
+        auto queue = dross::operation_queue::create(1).value();
+        queue.suspend();
+        auto accepted = queue.enqueue([]() {
+            return 1;
+        });
+        ASSERT_TRUE(accepted.has_value());
+        result = *accepted;
+    }
+
+    ASSERT_TRUE(result->wait_for(kTimeout));
+    EXPECT_EQ(result->get_as<int>().value(), 1);
+}

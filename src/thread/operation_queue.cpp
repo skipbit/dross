@@ -137,12 +137,47 @@ public:
         return true;
     }
 
-    // Stops accepting tasks.
+    // Stops accepting tasks. A suspended queue is resumed first, while it
+    // is still accepting, so workers start for what is left: once the last
+    // handle has gone, nothing could resume it.
     void stop()
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
+        if (_suspended > 0) {
+            _suspended = 0;
+            if (has_ready()) {
+                became_ready();
+            }
+        }
         _accepting = false;
         stopped();
+    }
+
+    void suspend()
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        ++_suspended;
+    }
+
+    // Once every suspend() has been undone, hands what is ready to the
+    // workers, as a task becoming ready does.
+    bool resume()
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        if (_suspended == 0) {
+            return false;
+        }
+        --_suspended;
+        if ((_suspended == 0) && has_ready()) {
+            became_ready();
+        }
+        return true;
+    }
+
+    bool is_suspended() const
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        return (_suspended > 0);
     }
 
     std::size_t max_concurrency() const noexcept
@@ -201,9 +236,13 @@ protected:
     };
 
     // The first task of the highest priority waiting, or none once every
-    // list is empty. Called with _mutex held.
+    // list is empty or while the queue is suspended. Called with _mutex
+    // held.
     std::optional<entry> take()
     {
+        if (_suspended > 0) {
+            return std::nullopt;
+        }
         for (auto tasks = _tasks.rbegin(); tasks != _tasks.rend(); ++tasks) {
             if (! tasks->empty()) {
                 entry next = std::move(tasks->front());
@@ -264,7 +303,7 @@ protected:
     virtual void stopped() = 0;
     virtual bool runs_on_this_thread() const = 0;
 
-    std::mutex _mutex;
+    mutable std::mutex _mutex;
 
 private:
     // Marks a task finished and counts it off every task that runs after
@@ -340,7 +379,9 @@ private:
     void make_ready(entry task, operation_priority priority)
     {
         _tasks[static_cast<std::size_t>(priority)].push_back(std::move(task));
-        became_ready();
+        if (_suspended == 0) {
+            became_ready();
+        }
     }
 
     // The task whose result has id, taken off its list or out of those
@@ -399,6 +440,7 @@ private:
     const std::size_t _max_concurrency;
 
     bool _accepting{ true };
+    std::size_t _suspended{ 0 };
     std::condition_variable _settled;
     // One list per operation_priority, indexed by its value so the lowest
     // comes first, each in the order its tasks were accepted.
@@ -737,6 +779,9 @@ public:
 
     std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
     bool cancel(const operation_id& id);
+    void suspend();
+    bool resume();
+    bool is_suspended() const;
     bool wait_for(std::chrono::milliseconds timeout);
 
     std::size_t max_concurrency() const noexcept;
@@ -786,6 +831,21 @@ std::expected<operation_result, error> operation_queue::storage::enqueue_any(std
 bool operation_queue::storage::cancel(const operation_id& id)
 {
     return _backlog->cancel(id);
+}
+
+void operation_queue::storage::suspend()
+{
+    _backlog->suspend();
+}
+
+bool operation_queue::storage::resume()
+{
+    return _backlog->resume();
+}
+
+bool operation_queue::storage::is_suspended() const
+{
+    return _backlog->is_suspended();
 }
 
 bool operation_queue::storage::wait_for(std::chrono::milliseconds timeout)
@@ -839,6 +899,21 @@ std::expected<operation_result, error> operation_queue::enqueue_any(std::functio
 bool operation_queue::cancel(const operation_id& id)
 {
     return _store->cancel(id);
+}
+
+void operation_queue::suspend()
+{
+    _store->suspend();
+}
+
+bool operation_queue::resume()
+{
+    return _store->resume();
+}
+
+bool operation_queue::is_suspended() const
+{
+    return _store->is_suspended();
 }
 
 bool operation_queue::wait_for(std::chrono::milliseconds timeout)
