@@ -424,11 +424,11 @@ jobs:
 
     steps:
     # Every job but this one is read, so a job added above and left out of
-    # needs is still running here and shows up in the issue.
+    # needs is still running here and shows up in the issue as such.
     - name: Open an issue or comment on the open one
       run: |
         failed=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-          --jq '.jobs[] | select(.name != "report" and (.conclusion | IN("success", "skipped") | not) and (.steps | length) > 0) | "- \(.name): \(.conclusion)"')
+          --jq '.jobs[] | select(.name != "report" and (.conclusion | IN("success", "skipped") | not) and (.steps | length) > 0) | "- \(.name): \(.conclusion // "still running, so missing from the needs of this report")"')
         if [ -z "$failed" ]; then
           echo "no job ran and did not pass"
           exit 0
