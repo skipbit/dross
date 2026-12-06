@@ -266,7 +266,8 @@ public:
      * tasks already queued": a due timer fires once here, a repeating one
      * is not chased through every interval it missed while nothing ran it.
      * A pending quit() request neither stops this call nor is consumed by
-     * it.
+     * it. A suspended loop runs nothing here, and a suspend() from a task
+     * this call runs leaves the rest for after resume().
      */
     std::size_t run_pending();
 
@@ -308,8 +309,9 @@ public:
      * Takes effect once the task the loop is running returns; a task is
      * never stopped partway, except where it calls wait_while_suspended().
      * While suspended, a running call sleeps without using the processor,
-     * tasks can still be queued, and timers that come due wait: each fires
-     * once after resume(), however many times it came due meanwhile.
+     * except run_pending(), which returns at once with nothing run. Tasks
+     * can still be queued, and timers that come due wait: each fires once
+     * after resume(), however many times it came due meanwhile.
      *
      * Suspensions are counted, so the loop runs again only once resume() has
      * been called as many times as this. quit() still stops a suspended loop.
