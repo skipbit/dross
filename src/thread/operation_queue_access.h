@@ -47,6 +47,11 @@ public:
     // handle to it.
     static std::function<void(std::function<void()>)> callback_sink(const operation_queue& queue);
 
+    // callback_sink() of the queue whose worker the calling thread is, or an
+    // empty function on any other thread. Unlike current(), it is still
+    // there once the queue's last handle has gone.
+    static std::function<void(std::function<void()>)> this_workers_callback_sink();
+
     // A handle to the queue, or std::nullopt once its last handle has gone.
     static std::optional<operation_queue> lock(const weak_queue& queue);
 };

@@ -62,6 +62,15 @@ operation_queue_access::weak_queue& this_workers_queue()
     return queue;
 }
 
+// Where the calling thread's callbacks go when it is a worker, set as the
+// worker starts and cleared as it leaves. Unlike this_workers_queue(), it
+// stays good after the queue's last handle has gone.
+std::function<void(std::function<void()>)>& this_workers_callback_sink()
+{
+    thread_local std::function<void(std::function<void()>)> sink;
+    return sink;
+}
+
 // What runs a queue's tasks shares with the queue's handles: the tasks
 // waiting to run, the ones running, and what runs them. What runs them holds
 // it, not the handles' storage, so the handles going does not take it from a
@@ -514,6 +523,14 @@ private:
 // Runs a queue's tasks on worker threads of its own. It starts a worker when
 // a task is ready and no worker is free, up to max_concurrency, and holds a
 // handle to each until that worker leaves.
+// See operation_queue_access::callback_sink().
+std::function<void(std::function<void()>)> callback_sink_of(std::shared_ptr<backlog> work)
+{
+    return [work = std::move(work)](std::function<void()> callback) {
+        work->enqueue_callback(std::move(callback));
+    };
+}
+
 class worker_pool final : public backlog {
 public:
     worker_pool(std::size_t max_concurrency, std::shared_ptr<const time_source> source, std::chrono::milliseconds idle)
@@ -622,10 +639,14 @@ private:
     void serve(std::uint64_t id, const operation_queue_access::weak_queue& queue)
     {
         this_workers_queue() = queue;
+        this_workers_callback_sink() = callback_sink_of(self());
         runloop loop = runloop::current();
         for (;;) {
             const std::size_t ran = loop.run_for(_idle);
             if (leave(id, ran, loop)) {
+                // Cleared here rather than as the thread's storage is torn
+                // down, so the queue is never released from there.
+                this_workers_callback_sink() = nullptr;
                 return;
             }
         }
@@ -923,9 +944,7 @@ std::size_t operation_queue::storage::max_concurrency() const noexcept
 
 std::function<void(std::function<void()>)> operation_queue::storage::callback_sink() const
 {
-    return [work = _backlog](std::function<void()> callback) {
-        work->enqueue_callback(std::move(callback));
-    };
+    return callback_sink_of(_backlog);
 }
 
 operation_queue::operation_queue(std::shared_ptr<storage> store) noexcept
@@ -1042,6 +1061,11 @@ operation_queue_access::weak_queue operation_queue_access::weaken(const operatio
 std::function<void(std::function<void()>)> operation_queue_access::callback_sink(const operation_queue& queue)
 {
     return queue._store->callback_sink();
+}
+
+std::function<void(std::function<void()>)> operation_queue_access::this_workers_callback_sink()
+{
+    return dross::this_workers_callback_sink();
 }
 
 std::optional<operation_queue> operation_queue_access::lock(const weak_queue& queue)

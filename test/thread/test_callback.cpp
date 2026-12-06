@@ -433,6 +433,27 @@ TEST(queue_callback_test, queued_on_a_worker_the_callback_runs_on_its_queue_afte
     EXPECT_TRUE(*saw->queue == outer);
 }
 
+TEST(queue_callback_test, queued_on_a_worker_after_its_queues_last_handle_the_callback_still_runs)
+{
+    auto other = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<void>>();
+    auto dropped = std::make_shared<event>();
+    {
+        auto queue = dross::operation_queue::create(1).value();
+        ASSERT_TRUE(queue.enqueue([other, saw, dropped]() mutable {
+            (void)dropped->wait();
+            // The queue has stopped and runs what is left, so this worker
+            // leaves as soon as its loop is empty.
+            EXPECT_TRUE(other.enqueue([]() {
+                std::this_thread::sleep_for(kWorkerGone);
+            }, record(saw)));
+        }));
+    }
+
+    dropped->set();
+    EXPECT_TRUE(saw->called.wait());
+}
+
 TEST(queue_callback_test, the_callback_of_a_task_queued_on_the_main_thread_runs_on_the_main_loop)
 {
     reset_main_loop();

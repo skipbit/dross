@@ -1,6 +1,5 @@
 #include "thread/callback_destination.h"
 
-#include "thread/native.h"
 #include "thread/operation_queue_access.h"
 
 #include <utility>
@@ -9,12 +8,8 @@ namespace dross {
 
 callback_destination callback_destination::here()
 {
-    // On the main thread current() gives the main queue, whose tasks run on
-    // this same loop, so the loop is taken directly.
-    if (! native::on_main_thread()) {
-        if (auto queue = operation_queue::current()) {
-            return on(*queue);
-        }
+    if (auto sink = operation_queue_access::this_workers_callback_sink()) {
+        return callback_destination{ std::move(sink) };
     }
     return on(runloop::current());
 }
