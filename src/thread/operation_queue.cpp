@@ -294,6 +294,12 @@ protected:
         return _accepting;
     }
 
+    // Whether a suspend() is left to undo. Called with _mutex held.
+    bool suspended() const noexcept
+    {
+        return (_suspended > 0);
+    }
+
     // Each of these is called with _mutex held.
     // Whether a task accepted now will run; makes it so if it can.
     virtual bool able_to_run() = 0;
@@ -739,7 +745,7 @@ private:
     }
 
     // Runs the task of the highest priority waiting, and then schedules the
-    // next.
+    // next unless the queue is suspended, as resume() schedules it then.
     void run_next()
     {
         std::optional<entry> next;
@@ -757,7 +763,7 @@ private:
 
         const std::lock_guard<std::mutex> guard{ _mutex };
         _running = false;
-        if (has_ready()) {
+        if (has_ready() && (! suspended())) {
             schedule();
         }
     }

@@ -297,6 +297,26 @@ TEST(main_queue_test, a_suspended_queue_on_a_loop_starts_a_task_only_after_resum
     EXPECT_EQ(ran, 1);
 }
 
+TEST(main_queue_test, a_task_that_suspends_its_queue_leaves_nothing_on_the_loop_for_the_next)
+{
+    dross::runloop loop = make_loop();
+    auto queue = queue_on(loop);
+    int ran = 0;
+
+    ASSERT_TRUE(queue.enqueue([&queue]() {
+        queue.suspend();
+    }));
+    ASSERT_TRUE(queue.enqueue([&ran]() {
+        ++ran;
+    }));
+    ASSERT_TRUE(loop.run_one());
+    EXPECT_EQ(loop.pending_count(), 0U);
+
+    EXPECT_TRUE(queue.resume());
+    drain(loop);
+    EXPECT_EQ(ran, 1);
+}
+
 TEST(main_queue_test, the_main_queue_can_be_suspended_and_resumed)
 {
     reset_main_loop();
