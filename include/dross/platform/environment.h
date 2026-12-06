@@ -76,14 +76,10 @@ public:
      *                           .value_or("/etc/myapp");
      * @endcode
      */
-    static std::optional<std::string> value(const std::string& name);
+    [[nodiscard]] static std::optional<std::string> value(const std::string& name);
 
-private:
-    // Prevent instantiation - this is a utility class with static methods only
+    // A utility class with static methods only, so never made.
     environment() = delete;
-    ~environment() = delete;
-    environment(const environment&) = delete;
-    environment& operator=(const environment&) = delete;
 };
 
 }  // namespace dross

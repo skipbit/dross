@@ -88,7 +88,7 @@ public:
      * }
      * @endcode
      */
-    static std::expected<path, std::filesystem::filesystem_error> mkdir(const std::string& dir_path);
+    [[nodiscard]] static std::expected<path, std::filesystem::filesystem_error> mkdir(const std::string& dir_path);
 
     /**
      * @brief Create a directory from a filesystem::path.
@@ -117,7 +117,7 @@ public:
      * to arrange it separately. This overload holds the logic; the
      * std::string one forwards to it.
      */
-    static std::expected<path, std::filesystem::filesystem_error> mkdir(const std::filesystem::path& dir_path);
+    [[nodiscard]] static std::expected<path, std::filesystem::filesystem_error> mkdir(const std::filesystem::path& dir_path);
 
     /**
      * @brief Get the user's home directory.
@@ -137,7 +137,7 @@ public:
      * }
      * @endcode
      */
-    static std::optional<path> home();
+    [[nodiscard]] static std::optional<path> home();
 
     /**
      * @brief Get the path separator.
@@ -145,7 +145,7 @@ public:
      *
      * Useful for building paths manually or for display purposes.
      */
-    static std::string separator();
+    [[nodiscard]] static std::string separator();
 
     /**
      * @brief Default constructor holding the current working directory.
@@ -167,7 +167,7 @@ public:
      * constructor and is ambiguous, so name std::string:
      * path{std::string{"/tmp"}}.
      */
-    path(const std::string& path_str);
+    path(std::string path_str);  // NOLINT(hicpp-explicit-conversions): a path is made from its text on purpose
 
     /**
      * @brief Construct a path from a std::filesystem::path.
@@ -175,13 +175,7 @@ public:
      *
      * Creates a path object wrapping the given std::filesystem::path.
      */
-    path(const std::filesystem::path& fs_path);
-
-    /**
-     * @brief Copy constructor.
-     * @param other The path to copy from
-     */
-    path(const path& other);
+    path(std::filesystem::path fs_path);  // NOLINT(hicpp-explicit-conversions): as std::filesystem::path is the same path
 
     /**
      * @brief Check if the path exists in the filesystem.
@@ -195,7 +189,7 @@ public:
      * over-long name, or a directory the process may not traverse — escapes
      * as a std::filesystem::filesystem_error.
      */
-    bool exists() const;
+    [[nodiscard]] bool exists() const;
 
     /**
      * @brief Append a path component to this path.
@@ -211,7 +205,7 @@ public:
      * // Result: "/usr/local/bin/myapp"
      * @endcode
      */
-    path append(const std::string& component) const;
+    [[nodiscard]] path append(const std::string& component) const;
 
     /**
      * @brief Get the string representation of the path.
@@ -219,7 +213,7 @@ public:
      *
      * Returns the path as a string, with "/" between the components.
      */
-    std::string string() const;
+    [[nodiscard]] std::string string() const;
 
     /**
      * @brief Expand user home directory (~) in the path.
@@ -244,7 +238,7 @@ public:
      * }
      * @endcode
      */
-    std::expected<path, std::filesystem::filesystem_error> expand() const;
+    [[nodiscard]] std::expected<path, std::filesystem::filesystem_error> expand() const;
 
     /**
      * @brief Resolve the path to an absolute, canonical form.
@@ -263,16 +257,15 @@ public:
      * }
      * @endcode
      */
-    std::expected<path, std::filesystem::filesystem_error> resolve() const;
+    [[nodiscard]] std::expected<path, std::filesystem::filesystem_error> resolve() const;
 
     /**
      * @brief Convert to string representation.
      * @return String representation of the path
      *
-     * Implicit conversion to string for convenient usage with APIs
-     * that expect string paths.
+     * The same as string(), for a cast such as static_cast<std::string>(p).
      */
-    operator std::string() const;
+    explicit operator std::string() const;
 
     /**
      * @brief Convert to std::filesystem::path.
@@ -281,7 +274,7 @@ public:
      * Provides access to the underlying std::filesystem::path for
      * interoperability with standard library filesystem operations.
      */
-    operator std::filesystem::path() const;
+    operator std::filesystem::path() const;  // NOLINT(hicpp-explicit-conversions): passes a path to std::filesystem
 
 private:
     std::filesystem::path _path;
