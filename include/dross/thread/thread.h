@@ -247,7 +247,8 @@ public:
      * Delegates to the thread's run loop; see
      * runloop::wait_while_suspended(). A body calls this through
      * thread::current() at points where it may stop, and polls
-     * quit_requested() after it to tell a resume() from a quit().
+     * quit_requested() after it to tell a resume() from a quit(). Called
+     * from any other thread, it returns at once.
      */
     void wait_while_suspended();
 

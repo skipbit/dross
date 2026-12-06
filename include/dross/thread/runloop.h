@@ -340,7 +340,8 @@ public:
      * stop at points of its own choosing: called from the task, it returns
      * at once unless the loop is suspended, and otherwise returns once it is
      * resumed or quit() is requested. A task that may be quit tells the two
-     * apart with quit_requested().
+     * apart with quit_requested(). Called from any thread but the loop's
+     * own, it returns at once.
      */
     void wait_while_suspended();
 

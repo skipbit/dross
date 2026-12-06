@@ -501,6 +501,11 @@ bool runloop::storage::is_suspended() const
 
 void runloop::storage::wait_while_suspended()
 {
+    // Another thread would wait on a loop it does not run, which may have
+    // finished and never be resumed.
+    if (! is_current_thread_loop()) {
+        return;
+    }
     std::unique_lock<std::mutex> lock{ _mutex };
     while ((_suspended > 0) && (! _quit)) {
         _source->wait(lock, _wake);

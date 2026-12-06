@@ -918,6 +918,24 @@ TEST(thread_test, quit_wakes_a_body_waiting_while_suspended)
     EXPECT_TRUE(saw_quit.load());
 }
 
+TEST(thread_test, wait_while_suspended_on_a_thread_that_has_ended_returns_at_once)
+{
+    auto worker = dross::thread::create([]() {
+    }).value();
+    ASSERT_TRUE(worker.join_for(kTimeout));
+    worker.suspend();
+    auto returned = std::make_shared<dross_test::event>();
+
+    std::thread caller{ [worker, returned]() mutable {
+        worker.wait_while_suspended();
+        returned->set();
+    } };
+
+    EXPECT_TRUE(returned->wait());
+    EXPECT_TRUE(worker.resume());
+    caller.join();
+}
+
 TEST(thread_test, a_suspended_one_shot_thread_ends_once_nothing_is_left)
 {
     dross_test::event go;
