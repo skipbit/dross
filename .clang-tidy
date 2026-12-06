@@ -1,6 +1,6 @@
 ---
-# The scrap C++ Static Analysis Configuration
-# Comprehensive checks for modern C++23 development
+# What clang-tidy checks in dross. scripts/tools.sh lint runs it over the
+# modules it lists, and any finding fails the check.
 
 # Check configuration
 # Note: portability-avoid-pragma-once stays disabled - the project standard
@@ -62,9 +62,6 @@ Checks: >
 
 # Warning as errors (strict mode)
 WarningsAsErrors: '*'
-
-# Analysis options
-# Note: AnalyzeTemporaryDtors removed in newer clang-tidy versions
 
 # Check-specific options
 CheckOptions:
