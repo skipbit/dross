@@ -131,7 +131,7 @@ Added
   none. Suspensions are counted, ``resume()`` with none left returns
   false, and ``quit()`` still ends a suspended thread. A task that runs
   long, such as a thread's ``body``, stops at points of its own with
-  ``runloop::wait_while_suspended()`` or ``thread::wait_while_suspended()``
+  ``runloop::wait_while_suspended()`` or ``thread::wait_while_suspended()``.
 
 Changed
 ~~~~~~~
