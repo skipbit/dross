@@ -19,6 +19,11 @@
             }
         },
         {
+            "name": "lint",
+            "description": "Debug configuration whose compilation database clang-tidy reads",
+            "inherits": "debug"
+        },
+        {
             "name": "release",
             "inherits": "base",
             "cacheVariables": {
