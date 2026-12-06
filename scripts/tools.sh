@@ -14,10 +14,22 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# clang-tidy covers the modules cleaned up for it so far, and a module added
+# here stays clean from then on. Findings in any header of src/ or
+# include/dross/ these sources pull in fail the check too, so modules are
+# added from the ones nothing else depends on. git lists them, so a file it
+# does not track is never taken, and it lists them before the container
+# starts: a submodule checkout keeps its git directory outside the tree the
+# container sees.
+linted_sources() {
+  git -C "$root" ls-files -- 'src/platform/*.cpp'
+}
+
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
+  linted="$(linted_sources)"
   exec env REPO_ROOT="$root" HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
-    docker compose -f "$root/docker/docker-compose.yml" run --rm --build tools \
-    scripts/tools.sh "$@"
+    docker compose -f "$root/docker/docker-compose.yml" run --rm --build \
+    -e DROSS_LINTED_SOURCES="$linted" tools scripts/tools.sh "$@"
 fi
 
 cd "$root"
@@ -26,20 +38,14 @@ formatted_sources() {
   find src include test -type f \( -name '*.cpp' -o -name '*.h' \) -print0
 }
 
-# clang-tidy covers the modules cleaned up for it so far, and a module added
-# here stays clean from then on. Findings in any header of src/ or
-# include/dross/ these sources pull in fail the check too, so modules are
-# added from the ones nothing else depends on.
-linted_sources() {
-  find src/platform -type f -name '*.cpp' -print0
-}
-
 # The linted sources as one regular expression over the paths in the
-# compilation database, which is how run-clang-tidy takes them. It fails when
-# there are none or when one has no entry in the database, as run-clang-tidy
-# would skip that source without a word.
+# compilation database, which is how run-clang-tidy takes them. A source that
+# src/CMakeLists.txt picks for another system is not compiled here, so it is
+# named and left out. It fails when nothing is left or when any other source
+# has no entry in the database, as run-clang-tidy would skip that source
+# without a word.
 linted_sources_regex() {
-  linted_sources | python3 -c '
+  printf '%s\n' "${DROSS_LINTED_SOURCES:-}" | python3 -c '
 import json, os, re, sys
 
 def path_of(entry):
@@ -49,13 +55,20 @@ def path_of(entry):
 
 with open(sys.argv[1]) as database_file:
     database = {path_of(entry) for entry in json.load(database_file)}
-sources = [os.path.abspath(path) for path in sys.stdin.read().split("\0") if path]
-if not sources:
-    sys.exit("no linted sources")
-missing = [path for path in sources if path not in database]
+with open("src/CMakeLists.txt") as build_file:
+    build = build_file.read()
+sources = [os.path.abspath(path) for path in sys.stdin.read().split("\n") if path]
+absent = [path for path in sources if path not in database]
+elsewhere = [path for path in absent if "/" + os.path.relpath(path, "src") in build]
+missing = [path for path in absent if path not in elsewhere]
+for path in elsewhere:
+    print("not compiled on this system, so not linted: " + os.path.relpath(path), file=sys.stderr)
 if missing:
     sys.exit("not in the compilation database: " + " ".join(missing))
-print("|".join("^" + re.escape(path) + "$" for path in sources))
+linted = [path for path in sources if path in database]
+if not linted:
+    sys.exit("no linted sources")
+print("|".join("^" + re.escape(path) + "$" for path in linted))
 ' build/lint/compile_commands.json
 }
 
