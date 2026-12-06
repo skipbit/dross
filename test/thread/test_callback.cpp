@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -17,6 +18,7 @@
 namespace {
 
 using dross_test::event;
+using dross_test::kTimeout;
 using dross_test::reset_main_loop;
 
 constexpr std::chrono::milliseconds kShortIdle{ 20 };
@@ -237,4 +239,227 @@ TEST(thread_callback_test, an_empty_body_runs_nothing_and_the_callback_is_not_ca
     dross::runloop::main().run_pending();
 
     EXPECT_FALSE(called);
+}
+
+namespace {
+
+// What a queue's callback saw, written on the thread it ran on and read once
+// its event is set.
+template <typename T>
+struct result_seen final {
+    event called;
+    std::optional<std::expected<T, dross::error>> got;
+    std::thread::id on;
+    std::optional<dross::operation_queue> queue;
+};
+
+template <typename T>
+auto record(const std::shared_ptr<result_seen<T>>& saw)
+{
+    return [saw](std::expected<T, dross::error> got) {
+        saw->got = std::move(got);
+        saw->on = std::this_thread::get_id();
+        saw->queue = dross::operation_queue::current();
+        saw->called.set();
+    };
+}
+
+}  // namespace
+
+TEST(queue_callback_test, the_callback_gets_what_the_task_returned_on_the_calling_threads_loop)
+{
+    auto creator = dross::thread::create().value();
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<int>>();
+    std::thread::id creator_id;
+    event queued;
+
+    ASSERT_TRUE(creator.perform([&]() {
+        creator_id = std::this_thread::get_id();
+        EXPECT_TRUE(queue.enqueue([]() {
+            return 5;
+        }, record(saw)));
+        queued.set();
+    }));
+
+    ASSERT_TRUE(queued.wait());
+    ASSERT_TRUE(saw->called.wait());
+    ASSERT_TRUE(saw->got->has_value());
+    EXPECT_EQ(**saw->got, 5);
+    EXPECT_EQ(saw->on, creator_id);
+    creator.quit();
+    creator.join();
+}
+
+TEST(queue_callback_test, the_callback_of_a_task_returning_nothing_gets_an_empty_value)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<void>>();
+
+    ASSERT_TRUE(queue.enqueue([]() {
+    }, record(saw), queue));
+
+    ASSERT_TRUE(saw->called.wait());
+    EXPECT_TRUE(saw->got->has_value());
+}
+
+TEST(queue_callback_test, the_callback_of_a_cancelled_task_gets_cancelled)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<int>>();
+    queue.suspend();
+
+    // On the task's own queue, which cancel() hands the callback to with
+    // none of the queue's locks held.
+    const auto result = queue.enqueue([]() {
+        return 1;
+    }, record(saw), queue);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(queue.cancel(result->id()));
+    EXPECT_TRUE(queue.resume());
+
+    ASSERT_TRUE(saw->called.wait());
+    EXPECT_TRUE(saw->got->error() == dross::operation_errc::cancelled);
+}
+
+TEST(queue_callback_test, the_callback_of_a_task_after_a_cancelled_one_gets_cancelled)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<int>>();
+    queue.suspend();
+
+    const auto first = queue.enqueue([]() {
+    });
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(queue.enqueue([]() {
+        return 1;
+    }, record(saw), queue, { .after = { *first } }));
+    EXPECT_TRUE(queue.cancel(first->id()));
+    EXPECT_TRUE(queue.resume());
+
+    ASSERT_TRUE(saw->called.wait());
+    EXPECT_TRUE(saw->got->error() == dross::operation_errc::cancelled);
+}
+
+TEST(queue_callback_test, the_callback_of_a_task_cancelled_as_it_is_accepted_gets_cancelled)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<int>>();
+    queue.suspend();
+    const auto first = queue.enqueue([]() {
+    });
+    ASSERT_TRUE(first.has_value());
+    EXPECT_TRUE(queue.cancel(first->id()));
+    EXPECT_TRUE(queue.resume());
+
+    const auto result = queue.enqueue([]() {
+        return 1;
+    }, record(saw), queue, { .after = { *first } });
+    ASSERT_TRUE(result.has_value());
+
+    ASSERT_TRUE(saw->called.wait());
+    EXPECT_TRUE(saw->got->error() == dross::operation_errc::cancelled);
+}
+
+TEST(queue_callback_test, the_callback_runs_on_a_given_queue)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto destination = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<int>>();
+
+    ASSERT_TRUE(queue.enqueue([]() {
+        return 2;
+    }, record(saw), destination));
+
+    ASSERT_TRUE(saw->called.wait());
+    EXPECT_EQ(**saw->got, 2);
+    ASSERT_TRUE(saw->queue.has_value());
+    EXPECT_TRUE(*saw->queue == destination);
+}
+
+TEST(queue_callback_test, a_given_queue_is_kept_until_the_callback_is_queued_there)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<void>>();
+    auto release = std::make_shared<event>();
+    {
+        auto destination = dross::operation_queue::create(1).value();
+        ASSERT_TRUE(queue.enqueue([release]() {
+            (void)release->wait();
+        }, record(saw), destination));
+    }
+
+    release->set();
+    EXPECT_TRUE(saw->called.wait());
+}
+
+TEST(queue_callback_test, queued_on_a_worker_the_callback_runs_on_its_queue_after_the_worker_has_left)
+{
+    auto outer = dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value();
+    auto inner = dross::operation_queue::create(1).value();
+    auto saw = std::make_shared<result_seen<void>>();
+
+    ASSERT_TRUE(outer.enqueue([inner, saw]() mutable {
+        EXPECT_TRUE(inner.enqueue([]() {
+            std::this_thread::sleep_for(kWorkerGone);
+        }, record(saw)));
+    }));
+
+    ASSERT_TRUE(saw->called.wait());
+    ASSERT_TRUE(saw->queue.has_value());
+    EXPECT_TRUE(*saw->queue == outer);
+}
+
+TEST(queue_callback_test, the_callback_of_a_task_queued_on_the_main_thread_runs_on_the_main_loop)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+    auto queue = dross::operation_queue::create(1).value();
+    std::optional<std::expected<int, dross::error>> got;
+
+    ASSERT_TRUE(queue.enqueue([]() {
+        return 9;
+    }, [&got](std::expected<int, dross::error> value) {
+        got = value;
+    }));
+    ASSERT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_FALSE(got.has_value());
+
+    // The callback may reach the loop just after the queue settles.
+    for (int n = 0; (n < 100) && (! got.has_value()); ++n) {
+        loop.run_for(std::chrono::milliseconds{ 10 });
+    }
+    ASSERT_TRUE(got.has_value());
+    EXPECT_EQ(**got, 9);
+}
+
+TEST(queue_callback_test, a_refused_task_never_calls_its_callback)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto called = std::make_shared<std::atomic<bool>>(false);
+
+    const auto result = queue.enqueue([]() {
+    }, [called](std::expected<void, dross::error>) {
+        *called = true;
+    }, queue, { .priority = static_cast<dross::operation_priority>(99) });
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_TRUE(result.error() == dross::operation_errc::invalid_priority);
+    EXPECT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_FALSE(*called);
+}
+
+TEST(queue_callback_test, an_empty_callback_is_refused_and_the_task_never_runs)
+{
+    auto queue = dross::operation_queue::create(1).value();
+    auto ran = std::make_shared<std::atomic<bool>>(false);
+
+    const auto result = queue.enqueue([ran]() {
+        *ran = true;
+    }, std::function<void(std::expected<void, dross::error>)>{});
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_TRUE(result.error() == dross::operation_errc::empty_task);
+    EXPECT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_FALSE(*ran);
 }

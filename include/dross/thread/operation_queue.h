@@ -25,6 +25,19 @@ concept operation_task_type = std::copy_constructible<std::decay_t<F>> && std::i
                               && operation_value_type<std::decay_t<std::invoke_result_t<std::decay_t<F>&>>>;
 
 /**
+ * @brief What a task given to operation_queue::enqueue() returns.
+ */
+template <operation_task_type F>
+using operation_task_result_t = std::decay_t<std::invoke_result_t<std::decay_t<F>&>>;
+
+/**
+ * @brief A callback operation_queue::enqueue() takes with a task returning T:
+ * copyable, and callable with a std::expected<T, error>.
+ */
+template <typename C, typename T>
+concept operation_callback_type = std::copy_constructible<std::decay_t<C>> && std::invocable<std::decay_t<C>&, std::expected<T, error>>;
+
+/**
  * @brief How a queue runs a task given to operation_queue::enqueue().
  *
  * Every member has a default, so a task given no options gets them all, and
@@ -236,6 +249,59 @@ public:
     std::expected<operation_result, error> enqueue(F&& task, operation_options options = {});
 
     /**
+     * @brief As enqueue(task, options), and call callback with what task
+     * returned once it has returned, or with why it never will.
+     * @param task The task
+     * @param callback Called with what task returned, or with
+     * operation_errc::cancelled when the task was cancelled before it
+     * started
+     * @param options How to run the task
+     * @return What enqueue(task, options) returns, or
+     * operation_errc::empty_task for an empty callback, as for an empty task
+     *
+     * callback is called only for a task the queue accepted, once its result
+     * is filled in. It is queued on the calling thread's loop, or, when the
+     * caller is a worker of a queue, on that queue, as current() names it.
+     * The calling thread's loop runs it only while that thread runs its
+     * loop, and drops it once that thread has ended. A callback that lets an
+     * exception out stops the program, as a task does.
+     *
+     * @code
+     * int expensive_work();
+     * void show(int answer);
+     *
+     * // On the main thread, which runs its loop.
+     * auto workers = dross::operation_queue::create(4);
+     * if (workers) {
+     *     workers->enqueue(expensive_work, [](std::expected<int, dross::error> answer) {
+     *         if (answer) {
+     *             show(*answer);  // back on the main thread
+     *         }
+     *     });
+     * }
+     * @endcode
+     */
+    template <operation_task_type F, typename C>
+        requires operation_callback_type<C, operation_task_result_t<F>>
+    std::expected<operation_result, error> enqueue(F&& task, C&& callback, operation_options options = {});
+
+    /**
+     * @brief As enqueue(task, callback, options), with callback queued on
+     * destination.
+     * @param task The task
+     * @param callback Called with what task returned, or with
+     * operation_errc::cancelled when the task was cancelled before it
+     * started
+     * @param destination The queue callback runs on. It is held until
+     * callback has been queued there, so it does not stop meanwhile
+     * @param options How to run the task
+     * @return What enqueue(task, callback, options) returns
+     */
+    template <operation_task_type F, typename C>
+        requires operation_callback_type<C, operation_task_result_t<F>>
+    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options = {});
+
+    /**
      * @brief Take a task given to enqueue() off the queue before it starts.
      * @param id The id of the task's result
      * @return true when the task was still waiting and has been taken off
@@ -336,9 +402,26 @@ private:
         }
     }
 
-    // enqueue() without its type: task returns what the task returned, or
-    // an empty std::any for one that returns nothing.
+    // task wrapped for enqueue_any(): it returns what task returned, or an
+    // empty std::any for a task that returns nothing.
+    template <typename F>
+    static std::function<std::any()> wrap(F&& task);
+
+    // enqueue(task, callback, ...) with its checks, for a destination that
+    // is null for the default one.
+    template <typename F, typename C>
+    std::expected<operation_result, error> enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options);
+
+    // enqueue() without its type.
     std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
+
+    // enqueue(task, callback, ...) without its types. callback is called on
+    // destination, or on the default one when it is null, with the task's
+    // result once it is filled in.
+    std::expected<operation_result, error> enqueue_ending(std::function<std::any()> task,
+                                                          std::function<void(const operation_result&)> callback,
+                                                          const operation_queue* destination,
+                                                          operation_options options);
 
     std::shared_ptr<storage> _store;
 
@@ -348,21 +431,57 @@ private:
 template <operation_task_type F>
 std::expected<operation_result, error> operation_queue::enqueue(F&& task, operation_options options)
 {
-    using value_type = std::decay_t<std::invoke_result_t<std::decay_t<F>&>>;
-
     if (is_empty<std::decay_t<F>>(task)) {
         return std::unexpected(error{ operation_errc::empty_task });
     }
+    return enqueue_any(wrap(std::forward<F>(task)), std::move(options));
+}
+
+template <operation_task_type F, typename C>
+    requires operation_callback_type<C, operation_task_result_t<F>>
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, operation_options options)
+{
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), nullptr, std::move(options));
+}
+
+template <operation_task_type F, typename C>
+    requires operation_callback_type<C, operation_task_result_t<F>>
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options)
+{
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), &destination, std::move(options));
+}
+
+template <typename F>
+std::function<std::any()> operation_queue::wrap(F&& task)
+{
+    using value_type = operation_task_result_t<F>;
+
     // Wrapped here, not in the library, so the value is put in on the same
     // side of a shared library boundary as get_as() takes it out.
-    return enqueue_any([task = std::forward<F>(task)]() mutable {
+    return [task = std::forward<F>(task)]() mutable {
         if constexpr (std::is_void_v<value_type>) {
             task();
             return std::any{};
         } else {
             return std::make_any<value_type>(task());
         }
-    }, std::move(options));
+    };
+}
+
+template <typename F, typename C>
+std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options)
+{
+    using value_type = operation_task_result_t<F>;
+
+    // Held as std::function, which is empty when made from an empty
+    // std::function or a null pointer to a function.
+    std::function<void(std::expected<value_type, error>)> back{ std::forward<C>(callback) };
+    if (is_empty<std::decay_t<F>>(task) || (! back)) {
+        return std::unexpected(error{ operation_errc::empty_task });
+    }
+    return enqueue_ending(wrap(std::forward<F>(task)), [back](const operation_result& result) {
+        back(result.get_as<value_type>());
+    }, destination, std::move(options));
 }
 
 }  // namespace dross

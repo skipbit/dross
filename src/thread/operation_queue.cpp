@@ -2,6 +2,7 @@
 
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
 #include "thread/operation_access.h"
@@ -73,13 +74,18 @@ public:
 
     virtual ~backlog() = default;
 
+    // Called with a task's result once it has been filled in or cancelled,
+    // never with _mutex held, so it may queue work on this same queue.
+    using ending = std::function<void(const operation_result&)>;
+
     // Queues task for the workers, with a result its return value fills
-    // in. The task is wrapped before _mutex is taken, and a task not
-    // accepted, or cancelled as it is accepted, is destroyed after it is
-    // released, as is what options holds. The result is made under _mutex,
-    // so within one queue ids follow the order tasks are accepted in, and a
-    // task not accepted takes none.
-    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options)
+    // in, and ended, unless it is empty, to call once that result is final.
+    // The task is wrapped before _mutex is taken, and a task not accepted,
+    // or cancelled as it is accepted, is destroyed after it is released, as
+    // is what options holds. The result is made under _mutex, so within one
+    // queue ids follow the order tasks are accepted in, and a task not
+    // accepted takes none.
+    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options, ending ended)
     {
         if (! names_a_priority(options.priority)) {
             return std::unexpected(error(operation_errc::invalid_priority));
@@ -88,23 +94,30 @@ public:
             return std::unexpected(error(operation_errc::foreign_dependency));
         }
         auto held = std::make_unique<std::function<std::any()>>(std::move(task));
-        const std::lock_guard<std::mutex> guard{ _mutex };
-        if (! _accepting) {
-            return std::unexpected(error(operation_errc::queue_stopped));
+        std::optional<operation_result> result;
+        bool cancelled = false;
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            if (! _accepting) {
+                return std::unexpected(error(operation_errc::queue_stopped));
+            }
+            // A task cancelled as it is accepted never runs, so it needs
+            // nothing to run it.
+            cancelled = any_cancelled(options.after);
+            if ((! cancelled) && (! able_to_run())) {
+                return std::unexpected(error(operation_errc::queue_stopped));
+            }
+            result = operation_access::make(_source, _number);
+            if (cancelled) {
+                operation_access::cancel(*result);
+            } else {
+                queue(options, *result, std::move(held), std::move(ended));
+            }
         }
-        // A task cancelled as it is accepted never runs, so it needs nothing
-        // to run it.
-        const bool cancelled = any_cancelled(options.after);
-        if ((! cancelled) && (! able_to_run())) {
-            return std::unexpected(error(operation_errc::queue_stopped));
+        if (cancelled && ended) {
+            ended(*result);
         }
-        operation_result result = operation_access::make(_source, _number);
-        if (cancelled) {
-            operation_access::cancel(result);
-        } else {
-            queue(options, result, std::move(held));
-        }
-        return result;
+        return *result;
     }
 
     // Takes the task whose result has id off the queue, whether it is ready
@@ -134,6 +147,11 @@ public:
             }
         }
         _settled.notify_all();
+        for (const entry& each : removed) {
+            if (each.ended) {
+                each.ended(each.result);
+            }
+        }
         return true;
     }
 
@@ -225,6 +243,7 @@ protected:
         std::uint64_t order;
         operation_result result;
         std::unique_ptr<std::function<std::any()>> call;
+        ending ended;
     };
 
     // A task that runs after others, with how many of them have not
@@ -279,6 +298,9 @@ protected:
             std::abort();
         }
         operation_access::finish(task.result, std::move(value));
+        if (task.ended) {
+            task.ended(task.result);
+        }
         done(task);
     }
 
@@ -355,12 +377,12 @@ private:
     // list of its priority. Takes options by reference, so the results in
     // it, which may be the last handles to them, go only once the caller
     // has released _mutex. Called with _mutex held.
-    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call)
+    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call, ending ended)
     {
         const std::uint64_t order = _accepted++;
         _unfinished.insert(order);
         _dependents.try_emplace(result.id());
-        entry accepted{ order, std::move(result), std::move(call) };
+        entry accepted{ order, std::move(result), std::move(call), std::move(ended) };
 
         // A result still in _dependents has not finished; any other that
         // got past any_cancelled() has returned, and is already met. A
@@ -788,7 +810,9 @@ public:
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
 
-    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
+    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task,
+                                                       operation_options options,
+                                                       std::function<void(const operation_result&)> ended);
     bool cancel(const operation_id& id);
     void suspend();
     bool resume();
@@ -834,9 +858,10 @@ operation_queue::storage::~storage()
 }
 
 std::expected<operation_result, error> operation_queue::storage::enqueue_any(std::function<std::any()> task,
-                                                                             operation_options options)
+                                                                             operation_options options,
+                                                                             std::function<void(const operation_result&)> ended)
 {
-    return _backlog->enqueue(std::move(task), std::move(options));
+    return _backlog->enqueue(std::move(task), std::move(options), std::move(ended));
 }
 
 bool operation_queue::storage::cancel(const operation_id& id)
@@ -904,7 +929,22 @@ operation_queue& operation_queue::operator=(const operation_queue& other) = defa
 std::expected<operation_result, error> operation_queue::enqueue_any(std::function<std::any()> task,
                                                                     operation_options options)
 {
-    return _store->enqueue_any(std::move(task), std::move(options));
+    return _store->enqueue_any(std::move(task), std::move(options), nullptr);
+}
+
+std::expected<operation_result, error> operation_queue::enqueue_ending(std::function<std::any()> task,
+                                                                       std::function<void(const operation_result&)> callback,
+                                                                       const operation_queue* destination,
+                                                                       operation_options options)
+{
+    // Chosen here, on the calling thread, which is what here() looks at.
+    callback_destination to = (destination != nullptr) ? callback_destination{ *destination } : callback_destination::here();
+    auto ended = [callback = std::move(callback), to = std::move(to)](const operation_result& result) mutable {
+        to.deliver([callback, result]() {
+            callback(result);
+        });
+    };
+    return _store->enqueue_any(std::move(task), std::move(options), std::move(ended));
 }
 
 bool operation_queue::cancel(const operation_id& id)
