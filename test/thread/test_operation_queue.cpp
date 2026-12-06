@@ -2125,6 +2125,26 @@ TEST(operation_queue_test, a_suspended_queue_leaves_a_workers_own_loop_running)
     EXPECT_TRUE(queue.resume());
 }
 
+TEST(operation_queue_test, the_last_worker_stays_while_a_suspended_queue_holds_a_task)
+{
+    auto queue = dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value();
+    queue.suspend();
+    auto result = queue.enqueue([]() {
+        return 1;
+    });
+    ASSERT_TRUE(result.has_value());
+
+    // Several idle waits, each a chance for the worker to leave.
+    std::this_thread::sleep_for(kShortIdle * 10);
+    {
+        const dross_test::failing_thread_starts failing{ 1 };
+        EXPECT_TRUE(queue.resume());
+    }
+
+    ASSERT_TRUE(result->wait_for(kTimeout));
+    EXPECT_EQ(result->get_as<int>().value(), 1);
+}
+
 TEST(operation_queue_test, tasks_left_when_the_last_handle_of_a_suspended_queue_goes_still_run)
 {
     std::optional<dross::operation_result> result;
