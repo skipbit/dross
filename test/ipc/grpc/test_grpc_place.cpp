@@ -467,7 +467,12 @@ TEST_F(grpc_place_test, the_acceptor_can_be_destroyed_from_inside_accepted)
     auto mine = std::make_shared<recorder>();
     auto channel = connector()->connect(mine);
     ASSERT_TRUE(channel.has_value());
-    ASSERT_TRUE((*channel)->send(bytes_of({ 1 })).has_value());
+    // connect() starts the call, so the acceptor may already have gone and
+    // closed the connection by the time this is sent.
+    const auto sent = (*channel)->send(bytes_of({ 1 }));
+    if (! sent.has_value()) {
+        EXPECT_EQ(sent.error(), dross::error(std::errc::not_connected));
+    }
     ASSERT_TRUE(mine->wait_for_close());
     const std::lock_guard guard{ lock };
     EXPECT_EQ(held, nullptr);
