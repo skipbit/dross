@@ -253,7 +253,8 @@ public:
 
     /**
      * @brief As enqueue(task, options), and call callback with what task
-     * returned once it has returned, or with why it never will.
+     * returned once it has returned, or with operation_errc::cancelled when
+     * it was cancelled before it started.
      * @param task The task
      * @param callback Called with what task returned, or with
      * operation_errc::cancelled when the task was cancelled before it
