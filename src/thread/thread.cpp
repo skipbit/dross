@@ -569,8 +569,7 @@ std::expected<thread, error> thread::create_ending(std::function<std::function<v
         return create(std::function<void()>{});
     }
 
-    // Chosen here, on the calling thread, which is what here() looks at.
-    callback_destination to = (destination != nullptr) ? callback_destination{ *destination } : callback_destination::here();
+    callback_destination to = callback_destination::chosen(destination);
 
     // Filled in by body and read once the loop has ended, both on the new
     // thread.

@@ -74,9 +74,18 @@ public:
 
     virtual ~backlog() = default;
 
-    // Called with a task's result once it has been filled in or cancelled,
-    // never with _mutex held, so it may queue work on this same queue.
+    // Called with a task's result once it has been filled in or cancelled.
     using ending = std::function<void(const operation_result&)>;
+
+    // Calls ended, unless it is empty, with a result that is final. Called
+    // with no lock of the queue held, so ended may queue work on this same
+    // queue.
+    static void report(const ending& ended, const operation_result& result)
+    {
+        if (ended) {
+            ended(result);
+        }
+    }
 
     // Queues task for the workers, with a result its return value fills
     // in, and ended, unless it is empty, to call once that result is final.
@@ -114,8 +123,8 @@ public:
                 queue(options, *result, std::move(held), std::move(ended));
             }
         }
-        if (cancelled && ended) {
-            ended(*result);
+        if (cancelled) {
+            report(ended, *result);
         }
         return *result;
     }
@@ -148,9 +157,7 @@ public:
         }
         _settled.notify_all();
         for (const entry& each : removed) {
-            if (each.ended) {
-                each.ended(each.result);
-            }
+            report(each.ended, each.result);
         }
         return true;
     }
@@ -298,9 +305,7 @@ protected:
             std::abort();
         }
         operation_access::finish(task.result, std::move(value));
-        if (task.ended) {
-            task.ended(task.result);
-        }
+        report(task.ended, task.result);
         done(task);
     }
 
@@ -937,8 +942,7 @@ std::expected<operation_result, error> operation_queue::enqueue_ending(std::func
                                                                        const operation_queue* destination,
                                                                        operation_options options)
 {
-    // Chosen here, on the calling thread, which is what here() looks at.
-    callback_destination to = (destination != nullptr) ? callback_destination{ *destination } : callback_destination::here();
+    callback_destination to = callback_destination::chosen(destination);
     auto ended = [callback = std::move(callback), to = std::move(to)](const operation_result& result) mutable {
         to.deliver([callback, result]() {
             callback(result);

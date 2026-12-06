@@ -18,6 +18,11 @@ callback_destination callback_destination::here()
     return callback_destination{ runloop::current() };
 }
 
+callback_destination callback_destination::chosen(const operation_queue* destination)
+{
+    return (destination != nullptr) ? callback_destination{ *destination } : here();
+}
+
 callback_destination::callback_destination(operation_queue queue)
     : _target{ std::move(queue) }
 {

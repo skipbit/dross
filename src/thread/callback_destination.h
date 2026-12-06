@@ -16,6 +16,10 @@ public:
     // callback outlives the worker, and otherwise the calling thread's loop.
     static callback_destination here();
 
+    // The given queue, or here() when destination is null. Called on the
+    // calling thread, which is what here() looks at.
+    static callback_destination chosen(const operation_queue* destination);
+
     // A queue, held until the callback is handed to it, so it does not stop
     // meanwhile.
     explicit callback_destination(operation_queue queue);
