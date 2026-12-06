@@ -2,7 +2,8 @@
 # compiler and standard library pairing, in both build types, the two ways the
 # library is packaged, what the sanitizers find, that the documentation still
 # builds and is well formed, that the sources match the formatting
-# configuration, and the gRPC part against the gRPC releases it takes.
+# configuration, what clang-tidy finds, and the gRPC part against the gRPC
+# releases it takes.
 # `required` waits for all of them, so one name stands for the whole list.
 #
 # Toolchains come only from the pinned runner images and the distribution's own
@@ -644,6 +645,22 @@ jobs:
       - name: Check formatting
         run: scripts/tools.sh format-check
 
+  # clang-tidy runs at the release the same container pins, over the modules
+  # scripts/tools.sh lists, and fails on any finding.
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Run clang-tidy
+        run: scripts/tools.sh lint
+
   # The gRPC part, built against the gRPC each platform's packages install:
   # the distribution's on Linux, the oldest release the part takes, and
   # Homebrew's on macOS, the newest. It is built, tested and installed, an
@@ -776,7 +793,7 @@ jobs:
   required:
     name: required
     if: always()
-    needs: [build-and-test, packaging, sanitize, docs, docs-lint, examples, format-check, grpc]
+    needs: [build-and-test, packaging, sanitize, docs, docs-lint, examples, format-check, lint, grpc]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 

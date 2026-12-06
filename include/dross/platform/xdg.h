@@ -84,7 +84,7 @@ public:
      * // Names directories like ~/.config/my-awesome-app/
      * @endcode
      */
-    xdg(const std::string& app_name);
+    explicit xdg(std::string app_name);
 
     /**
      * @brief Get the application's configuration directory.
@@ -110,7 +110,7 @@ public:
      * }
      * @endcode
      */
-    std::optional<std::string> config_home() const;
+    [[nodiscard]] std::optional<std::string> config_home() const;
 
     /**
      * @brief Get the application's data directory.
@@ -124,7 +124,7 @@ public:
      *
      * Use this directory for application data files, databases, etc.
      */
-    std::optional<std::string> data_home() const;
+    [[nodiscard]] std::optional<std::string> data_home() const;
 
     /**
      * @brief Get the application's cache directory.
@@ -139,7 +139,7 @@ public:
      * Use this directory for non-essential cached data that can be regenerated.
      * Cache files may be deleted by system cleanup tools.
      */
-    std::optional<std::string> cache_home() const;
+    [[nodiscard]] std::optional<std::string> cache_home() const;
 
     /**
      * @brief Get the application's state directory.
@@ -154,7 +154,7 @@ public:
      * Use this directory for state data like logs, history, recently used files, etc.
      * This data should persist between application runs but is not user configuration.
      */
-    std::optional<std::string> state_home() const;
+    [[nodiscard]] std::optional<std::string> state_home() const;
 
 private:
     std::string _name;  ///< Application name used as the subdirectory name

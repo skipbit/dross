@@ -5,9 +5,14 @@
 
 #include <cerrno>
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <pwd.h>
+#include <string>
+#include <sys/types.h>
+#include <system_error>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace dross {
@@ -25,7 +30,7 @@ std::optional<path> absolute_home(const std::string& home)
 // thread may be using, so the entry is read into a buffer of this call.
 std::optional<path> password_database_home()
 {
-    constexpr std::size_t largest_buffer = 1024 * 1024;
+    constexpr std::size_t kLargestBuffer = std::size_t{ 1024 } * 1024;
     const long suggested = sysconf(_SC_GETPW_R_SIZE_MAX);
     std::vector<char> buffer(suggested > 0 ? static_cast<std::size_t>(suggested) : 1024);
     const uid_t uid = getuid();
@@ -34,7 +39,7 @@ std::optional<path> password_database_home()
     int err = 0;
     while (true) {
         err = getpwuid_r(uid, &entry, buffer.data(), buffer.size(), &found);
-        if (err != ERANGE || buffer.size() >= largest_buffer) {
+        if (err != ERANGE || buffer.size() >= kLargestBuffer) {
             break;
         }
         buffer.resize(buffer.size() * 2);
@@ -83,18 +88,13 @@ path::path()
 {
 }
 
-path::path(const std::string& p)
-    : _path(p)
+path::path(std::string path_str)
+    : _path(std::move(path_str))
 {
 }
 
-path::path(const std::filesystem::path& p)
-    : _path(p)
-{
-}
-
-path::path(const path& p)
-    : _path(p._path)
+path::path(std::filesystem::path fs_path)
+    : _path(std::move(fs_path))
 {
 }
 

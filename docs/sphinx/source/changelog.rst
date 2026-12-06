@@ -242,6 +242,15 @@ Changed
 - ``dross/type/array.h`` and ``dross/type/dictionary.h`` no longer include
   ``<any>``. Code that uses ``std::any`` includes ``<any>`` itself
 
+- ``path`` turns into a ``std::string`` only when asked, through
+  ``string()`` or a cast, and an ``xdg`` is no longer made from a
+  ``std::string`` without naming it. A ``path`` is still made from a
+  string or a ``std::filesystem::path``, and still passes as a
+  ``std::filesystem::path``. ``path`` can be moved, and its constructors
+  and the ``xdg`` constructor take their argument by value. The functions
+  of ``path``, ``environment`` and ``xdg`` that return a value are
+  ``[[nodiscard]]``
+
 Fixed
 ~~~~~
 

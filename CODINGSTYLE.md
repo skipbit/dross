@@ -19,17 +19,22 @@ The library works toward these goals. They guide design decisions, but they are 
 ## 2. Naming Conventions
 
 *   **Namespace:** Use `dross`. All lowercase.
-*   **Class/Struct Names:** Use `lowercase`. (e.g., `class myclass;`)
+*   **Class/Struct Names:** Use `lower_snake_case`. (e.g., `class my_class;`)
+*   **Enumerations:** Use `lower_snake_case` for the type and its enumerators. (e.g., `enum class my_kind { first_kind };`)
+*   **Type Aliases:** Use `lower_snake_case`. (e.g., `using my_handler = std::function<void()>;`)
 *   **Function/Method Names:** Use `lower_snake_case`. (e.g., `void my_function();`)
 *   **Variable Names:** Use `lower_snake_case`. (e.g., `int my_variable;`)
 *   **Private Member Variables:** Use `snake_case` beginning with `_` (underscore). (e.g., `int _my_member;`)
 *   **Concepts:** Use `snake_case` with `_type` suffix. (e.g., `template <typename T> concept my_concept_type = ...`)
-*   **Constants:** Use `CamelCase` beginning with `k`. (e.g., `const int kMyConstant = 10;`)
+*   **Template Parameters:** Use `CamelCase`. (e.g., `template <typename T, typename Callback>`)
+*   **Constants:** Use `CamelCase` beginning with `k` for a `constexpr`, namespace-scope or `static` constant. (e.g., `constexpr int kMyConstant = 10;`) A `const` local variable is named as any variable.
 *   **Macros:** Avoid using macros for constants or operations with side effects.
 
 ## 3. Formatting
 
 `.clang-format` holds the layout. `scripts/tools.sh format` applies it with the clang-format release the pull request checks use, and `scripts/tools.sh format-check` runs that check; both need Docker.
+
+`.clang-tidy` holds the analysis, the naming in section 2 included. `scripts/tools.sh lint` runs it, with the clang-tidy release the pull request checks use, over the modules `linted_sources` in it lists so far; it needs Docker too, and any finding fails it.
 
 *   **Indentation:** Use 4 spaces.
     *  Do not indent class or function definitions within namespaces.
@@ -99,6 +104,12 @@ The library works toward these goals. They guide design decisions, but they are 
     *   Apply `const` to methods that do not modify member variables.
     *   Use `constexpr` whenever possible to define compile-time constants.
 *   **`noexcept` Usage:** Apply `noexcept` to functions that are guaranteed not to throw exceptions.
+*   **Attributes:**
+    *   Mark `[[nodiscard]]` a function whose result it is a mistake to drop: one that reports failure (`std::expected`, or a `bool` telling success), one that returns what it made (such as `create()`), and a query with no side effect.
+    *   Mark an unused variable or parameter `[[maybe_unused]]` rather than casting it to `void`.
+    *   Drop a result on purpose with `std::ignore = f();` (from `<tuple>`) rather than a cast to `void`.
+    *   Use the other standard attributes where they say what the code means, such as `[[noreturn]]` on a function that never returns.
+*   **Parameters:** Take a parameter a constructor keeps by value and move it into place; take one that is only read by `const` reference.
 *   **Smart Pointers:** Use `std::unique_ptr` and `std::shared_ptr` for resource management; avoid using raw pointers.
 *   **C++20/23 Features:**
     *   Leverage concepts (`concept`) to clarify template type constraints.

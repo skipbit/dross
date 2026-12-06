@@ -5,6 +5,9 @@
 #include "platform/absolute_directory.h"
 
 #include <filesystem>
+#include <optional>
+#include <string>
+#include <utility>
 
 namespace dross {
 
@@ -21,8 +24,8 @@ std::optional<std::string> variable(const std::string& name)
 
 }  // namespace
 
-xdg::xdg(const std::string& name)
-    : _name(name)
+xdg::xdg(std::string app_name)
+    : _name(std::move(app_name))
 {
 }
 
