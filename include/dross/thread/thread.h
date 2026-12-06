@@ -156,11 +156,11 @@ public:
      *
      * The thread is the one create(body) starts. Once its loop has ended,
      * callback is queued on the calling thread's loop, or, when the caller
-     * is a worker of an operation_queue, on that queue, as
-     * operation_queue::current() names it. The calling thread's loop runs it
-     * only while that thread runs its loop, and drops it once that thread
-     * has ended. An empty body runs nothing and callback is not called; an
-     * empty callback is not called either.
+     * is a worker of an operation_queue, on that queue, even once its last
+     * handle has gone. The calling thread's loop runs it only while that
+     * thread runs its loop, and drops it once that thread has ended. An
+     * empty body runs nothing and callback is not called; an empty callback
+     * is not called either.
      *
      * @code
      * int expensive_work();

@@ -265,10 +265,10 @@ public:
      *
      * callback is called only for a task the queue accepted, once its result
      * is filled in. It is queued on the calling thread's loop, or, when the
-     * caller is a worker of a queue, on that queue, as current() names it.
-     * The calling thread's loop runs it only while that thread runs its
-     * loop, and drops it once that thread has ended. A callback that lets an
-     * exception out stops the program, as a task does.
+     * caller is a worker of a queue, on that queue, even once its last
+     * handle has gone. The calling thread's loop runs it only while that
+     * thread runs its loop, and drops it once that thread has ended. A
+     * callback that lets an exception out stops the program, as a task does.
      *
      * @code
      * int expensive_work();
