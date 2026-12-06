@@ -4,14 +4,43 @@
 #include "dross/type/error.h"
 
 #include <chrono>
+#include <concepts>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace dross {
+
+class operation_queue;
+
+/**
+ * @brief A body thread::create() takes with a callback: callable with no
+ * arguments, copyable, and returning nothing or a copyable value.
+ */
+template <typename F>
+concept thread_body_type = std::copy_constructible<std::decay_t<F>> && std::invocable<std::decay_t<F>&>
+                           && (std::is_void_v<std::invoke_result_t<std::decay_t<F>&>>
+                               || std::copy_constructible<std::decay_t<std::invoke_result_t<std::decay_t<F>&>>>);
+
+/**
+ * @brief What a body given to thread::create() returns.
+ */
+template <thread_body_type F>
+using thread_body_result_t = std::decay_t<std::invoke_result_t<std::decay_t<F>&>>;
+
+/**
+ * @brief A callback thread::create() takes with Body: copyable, and callable
+ * with what Body returns, or with nothing when Body returns nothing.
+ */
+template <typename C, typename Body>
+concept thread_callback_type = thread_body_type<Body> && std::copy_constructible<std::decay_t<C>>
+                               && ((std::is_void_v<thread_body_result_t<Body>> && std::invocable<std::decay_t<C>&>)
+                                   || std::invocable<std::decay_t<C>&, thread_body_result_t<Body>>);
 
 /**
  * @brief A handle to an OS thread running its own run loop.
@@ -25,6 +54,9 @@ namespace dross {
  *   is installed. A task performed while body runs therefore runs after
  *   it, and a repeating timer keeps the thread until the timer stops or
  *   quit() is called
+ *
+ * create(body, callback) starts the second kind and hands what body returned
+ * to callback, back on the calling thread, once the thread's loop has ended.
  *
  * body always runs to its end, even when quit() comes first; quit() then
  * stops the loop once body has returned. Either kind refuses tasks from the
@@ -113,6 +145,51 @@ public:
      * Blocks until the new thread has published its run loop and native id.
      */
     [[nodiscard]] static std::expected<thread, error> create(std::function<void()> body);
+
+    /**
+     * @brief Start a thread that runs body, and call callback with what body
+     * returned once the thread's loop has ended.
+     * @param body The function the new thread runs first
+     * @param callback Called with what body returned, or with nothing when
+     * body returns nothing
+     * @return A handle to the new thread, or the error create(body) returns
+     *
+     * The thread is the one create(body) starts. Once its loop has ended,
+     * callback is queued on the calling thread's loop, or, when the caller
+     * is a worker of an operation_queue, on that queue, as
+     * operation_queue::current() names it. The calling thread's loop runs it
+     * only while that thread runs its loop, and drops it once that thread
+     * has ended. An empty body runs nothing and callback is not called; an
+     * empty callback is not called either.
+     *
+     * @code
+     * int expensive_work();
+     * void show(int answer);
+     *
+     * // On the main thread, which runs its loop.
+     * auto worker = dross::thread::create([]() {
+     *     return expensive_work();
+     * }, [](int answer) {
+     *     show(answer);  // back on the main thread
+     * });
+     * @endcode
+     */
+    template <thread_body_type Body, typename Callback>
+        requires thread_callback_type<Callback, Body>
+    [[nodiscard]] static std::expected<thread, error> create(Body&& body, Callback&& callback);
+
+    /**
+     * @brief As create(body, callback), with callback queued on destination.
+     * @param body The function the new thread runs first
+     * @param callback Called with what body returned, or with nothing when
+     * body returns nothing
+     * @param destination The queue callback runs on. It is held until
+     * callback has been queued there, so it does not stop meanwhile
+     * @return A handle to the new thread, or the error create(body) returns
+     */
+    template <thread_body_type Body, typename Callback>
+        requires thread_callback_type<Callback, Body>
+    [[nodiscard]] static std::expected<thread, error> create(Body&& body, Callback&& callback, const operation_queue& destination);
 
     /**
      * @brief Get a handle to the process's initial thread.
@@ -317,9 +394,64 @@ private:
 
     explicit thread(std::shared_ptr<storage> store) noexcept;
 
+    // Turns body and callback into one function for the new thread: it runs
+    // body and returns callback bound to what body returned, or an empty
+    // function when callback is empty. Empty when body is.
+    template <typename Body, typename Callback>
+    static std::function<std::function<void()>()> bind_ending(Body&& body, Callback&& callback);
+
+    // create(body, callback) without its types. destination is null for the
+    // default one.
+    static std::expected<thread, error> create_ending(std::function<std::function<void()>()> body, const operation_queue* destination);
+
     std::shared_ptr<storage> _store;
 
     friend class thread_access;
 };
+
+template <thread_body_type Body, typename Callback>
+    requires thread_callback_type<Callback, Body>
+std::expected<thread, error> thread::create(Body&& body, Callback&& callback)
+{
+    return create_ending(bind_ending(std::forward<Body>(body), std::forward<Callback>(callback)), nullptr);
+}
+
+template <thread_body_type Body, typename Callback>
+    requires thread_callback_type<Callback, Body>
+std::expected<thread, error> thread::create(Body&& body, Callback&& callback, const operation_queue& destination)
+{
+    return create_ending(bind_ending(std::forward<Body>(body), std::forward<Callback>(callback)), &destination);
+}
+
+template <typename Body, typename Callback>
+std::function<std::function<void()>()> thread::bind_ending(Body&& body, Callback&& callback)
+{
+    using value_type = thread_body_result_t<Body>;
+
+    // Held as std::function, which is empty when made from an empty
+    // std::function or a null pointer to a function.
+    std::function<value_type()> run{ std::forward<Body>(body) };
+    if (! run) {
+        return {};
+    }
+    if constexpr (std::is_void_v<value_type>) {
+        std::function<void()> back{ std::forward<Callback>(callback) };
+        return [run, back]() {
+            run();
+            return back;
+        };
+    } else {
+        std::function<void(value_type)> back{ std::forward<Callback>(callback) };
+        return [run, back]() -> std::function<void()> {
+            if (! back) {
+                run();
+                return {};
+            }
+            return [back, value = run()]() mutable {
+                back(std::move(value));
+            };
+        };
+    }
+}
 
 }  // namespace dross
