@@ -1,4 +1,5 @@
 #include "dross/thread/runloop.h"
+#include "dross/thread/thread.h"
 #include "dross/thread/timer.h"
 #include "manual_time_source.h"
 #include "observed_time_source.h"
@@ -939,4 +940,229 @@ TEST(runloop_test, a_task_whose_capture_posts_to_the_loop_as_it_is_destroyed_doe
 
     EXPECT_TRUE(posted->wait());
     EXPECT_TRUE(ran->wait());
+}
+
+TEST(runloop_test, a_suspended_loop_runs_nothing_until_resumed)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    int ran = 0;
+
+    loop.suspend();
+    loop.perform([&ran]() {
+        ++ran;
+    });
+
+    EXPECT_EQ(loop.run_pending(), 0U);
+    EXPECT_EQ(loop.pending_count(), 1U);
+
+    EXPECT_TRUE(loop.resume());
+    EXPECT_EQ(loop.run_pending(), 1U);
+    EXPECT_EQ(ran, 1);
+}
+
+TEST(runloop_test, suspensions_are_counted)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+
+    EXPECT_FALSE(loop.is_suspended());
+    loop.suspend();
+    loop.suspend();
+    EXPECT_TRUE(loop.is_suspended());
+
+    EXPECT_TRUE(loop.resume());
+    EXPECT_TRUE(loop.is_suspended());
+    EXPECT_TRUE(loop.resume());
+    EXPECT_FALSE(loop.is_suspended());
+}
+
+TEST(runloop_test, resume_reports_false_with_no_suspend_left)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+
+    EXPECT_FALSE(loop.resume());
+
+    loop.suspend();
+    EXPECT_TRUE(loop.resume());
+    EXPECT_FALSE(loop.resume());
+    EXPECT_FALSE(loop.is_suspended());
+}
+
+TEST(runloop_test, a_task_that_suspends_its_loop_finishes_and_the_next_waits)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    std::vector<int> order;
+
+    loop.perform([loop, &order]() mutable {
+        loop.suspend();
+        order.push_back(1);
+    });
+    loop.perform([&order]() {
+        order.push_back(2);
+    });
+
+    EXPECT_EQ(loop.run_pending(), 1U);
+    EXPECT_EQ(order, (std::vector<int>{ 1 }));
+    EXPECT_EQ(loop.pending_count(), 1U);
+
+    EXPECT_TRUE(loop.resume());
+    EXPECT_EQ(loop.run_pending(), 1U);
+    EXPECT_EQ(order, (std::vector<int>{ 1, 2 }));
+}
+
+TEST(runloop_test, a_suspended_run_for_waits_out_its_timeout)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+
+    loop.suspend();
+    loop.perform([]() {
+    });
+
+    const auto started = manual.clock->now();
+    EXPECT_EQ(loop.run_for(std::chrono::milliseconds{ 200 }), 0U);
+    EXPECT_EQ(manual.clock->now(), started + std::chrono::milliseconds{ 200 });
+    EXPECT_EQ(loop.pending_count(), 1U);
+
+    loop.clear();
+}
+
+TEST(runloop_test, a_timer_due_while_suspended_fires_once_after_resume)
+{
+    dross_test::manual_loop manual;
+    dross::runloop& loop = manual.loop;
+    int fired = 0;
+
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fired](dross::timer) {
+        ++fired;
+    }, loop);
+
+    loop.suspend();
+    EXPECT_EQ(loop.run_for(std::chrono::milliseconds{ 100 }), 0U);
+    EXPECT_EQ(fired, 0);
+
+    EXPECT_TRUE(loop.resume());
+    EXPECT_EQ(loop.run_pending(), 1U);
+    EXPECT_EQ(fired, 1);
+
+    t.invalidate();
+}
+
+TEST(runloop_test, resume_wakes_a_suspended_run)
+{
+    const auto source = std::make_shared<dross_test::observed_time_source>();
+    dross::runloop loop = dross::runloop_access::standalone(source);
+    bool ran = false;
+
+    loop.suspend();
+    loop.perform([&ran]() {
+        ran = true;
+    });
+
+    // Resumes only once run_one() below is waiting, so the resume is what
+    // wakes it.
+    std::atomic<bool> saw_wait{ false };
+    std::thread resumer{ [loop, source, &saw_wait]() mutable {
+        saw_wait.store(source->await_untimed_waits(1));
+        loop.resume();
+    } };
+
+    EXPECT_TRUE(loop.run_one());
+    resumer.join();
+    EXPECT_TRUE(saw_wait.load());
+    EXPECT_TRUE(ran);
+}
+
+TEST(runloop_test, quit_ends_a_suspended_run_and_leaves_it_suspended)
+{
+    const auto source = std::make_shared<dross_test::observed_time_source>();
+    dross::runloop loop = dross::runloop_access::standalone(source);
+
+    loop.suspend();
+    loop.perform([]() {
+    });
+
+    std::atomic<bool> saw_wait{ false };
+    std::thread quitter{ [loop, source, &saw_wait]() mutable {
+        saw_wait.store(source->await_untimed_waits(1));
+        loop.quit();
+    } };
+
+    EXPECT_EQ(loop.run(), 0U);
+    quitter.join();
+    EXPECT_TRUE(saw_wait.load());
+    EXPECT_TRUE(loop.is_suspended());
+    EXPECT_EQ(loop.pending_count(), 1U);
+
+    loop.clear();
+}
+
+TEST(runloop_test, wait_while_suspended_returns_at_once_when_not_suspended)
+{
+    const auto source = std::make_shared<dross_test::observed_time_source>();
+    dross::runloop loop = dross::runloop_access::standalone(source);
+
+    loop.wait_while_suspended();
+
+    EXPECT_EQ(source->waits(), 0U);
+}
+
+TEST(runloop_test, wait_while_suspended_sleeps_until_resume)
+{
+    auto suspended = std::make_shared<event>();
+    auto returned = std::make_shared<event>();
+    auto worker = dross::thread::create([suspended, returned]() {
+        dross::runloop loop = dross::runloop::current();
+        loop.suspend();
+        suspended->set();
+        loop.wait_while_suspended();
+        returned->set();
+    }).value();
+
+    ASSERT_TRUE(suspended->wait());
+    // Long enough for a call that did not sleep to have returned.
+    EXPECT_FALSE(returned->wait(std::chrono::milliseconds{ 50 }));
+    EXPECT_TRUE(worker.resume());
+
+    EXPECT_TRUE(returned->wait());
+    EXPECT_TRUE(worker.join_for(kTimeout));
+}
+
+TEST(runloop_test, wait_while_suspended_returns_on_quit)
+{
+    auto suspended = std::make_shared<event>();
+    auto quit_seen = std::make_shared<std::atomic<bool>>(false);
+    auto worker = dross::thread::create([suspended, quit_seen]() {
+        dross::runloop loop = dross::runloop::current();
+        loop.suspend();
+        suspended->set();
+        loop.wait_while_suspended();
+        quit_seen->store(loop.quit_requested());
+    }).value();
+
+    ASSERT_TRUE(suspended->wait());
+    worker.quit();
+
+    EXPECT_TRUE(worker.join_for(kTimeout));
+    EXPECT_TRUE(quit_seen->load());
+    EXPECT_TRUE(worker.is_suspended());
+}
+
+TEST(runloop_test, wait_while_suspended_returns_at_once_on_a_loop_of_another_thread)
+{
+    dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
+    loop.suspend();
+    auto returned = std::make_shared<event>();
+
+    std::thread caller{ [loop, returned]() mutable {
+        loop.wait_while_suspended();
+        returned->set();
+    } };
+
+    EXPECT_TRUE(returned->wait());
+    EXPECT_TRUE(loop.resume());
+    caller.join();
 }

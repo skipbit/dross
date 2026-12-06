@@ -252,6 +252,38 @@ public:
     bool cancel(const operation_id& id);
 
     /**
+     * @brief Stop starting tasks until resume().
+     *
+     * Tasks already running go on to their end, and enqueue() still accepts
+     * tasks; none starts until the queue is resumed. Suspensions are
+     * counted, so the queue starts tasks again only once resume() has been
+     * called as many times as this.
+     *
+     * Only the queue's own tasks wait. Work queued straight onto a worker's
+     * loop, and timers installed there, still run, and so does what the main
+     * thread's loop runs besides the main queue's tasks.
+     *
+     * When the last handle goes while the queue is suspended, it is resumed,
+     * so its workers run what is left as the class's "Lifetime" note says.
+     */
+    void suspend();
+
+    /**
+     * @brief Undo one suspend().
+     * @return true when a suspend() was undone, false when none was left to
+     * undo
+     *
+     * The queue starts tasks again once every suspend() has been undone.
+     */
+    bool resume();
+
+    /**
+     * @brief Test whether a suspend() is left to undo.
+     * @return true while suspend() has been called more times than resume()
+     */
+    bool is_suspended() const;
+
+    /**
      * @brief Wait for the tasks submitted so far to finish, for at most
      * timeout.
      * @param timeout How long to wait

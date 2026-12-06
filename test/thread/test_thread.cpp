@@ -842,3 +842,146 @@ TEST(thread_test, join_for_with_a_huge_timeout_does_not_overflow)
     delayed_quit.join();
     EXPECT_TRUE(saw_wait.load());
 }
+
+// Long enough that work a suspended thread wrongly runs shows up within it.
+constexpr std::chrono::milliseconds kSettle{ 50 };
+
+TEST(thread_test, suspensions_of_a_thread_are_counted)
+{
+    auto worker = dross::thread::create().value();
+
+    worker.suspend();
+    worker.suspend();
+    EXPECT_TRUE(worker.is_suspended());
+    EXPECT_TRUE(worker.resume());
+    EXPECT_TRUE(worker.is_suspended());
+    EXPECT_TRUE(worker.resume());
+    EXPECT_FALSE(worker.is_suspended());
+    EXPECT_FALSE(worker.resume());
+
+    worker.quit();
+    EXPECT_TRUE(worker.join_for(kTimeout));
+}
+
+TEST(thread_test, a_suspended_thread_runs_a_task_only_after_resume)
+{
+    auto worker = dross::thread::create().value();
+    dross_test::event ran;
+
+    worker.suspend();
+    ASSERT_TRUE(worker.perform([&ran]() {
+        ran.set();
+    }));
+
+    EXPECT_FALSE(ran.wait(kSettle));
+    EXPECT_TRUE(worker.resume());
+    EXPECT_TRUE(ran.wait());
+
+    worker.quit();
+    EXPECT_TRUE(worker.join_for(kTimeout));
+}
+
+TEST(thread_test, a_body_stops_where_it_calls_wait_while_suspended)
+{
+    dross_test::event go;
+    dross_test::event passed;
+    auto worker = dross::thread::create([&go, &passed]() {
+        go.wait();
+        dross::thread::current().wait_while_suspended();
+        passed.set();
+    }).value();
+
+    worker.suspend();
+    go.set();
+    EXPECT_FALSE(passed.wait(kSettle));
+
+    EXPECT_TRUE(worker.resume());
+    EXPECT_TRUE(passed.wait());
+    EXPECT_TRUE(worker.join_for(kTimeout));
+}
+
+TEST(thread_test, quit_wakes_a_body_waiting_while_suspended)
+{
+    dross_test::event go;
+    std::atomic<bool> saw_quit{ false };
+    auto worker = dross::thread::create([&go, &saw_quit]() {
+        go.wait();
+        dross::thread::current().wait_while_suspended();
+        saw_quit.store(dross::thread::current().quit_requested());
+    }).value();
+
+    worker.suspend();
+    go.set();
+    worker.quit();
+
+    EXPECT_TRUE(worker.join_for(kTimeout));
+    EXPECT_TRUE(saw_quit.load());
+}
+
+TEST(thread_test, wait_while_suspended_on_a_thread_that_has_ended_returns_at_once)
+{
+    auto worker = dross::thread::create([]() {
+    }).value();
+    ASSERT_TRUE(worker.join_for(kTimeout));
+    worker.suspend();
+    auto returned = std::make_shared<dross_test::event>();
+
+    std::thread caller{ [worker, returned]() mutable {
+        worker.wait_while_suspended();
+        returned->set();
+    } };
+
+    EXPECT_TRUE(returned->wait());
+    EXPECT_TRUE(worker.resume());
+    caller.join();
+}
+
+TEST(thread_test, a_suspended_one_shot_thread_ends_once_nothing_is_left)
+{
+    dross_test::event go;
+    auto worker = dross::thread::create([&go]() {
+        go.wait();
+    }).value();
+
+    worker.suspend();
+    go.set();
+
+    EXPECT_TRUE(worker.join_for(kTimeout));
+}
+
+TEST(thread_test, a_suspended_one_shot_thread_waits_for_resume_to_run_what_is_queued)
+{
+    dross_test::event go;
+    std::atomic<bool> ran{ false };
+    auto worker = dross::thread::create([&go]() {
+        go.wait();
+    }).value();
+
+    worker.suspend();
+    ASSERT_TRUE(worker.perform([&ran]() {
+        ran.store(true);
+    }));
+    go.set();
+
+    EXPECT_FALSE(worker.join_for(kSettle));
+    EXPECT_FALSE(ran.load());
+
+    EXPECT_TRUE(worker.resume());
+    EXPECT_TRUE(worker.join_for(kTimeout));
+    EXPECT_TRUE(ran.load());
+}
+
+TEST(thread_test, quit_ends_a_suspended_thread_and_drops_its_tasks)
+{
+    auto worker = dross::thread::create().value();
+    std::atomic<bool> ran{ false };
+
+    worker.suspend();
+    ASSERT_TRUE(worker.perform([&ran]() {
+        ran.store(true);
+    }));
+    worker.quit();
+
+    EXPECT_TRUE(worker.join_for(kTimeout));
+    EXPECT_FALSE(ran.load());
+}

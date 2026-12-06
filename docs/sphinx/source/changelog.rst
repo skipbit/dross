@@ -123,6 +123,16 @@ Added
   waiting for it to return. The request stays until the outermost running
   call sees it
 
+- ``suspend()``, ``resume()`` and ``is_suspended()`` on ``runloop``,
+  ``thread`` and ``operation_queue``, including ``operation_queue::main()``.
+  A suspended loop or thread runs no task and fires no timer once the task
+  it is running returns, and sleeps until resumed; a timer that came due
+  meanwhile fires once after. A suspended queue accepts tasks but starts
+  none. Suspensions are counted, ``resume()`` with none left returns
+  false, and ``quit()`` still ends a suspended thread. A task that runs
+  long, such as a thread's ``body``, stops at points of its own with
+  ``runloop::wait_while_suspended()`` or ``thread::wait_while_suspended()``.
+
 Changed
 ~~~~~~~
 

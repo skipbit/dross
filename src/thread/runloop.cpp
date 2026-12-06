@@ -259,6 +259,25 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             return nullptr;
         }
 
+        if (_suspended > 0) {
+            if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
+                _finished = true;
+                return nullptr;
+            }
+            if (deadline == kNoDeadline) {
+                _source->wait(lock, _wake);
+            } else if (deadline <= now()) {
+                return nullptr;
+            } else {
+                _source->wait_until(lock, _wake, deadline);
+            }
+            // Timers that came due while suspended are taken in a pass
+            // that starts now.
+            current_pass = fresh_pass();
+            refreshed_this_call = false;
+            continue;
+        }
+
         // Every pass operation below costs a now(); skipped
         // entirely on a loop with no installed timers, so a loop that only
         // ever queues tasks pays nothing for a feature it does not use.
@@ -411,7 +430,13 @@ std::size_t runloop::storage::run_pending()
     // with a zero interval: boundary is fixed for the whole call, taken
     // once above rather than re-read after each fire.
     std::vector<std::uint64_t> handled;
-    while (auto work = take_due_timer(boundary, handled)) {
+    // A suspend() takes effect between two pieces of work, including one
+    // made by the work this call runs.
+    while (_suspended == 0) {
+        auto work = take_due_timer(boundary, handled);
+        if (! work) {
+            break;
+        }
         run_released(lock, work);
         ++ran;
     }
@@ -420,7 +445,7 @@ std::size_t runloop::storage::run_pending()
     // posts another, even after emptying the queue with clear(), does not
     // keep this call going. A pending quit() is left alone: it belongs to
     // the next run(), not to this drain.
-    while ((! _pending.empty()) && (_pending.front().sequence < limit)) {
+    while ((_suspended == 0) && (! _pending.empty()) && (_pending.front().sequence < limit)) {
         auto work = std::move(_pending.front().task);
         _pending.pop_front();
 
@@ -444,6 +469,47 @@ bool runloop::storage::quit_requested() const
 {
     const std::lock_guard<std::mutex> guard{ _mutex };
     return _quit;
+}
+
+void runloop::storage::suspend()
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    ++_suspended;
+}
+
+bool runloop::storage::resume()
+{
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        if (_suspended == 0) {
+            return false;
+        }
+        --_suspended;
+        if (_suspended > 0) {
+            return true;
+        }
+    }
+    _wake.notify_all();
+    return true;
+}
+
+bool runloop::storage::is_suspended() const
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return (_suspended > 0);
+}
+
+void runloop::storage::wait_while_suspended()
+{
+    // Another thread would wait on a loop it does not run, which may have
+    // finished and never be resumed.
+    if (! is_current_thread_loop()) {
+        return;
+    }
+    std::unique_lock<std::mutex> lock{ _mutex };
+    while ((_suspended > 0) && (! _quit)) {
+        _source->wait(lock, _wake);
+    }
 }
 
 void runloop::storage::clear()
@@ -602,6 +668,26 @@ void runloop::quit()
 bool runloop::quit_requested() const
 {
     return _store->quit_requested();
+}
+
+void runloop::suspend()
+{
+    _store->suspend();
+}
+
+bool runloop::resume()
+{
+    return _store->resume();
+}
+
+bool runloop::is_suspended() const
+{
+    return _store->is_suspended();
+}
+
+void runloop::wait_while_suspended()
+{
+    _store->wait_while_suspended();
 }
 
 void runloop::clear()

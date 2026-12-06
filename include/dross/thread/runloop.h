@@ -266,7 +266,8 @@ public:
      * tasks already queued": a due timer fires once here, a repeating one
      * is not chased through every interval it missed while nothing ran it.
      * A pending quit() request neither stops this call nor is consumed by
-     * it.
+     * it. A suspended loop runs nothing here, and a suspend() from a task
+     * this call runs leaves the rest for after resume().
      */
     std::size_t run_pending();
 
@@ -301,6 +302,48 @@ public:
      * this is false again.
      */
     bool quit_requested() const;
+
+    /**
+     * @brief Stop running tasks and firing timers until resume().
+     *
+     * Takes effect once the task the loop is running returns; a task is
+     * never stopped partway, except where it calls wait_while_suspended().
+     * While suspended, a running call sleeps without using the processor,
+     * except run_pending(), which returns at once with nothing run. Tasks
+     * can still be queued, and timers that come due wait: each fires once
+     * after resume(), however many times it came due meanwhile.
+     *
+     * Suspensions are counted, so the loop runs again only once resume() has
+     * been called as many times as this. quit() still stops a suspended loop.
+     */
+    void suspend();
+
+    /**
+     * @brief Undo one suspend().
+     * @return true when a suspend() was undone, false when none was left to
+     * undo
+     *
+     * The loop runs again once every suspend() has been undone.
+     */
+    bool resume();
+
+    /**
+     * @brief Test whether a suspend() is left to undo.
+     * @return true while suspend() has been called more times than resume()
+     */
+    bool is_suspended() const;
+
+    /**
+     * @brief Sleep while this loop is suspended.
+     *
+     * Lets a task that runs long, such as the body of thread::create(body),
+     * stop at points of its own choosing: called from the task, it returns
+     * at once unless the loop is suspended, and otherwise returns once it is
+     * resumed or quit() is requested. A task that may be quit tells the two
+     * apart with quit_requested(). Called from any thread but the loop's
+     * own, it returns at once.
+     */
+    void wait_while_suspended();
 
     /**
      * @brief Discard every queued task.

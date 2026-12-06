@@ -43,6 +43,11 @@ public:
     void quit();
     bool quit_requested() const;
 
+    void suspend();
+    bool resume();
+    bool is_suspended() const;
+    void wait_while_suspended();
+
     void join();
     bool join_for(std::chrono::milliseconds timeout);
 
@@ -397,6 +402,36 @@ bool thread::storage::quit_requested() const
     return _loop->quit_requested();
 }
 
+void thread::storage::suspend()
+{
+    if (_loop) {
+        _loop->suspend();
+    }
+}
+
+bool thread::storage::resume()
+{
+    if (! _loop) {
+        return false;
+    }
+    return _loop->resume();
+}
+
+bool thread::storage::is_suspended() const
+{
+    if (! _loop) {
+        return false;
+    }
+    return _loop->is_suspended();
+}
+
+void thread::storage::wait_while_suspended()
+{
+    if (_loop) {
+        _loop->wait_while_suspended();
+    }
+}
+
 bool thread::storage::running() const
 {
     const std::lock_guard<std::mutex> guard{ _mutex };
@@ -563,6 +598,26 @@ void thread::quit()
 bool thread::quit_requested() const
 {
     return _store->quit_requested();
+}
+
+void thread::suspend()
+{
+    _store->suspend();
+}
+
+bool thread::resume()
+{
+    return _store->resume();
+}
+
+bool thread::is_suspended() const
+{
+    return _store->is_suspended();
+}
+
+void thread::wait_while_suspended()
+{
+    _store->wait_while_suspended();
 }
 
 void thread::join()

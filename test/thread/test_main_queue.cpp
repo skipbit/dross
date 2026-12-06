@@ -272,3 +272,67 @@ TEST(main_queue_test, a_queue_on_a_loop_that_has_finished_refuses_a_task_as_stop
     ASSERT_FALSE(result.has_value());
     EXPECT_TRUE(result.error() == dross::operation_errc::queue_stopped);
 }
+
+TEST(main_queue_test, a_suspended_queue_on_a_loop_starts_a_task_only_after_resume)
+{
+    dross::runloop loop = make_loop();
+    auto queue = queue_on(loop);
+    int ran = 0;
+    bool loop_task_ran = false;
+
+    queue.suspend();
+    ASSERT_TRUE(queue.enqueue([&ran]() {
+        ++ran;
+    }));
+    ASSERT_TRUE(loop.perform([&loop_task_ran]() {
+        loop_task_ran = true;
+    }));
+
+    drain(loop);
+    EXPECT_EQ(ran, 0);
+    EXPECT_TRUE(loop_task_ran);
+
+    EXPECT_TRUE(queue.resume());
+    drain(loop);
+    EXPECT_EQ(ran, 1);
+}
+
+TEST(main_queue_test, a_task_that_suspends_its_queue_leaves_nothing_on_the_loop_for_the_next)
+{
+    dross::runloop loop = make_loop();
+    auto queue = queue_on(loop);
+    int ran = 0;
+
+    ASSERT_TRUE(queue.enqueue([&queue]() {
+        queue.suspend();
+    }));
+    ASSERT_TRUE(queue.enqueue([&ran]() {
+        ++ran;
+    }));
+    ASSERT_TRUE(loop.run_one());
+    EXPECT_EQ(loop.pending_count(), 0U);
+
+    EXPECT_TRUE(queue.resume());
+    drain(loop);
+    EXPECT_EQ(ran, 1);
+}
+
+TEST(main_queue_test, the_main_queue_can_be_suspended_and_resumed)
+{
+    reset_main_loop();
+    dross::runloop loop = dross::runloop::main();
+    auto queue = dross::operation_queue::main();
+    int ran = 0;
+
+    queue.suspend();
+    ASSERT_TRUE(queue.enqueue([&ran]() {
+        ++ran;
+    }));
+    drain(loop);
+    EXPECT_EQ(ran, 0);
+
+    EXPECT_TRUE(queue.resume());
+    EXPECT_FALSE(queue.is_suspended());
+    drain(loop);
+    EXPECT_EQ(ran, 1);
+}

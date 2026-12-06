@@ -59,6 +59,10 @@ public:
 
     void quit();
     bool quit_requested() const;
+    void suspend();
+    bool resume();
+    bool is_suspended() const;
+    void wait_while_suspended();
     void clear();
     void finish();
 
@@ -140,8 +144,10 @@ private:
     // it, since a fresh boundary may find what a stale one would miss.
     //
     // With when_idle::finish, finding no task queued and no timer installed
-    // marks the loop finished and returns an empty pointer. With
-    // when_idle::wait, it waits for more work instead.
+    // marks the loop finished and returns an empty pointer, even while the
+    // loop is suspended. With when_idle::wait, it waits for more work
+    // instead. While suspended, it takes nothing and waits for resume(),
+    // quit() or the deadline.
     held_task next(std::unique_lock<std::mutex>& lock,
                    std::chrono::steady_clock::time_point deadline,
                    bool consume_quit,
@@ -181,6 +187,7 @@ private:
     std::uint64_t _next_sequence{ 0 };
     std::size_t _depth{ 0 };
     std::size_t _running_work{ 0 };
+    std::size_t _suspended{ 0 };
     bool _quit{ false };
     bool _finished{ false };
 };

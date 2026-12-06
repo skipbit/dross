@@ -57,6 +57,8 @@ namespace dross {
  * - A task or a body that runs long observes the request by polling
  *   thread::current().quit_requested() and returning on its own
  * - cancel() takes one queued task off before it starts
+ * - suspend() stops the thread between tasks until resume(); a body
+ *   stops only where it calls thread::current().wait_while_suspended()
  *
  * Waiting:
  * - For a thread dross started, join() and join_for() wait until the OS
@@ -211,6 +213,44 @@ public:
      * A body polls this to return early, since quit() waits for it.
      */
     bool quit_requested() const;
+
+    /**
+     * @brief Stop this thread running tasks and firing timers until
+     * resume().
+     *
+     * Delegates to the thread's run loop; see runloop::suspend(). Takes
+     * effect once the task the loop is running returns, and a body stops
+     * only where it calls wait_while_suspended(). A suspended thread made
+     * with create(body) still ends once body has returned and nothing is
+     * left, and quit() still ends a suspended thread.
+     */
+    void suspend();
+
+    /**
+     * @brief Undo one suspend().
+     * @return true when a suspend() was undone, false when none was left to
+     * undo
+     *
+     * Delegates to the thread's run loop; see runloop::resume().
+     */
+    bool resume();
+
+    /**
+     * @brief Test whether a suspend() is left to undo.
+     * @return true while suspend() has been called more times than resume()
+     */
+    bool is_suspended() const;
+
+    /**
+     * @brief Sleep while this thread is suspended.
+     *
+     * Delegates to the thread's run loop; see
+     * runloop::wait_while_suspended(). A body calls this through
+     * thread::current() at points where it may stop, and polls
+     * quit_requested() after it to tell a resume() from a quit(). Called
+     * from any other thread, it returns at once.
+     */
+    void wait_while_suspended();
 
     /**
      * @brief Wait for this thread to end.
