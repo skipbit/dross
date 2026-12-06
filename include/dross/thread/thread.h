@@ -183,8 +183,11 @@ public:
      * @param body The function the new thread runs first
      * @param callback Called with what body returned, or with nothing when
      * body returns nothing
-     * @param destination The queue callback runs on. It is held until
-     * callback has been queued there, so it does not stop meanwhile
+     * @param destination The queue callback runs on. callback runs there
+     * even once the queue has stopped, as a queue runs what it accepted,
+     * and is dropped only when the queue has no worker and the system will
+     * not start one, as enqueue() then refuses a task with
+     * operation_errc::queue_stopped
      * @return A handle to the new thread, or the error create(body) returns
      */
     template <thread_body_type Body, typename Callback>

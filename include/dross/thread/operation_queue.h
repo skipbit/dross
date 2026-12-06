@@ -113,6 +113,9 @@ struct operation_options final {
  *   workers run what is left, both the queue's tasks and what those tasks
  *   queued on their own worker's loop, and then end on their own; a worker
  *   with a timer installed on its loop ends after the timer has stopped
+ * - A callback that thread::create() or enqueue() hands to the queue is
+ *   taken and run even once the queue has stopped, as part of a task some
+ *   queue accepted
  * - A task another thread queues on a worker's loop once the queue has
  *   stopped may not run, the same as one queued on any dross::thread whose
  *   loop is quitting
@@ -292,8 +295,11 @@ public:
      * @param callback Called with what task returned, or with
      * operation_errc::cancelled when the task was cancelled before it
      * started
-     * @param destination The queue callback runs on. It is held until
-     * callback has been queued there, so it does not stop meanwhile
+     * @param destination The queue callback runs on. callback runs there
+     * even once the queue has stopped, as a queue runs what it accepted,
+     * and is dropped only when the queue has no worker and the system will
+     * not start one, as enqueue() then refuses a task with
+     * operation_errc::queue_stopped
      * @param options How to run the task
      * @return What enqueue(task, callback, options) returns
      */

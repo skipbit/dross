@@ -140,8 +140,8 @@ Added
   ``std::expected`` holding the value, or ``operation_errc::cancelled``
   when the task was cancelled before it started. ``callback`` runs on the
   calling thread's loop, or on the caller's queue when the caller is a
-  worker of one. Both take a queue to run it on instead, which is held
-  until ``callback`` is queued there.
+  worker of one. Both take a queue to run it on instead, which runs it
+  even once the queue has stopped.
 
 Changed
 ~~~~~~~

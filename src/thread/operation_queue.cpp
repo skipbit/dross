@@ -129,6 +129,25 @@ public:
         return *result;
     }
 
+    // Queues callback, the callback of a task some queue accepted, to run
+    // as a task does. It is taken even once this queue has stopped, as a
+    // queue runs what it accepted to its end, and is dropped only when
+    // nothing can run it: when enqueue() would refuse a task as
+    // queue_stopped on a queue still accepting. Like a task not accepted,
+    // one dropped is destroyed after _mutex is released.
+    void enqueue_callback(std::function<void()> callback)
+    {
+        auto held = std::make_unique<std::function<std::any()>>([callback = std::move(callback)]() {
+            callback();
+            return std::any{};
+        });
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        if (! able_to_run()) {
+            return;
+        }
+        queue(operation_options{}, operation_access::make(_source, _number), std::move(held), nullptr);
+    }
+
     // Takes the task whose result has id off the queue, whether it is ready
     // to run or still waiting for what it runs after, and marks its result
     // cancelled; then does the same for every task that runs after it, and
@@ -826,6 +845,9 @@ public:
 
     std::size_t max_concurrency() const noexcept;
 
+    // See operation_queue_access::callback_sink().
+    std::function<void(std::function<void()>)> callback_sink() const;
+
 private:
     std::shared_ptr<backlog> _backlog;
 };
@@ -897,6 +919,13 @@ bool operation_queue::storage::wait_for(std::chrono::milliseconds timeout)
 std::size_t operation_queue::storage::max_concurrency() const noexcept
 {
     return _backlog->max_concurrency();
+}
+
+std::function<void(std::function<void()>)> operation_queue::storage::callback_sink() const
+{
+    return [work = _backlog](std::function<void()> callback) {
+        work->enqueue_callback(std::move(callback));
+    };
 }
 
 operation_queue::operation_queue(std::shared_ptr<storage> store) noexcept
@@ -1008,6 +1037,11 @@ operation_queue operation_queue_access::make_on(runloop loop, std::shared_ptr<co
 operation_queue_access::weak_queue operation_queue_access::weaken(const operation_queue& queue)
 {
     return queue._store;
+}
+
+std::function<void(std::function<void()>)> operation_queue_access::callback_sink(const operation_queue& queue)
+{
+    return queue._store->callback_sink();
 }
 
 std::optional<operation_queue> operation_queue_access::lock(const weak_queue& queue)

@@ -4,7 +4,6 @@
 #include "dross/thread/runloop.h"
 
 #include <functional>
-#include <variant>
 
 // Where the callback given to thread::create() or operation_queue::enqueue()
 // runs once there is something to call it with.
@@ -20,18 +19,18 @@ public:
     // calling thread, which is what here() looks at.
     static callback_destination chosen(const operation_queue* destination);
 
-    // A queue, held until the callback is handed to it, so it does not stop
-    // meanwhile.
-    explicit callback_destination(operation_queue queue);
-
-    // Queues callback there. A loop whose thread has ended, or a queue that
-    // refuses it, drops it.
+    // Queues callback there. A loop whose thread has ended drops it, and so
+    // does a queue that nothing can run it on; see
+    // operation_queue_access::callback_sink().
     void deliver(std::function<void()> callback);
 
 private:
-    explicit callback_destination(runloop loop);
+    explicit callback_destination(std::function<void(std::function<void()>)> sink);
 
-    std::variant<runloop, operation_queue> _target;
+    static callback_destination on(const operation_queue& queue);
+    static callback_destination on(runloop loop);
+
+    std::function<void(std::function<void()>)> _sink;
 };
 
 }  // namespace dross

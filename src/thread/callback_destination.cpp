@@ -1,6 +1,7 @@
 #include "thread/callback_destination.h"
 
 #include "thread/native.h"
+#include "thread/operation_queue_access.h"
 
 #include <utility>
 
@@ -12,34 +13,37 @@ callback_destination callback_destination::here()
     // this same loop, so the loop is taken directly.
     if (! native::on_main_thread()) {
         if (auto queue = operation_queue::current()) {
-            return callback_destination{ std::move(*queue) };
+            return on(*queue);
         }
     }
-    return callback_destination{ runloop::current() };
+    return on(runloop::current());
 }
 
 callback_destination callback_destination::chosen(const operation_queue* destination)
 {
-    return (destination != nullptr) ? callback_destination{ *destination } : here();
+    return (destination != nullptr) ? on(*destination) : here();
 }
 
-callback_destination::callback_destination(operation_queue queue)
-    : _target{ std::move(queue) }
+callback_destination::callback_destination(std::function<void(std::function<void()>)> sink)
+    : _sink{ std::move(sink) }
 {
 }
 
-callback_destination::callback_destination(runloop loop)
-    : _target{ std::move(loop) }
+callback_destination callback_destination::on(const operation_queue& queue)
 {
+    return callback_destination{ operation_queue_access::callback_sink(queue) };
+}
+
+callback_destination callback_destination::on(runloop loop)
+{
+    return callback_destination{ [loop = std::move(loop)](std::function<void()> callback) mutable {
+        (void)loop.perform(std::move(callback));
+    } };
 }
 
 void callback_destination::deliver(std::function<void()> callback)
 {
-    if (auto* loop = std::get_if<runloop>(&_target)) {
-        (void)loop->perform(std::move(callback));
-    } else {
-        (void)std::get<operation_queue>(_target).enqueue(std::move(callback));
-    }
+    _sink(std::move(callback));
 }
 
 }  // namespace dross

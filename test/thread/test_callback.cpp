@@ -148,7 +148,7 @@ TEST(thread_callback_test, the_callback_runs_on_a_given_queue)
     EXPECT_TRUE(*saw->queue == queue);
 }
 
-TEST(thread_callback_test, a_given_queue_is_kept_until_the_callback_is_queued_there)
+TEST(thread_callback_test, the_callback_runs_on_a_given_queue_after_its_last_handle_has_gone)
 {
     auto saw = std::make_shared<seen>();
     auto release = std::make_shared<event>();
@@ -377,7 +377,7 @@ TEST(queue_callback_test, the_callback_runs_on_a_given_queue)
     EXPECT_TRUE(*saw->queue == destination);
 }
 
-TEST(queue_callback_test, a_given_queue_is_kept_until_the_callback_is_queued_there)
+TEST(queue_callback_test, the_callback_runs_on_a_given_queue_after_its_last_handle_has_gone)
 {
     auto queue = dross::operation_queue::create(1).value();
     auto saw = std::make_shared<result_seen<void>>();
@@ -391,6 +391,29 @@ TEST(queue_callback_test, a_given_queue_is_kept_until_the_callback_is_queued_the
 
     release->set();
     EXPECT_TRUE(saw->called.wait());
+}
+
+TEST(queue_callback_test, a_suspended_queue_whose_last_handle_goes_runs_a_task_with_a_callback_to_itself)
+{
+    auto ran = std::make_shared<event>();
+    auto queued = std::make_shared<event>();
+    {
+        auto queue = dross::operation_queue::create(1).value();
+        ASSERT_TRUE(queue.enqueue([ran, queued]() {
+            // The callback goes to this same queue, as the caller is its
+            // worker.
+            auto self = dross::operation_queue::current().value();
+            self.suspend();
+            EXPECT_TRUE(self.enqueue([ran]() {
+                ran->set();
+            }, [](std::expected<void, dross::error>) {
+            }));
+            queued->set();
+        }));
+        ASSERT_TRUE(queued->wait());
+    }
+
+    EXPECT_TRUE(ran->wait());
 }
 
 TEST(queue_callback_test, queued_on_a_worker_the_callback_runs_on_its_queue_after_the_worker_has_left)
