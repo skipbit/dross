@@ -78,6 +78,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/notification/test_subscriber_table.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/notification/test_subscription.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/notification/test_wire.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_callback.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_current_queue.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_main_queue.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_operation.cpp

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -38,6 +39,18 @@ public:
     using weak_queue = std::weak_ptr<operation_queue::storage>;
 
     static weak_queue weaken(const operation_queue& queue);
+
+    // A function that queues a callback on queue, to run as its tasks do,
+    // even once the queue has stopped. It holds what runs the queue's
+    // tasks rather than a handle, so the queue still stops when its last
+    // handle goes, and a callback held for the queue's own task keeps no
+    // handle to it.
+    static std::function<void(std::function<void()>)> callback_sink(const operation_queue& queue);
+
+    // callback_sink() of the queue whose worker the calling thread is, or an
+    // empty function on any other thread. Unlike current(), it is still
+    // there once the queue's last handle has gone.
+    static std::function<void(std::function<void()>)> this_workers_callback_sink();
 
     // A handle to the queue, or std::nullopt once its last handle has gone.
     static std::optional<operation_queue> lock(const weak_queue& queue);

@@ -133,6 +133,16 @@ Added
   long, such as a thread's ``body``, stops at points of its own with
   ``runloop::wait_while_suspended()`` or ``thread::wait_while_suspended()``.
 
+- ``thread::create(body, callback)`` and
+  ``operation_queue::enqueue(task, callback, options)``, which call
+  ``callback`` back on the caller with what ``body`` or ``task`` returned:
+  for a thread, once its loop has ended; for a task, as a
+  ``std::expected`` holding the value, or ``operation_errc::cancelled``
+  when the task was cancelled before it started. ``callback`` runs on the
+  calling thread's loop, or on the caller's queue when the caller is a
+  worker of one. Both take a queue to run it on instead, which runs it
+  even once the queue has stopped.
+
 Changed
 ~~~~~~~
 

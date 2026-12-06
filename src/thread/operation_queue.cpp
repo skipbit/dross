@@ -2,6 +2,7 @@
 
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
 #include "thread/operation_access.h"
@@ -61,6 +62,15 @@ operation_queue_access::weak_queue& this_workers_queue()
     return queue;
 }
 
+// Where the calling thread's callbacks go when it is a worker, set as the
+// worker starts and cleared as it leaves. Unlike this_workers_queue(), it
+// stays good after the queue's last handle has gone.
+std::function<void(std::function<void()>)>& this_workers_callback_sink()
+{
+    thread_local std::function<void(std::function<void()>)> sink;
+    return sink;
+}
+
 // What runs a queue's tasks shares with the queue's handles: the tasks
 // waiting to run, the ones running, and what runs them. What runs them holds
 // it, not the handles' storage, so the handles going does not take it from a
@@ -73,13 +83,27 @@ public:
 
     virtual ~backlog() = default;
 
+    // Called with a task's result once it has been filled in or cancelled.
+    using ending = std::function<void(const operation_result&)>;
+
+    // Calls ended, unless it is empty, with a result that is final. Called
+    // with no lock of the queue held, so ended may queue work on this same
+    // queue.
+    static void report(const ending& ended, const operation_result& result)
+    {
+        if (ended) {
+            ended(result);
+        }
+    }
+
     // Queues task for the workers, with a result its return value fills
-    // in. The task is wrapped before _mutex is taken, and a task not
-    // accepted, or cancelled as it is accepted, is destroyed after it is
-    // released, as is what options holds. The result is made under _mutex,
-    // so within one queue ids follow the order tasks are accepted in, and a
-    // task not accepted takes none.
-    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options)
+    // in, and ended, unless it is empty, to call once that result is final.
+    // The task is wrapped before _mutex is taken, and a task not accepted,
+    // or cancelled as it is accepted, is destroyed after it is released, as
+    // is what options holds. The result is made under _mutex, so within one
+    // queue ids follow the order tasks are accepted in, and a task not
+    // accepted takes none.
+    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options, ending ended)
     {
         if (! names_a_priority(options.priority)) {
             return std::unexpected(error(operation_errc::invalid_priority));
@@ -88,23 +112,49 @@ public:
             return std::unexpected(error(operation_errc::foreign_dependency));
         }
         auto held = std::make_unique<std::function<std::any()>>(std::move(task));
-        const std::lock_guard<std::mutex> guard{ _mutex };
-        if (! _accepting) {
-            return std::unexpected(error(operation_errc::queue_stopped));
+        std::optional<operation_result> result;
+        bool cancelled = false;
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            if (! _accepting) {
+                return std::unexpected(error(operation_errc::queue_stopped));
+            }
+            // A task cancelled as it is accepted never runs, so it needs
+            // nothing to run it.
+            cancelled = any_cancelled(options.after);
+            if ((! cancelled) && (! able_to_run())) {
+                return std::unexpected(error(operation_errc::queue_stopped));
+            }
+            result = operation_access::make(_source, _number);
+            if (cancelled) {
+                operation_access::cancel(*result);
+            } else {
+                queue(options, *result, std::move(held), std::move(ended));
+            }
         }
-        // A task cancelled as it is accepted never runs, so it needs nothing
-        // to run it.
-        const bool cancelled = any_cancelled(options.after);
-        if ((! cancelled) && (! able_to_run())) {
-            return std::unexpected(error(operation_errc::queue_stopped));
-        }
-        operation_result result = operation_access::make(_source, _number);
         if (cancelled) {
-            operation_access::cancel(result);
-        } else {
-            queue(options, result, std::move(held));
+            report(ended, *result);
         }
-        return result;
+        return *result;
+    }
+
+    // Queues callback, the callback of a task some queue accepted, to run
+    // as a task does. It is taken even once this queue has stopped, as a
+    // queue runs what it accepted to its end, and is dropped only when
+    // nothing can run it: when enqueue() would refuse a task as
+    // queue_stopped on a queue still accepting. Like a task not accepted,
+    // one dropped is destroyed after _mutex is released.
+    void enqueue_callback(std::function<void()> callback)
+    {
+        auto held = std::make_unique<std::function<std::any()>>([callback = std::move(callback)]() {
+            callback();
+            return std::any{};
+        });
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        if (! able_to_run()) {
+            return;
+        }
+        queue(operation_options{}, operation_access::make(_source, _number), std::move(held), nullptr);
     }
 
     // Takes the task whose result has id off the queue, whether it is ready
@@ -134,6 +184,9 @@ public:
             }
         }
         _settled.notify_all();
+        for (const entry& each : removed) {
+            report(each.ended, each.result);
+        }
         return true;
     }
 
@@ -225,6 +278,7 @@ protected:
         std::uint64_t order;
         operation_result result;
         std::unique_ptr<std::function<std::any()>> call;
+        ending ended;
     };
 
     // A task that runs after others, with how many of them have not
@@ -279,6 +333,7 @@ protected:
             std::abort();
         }
         operation_access::finish(task.result, std::move(value));
+        report(task.ended, task.result);
         done(task);
     }
 
@@ -355,12 +410,12 @@ private:
     // list of its priority. Takes options by reference, so the results in
     // it, which may be the last handles to them, go only once the caller
     // has released _mutex. Called with _mutex held.
-    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call)
+    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call, ending ended)
     {
         const std::uint64_t order = _accepted++;
         _unfinished.insert(order);
         _dependents.try_emplace(result.id());
-        entry accepted{ order, std::move(result), std::move(call) };
+        entry accepted{ order, std::move(result), std::move(call), std::move(ended) };
 
         // A result still in _dependents has not finished; any other that
         // got past any_cancelled() has returned, and is already met. A
@@ -468,6 +523,14 @@ private:
 // Runs a queue's tasks on worker threads of its own. It starts a worker when
 // a task is ready and no worker is free, up to max_concurrency, and holds a
 // handle to each until that worker leaves.
+// See operation_queue_access::callback_sink().
+std::function<void(std::function<void()>)> callback_sink_of(std::shared_ptr<backlog> work)
+{
+    return [work = std::move(work)](std::function<void()> callback) {
+        work->enqueue_callback(std::move(callback));
+    };
+}
+
 class worker_pool final : public backlog {
 public:
     worker_pool(std::size_t max_concurrency, std::shared_ptr<const time_source> source, std::chrono::milliseconds idle)
@@ -576,10 +639,14 @@ private:
     void serve(std::uint64_t id, const operation_queue_access::weak_queue& queue)
     {
         this_workers_queue() = queue;
+        this_workers_callback_sink() = callback_sink_of(self());
         runloop loop = runloop::current();
         for (;;) {
             const std::size_t ran = loop.run_for(_idle);
             if (leave(id, ran, loop)) {
+                // Cleared here rather than as the thread's storage is torn
+                // down, so the queue is never released from there.
+                this_workers_callback_sink() = nullptr;
                 return;
             }
         }
@@ -788,7 +855,9 @@ public:
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
 
-    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
+    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task,
+                                                       operation_options options,
+                                                       std::function<void(const operation_result&)> ended);
     bool cancel(const operation_id& id);
     void suspend();
     bool resume();
@@ -796,6 +865,9 @@ public:
     bool wait_for(std::chrono::milliseconds timeout);
 
     std::size_t max_concurrency() const noexcept;
+
+    // See operation_queue_access::callback_sink().
+    std::function<void(std::function<void()>)> callback_sink() const;
 
 private:
     std::shared_ptr<backlog> _backlog;
@@ -834,9 +906,10 @@ operation_queue::storage::~storage()
 }
 
 std::expected<operation_result, error> operation_queue::storage::enqueue_any(std::function<std::any()> task,
-                                                                             operation_options options)
+                                                                             operation_options options,
+                                                                             std::function<void(const operation_result&)> ended)
 {
-    return _backlog->enqueue(std::move(task), std::move(options));
+    return _backlog->enqueue(std::move(task), std::move(options), std::move(ended));
 }
 
 bool operation_queue::storage::cancel(const operation_id& id)
@@ -867,6 +940,11 @@ bool operation_queue::storage::wait_for(std::chrono::milliseconds timeout)
 std::size_t operation_queue::storage::max_concurrency() const noexcept
 {
     return _backlog->max_concurrency();
+}
+
+std::function<void(std::function<void()>)> operation_queue::storage::callback_sink() const
+{
+    return callback_sink_of(_backlog);
 }
 
 operation_queue::operation_queue(std::shared_ptr<storage> store) noexcept
@@ -904,7 +982,21 @@ operation_queue& operation_queue::operator=(const operation_queue& other) = defa
 std::expected<operation_result, error> operation_queue::enqueue_any(std::function<std::any()> task,
                                                                     operation_options options)
 {
-    return _store->enqueue_any(std::move(task), std::move(options));
+    return _store->enqueue_any(std::move(task), std::move(options), nullptr);
+}
+
+std::expected<operation_result, error> operation_queue::enqueue_ending(std::function<std::any()> task,
+                                                                       std::function<void(const operation_result&)> callback,
+                                                                       const operation_queue* destination,
+                                                                       operation_options options)
+{
+    callback_destination to = callback_destination::chosen(destination);
+    auto ended = [callback = std::move(callback), to = std::move(to)](const operation_result& result) mutable {
+        to.deliver([callback, result]() {
+            callback(result);
+        });
+    };
+    return _store->enqueue_any(std::move(task), std::move(options), std::move(ended));
 }
 
 bool operation_queue::cancel(const operation_id& id)
@@ -964,6 +1056,16 @@ operation_queue operation_queue_access::make_on(runloop loop, std::shared_ptr<co
 operation_queue_access::weak_queue operation_queue_access::weaken(const operation_queue& queue)
 {
     return queue._store;
+}
+
+std::function<void(std::function<void()>)> operation_queue_access::callback_sink(const operation_queue& queue)
+{
+    return queue._store->callback_sink();
+}
+
+std::function<void(std::function<void()>)> operation_queue_access::this_workers_callback_sink()
+{
+    return dross::this_workers_callback_sink();
 }
 
 std::optional<operation_queue> operation_queue_access::lock(const weak_queue& queue)

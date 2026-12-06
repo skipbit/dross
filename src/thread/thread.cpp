@@ -1,6 +1,8 @@
 #include "dross/thread/thread.h"
 
+#include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
+#include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
 #include "thread/runloop_access.h"
@@ -12,6 +14,8 @@
 #include <condition_variable>
 #include <cstdint>
 #include <expected>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -31,7 +35,10 @@ public:
     storage& operator=(const storage& other) = delete;
 
     static std::expected<std::shared_ptr<storage>, error> start_loop_thread(std::shared_ptr<const time_source> source);
+    // after runs on the new thread once its loop has ended, unless it is
+    // empty.
     static std::expected<std::shared_ptr<storage>, error> start_one_shot_thread(std::function<void()> body,
+                                                                                std::function<void()> after,
                                                                                 std::shared_ptr<const time_source> source);
     static std::shared_ptr<storage> main_thread_storage();
     static std::shared_ptr<storage> current_thread_storage();
@@ -77,9 +84,12 @@ private:
         std::shared_ptr<storage> _store;
     };
 
-    static std::expected<std::shared_ptr<storage>, error> start(std::function<void()> body, bool one_shot, std::shared_ptr<const time_source> source);
+    static std::expected<std::shared_ptr<storage>, error> start(std::function<void()> body,
+                                                                std::function<void()> after,
+                                                                bool one_shot,
+                                                                std::shared_ptr<const time_source> source);
     static std::shared_ptr<storage> make_adopted();
-    static void run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, bool one_shot);
+    static void run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot);
 
     static current_holder& this_thread_holder();
     static std::mutex& registry_mutex();
@@ -211,7 +221,10 @@ void thread::storage::finish()
     _done_cv.notify_all();
 }
 
-std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(std::function<void()> body, bool one_shot, std::shared_ptr<const time_source> source)
+std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(std::function<void()> body,
+                                                                              std::function<void()> after,
+                                                                              bool one_shot,
+                                                                              std::shared_ptr<const time_source> source)
 {
     // Running out of memory is reported as start_thread() reports it.
     try {
@@ -222,8 +235,8 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
         // handle from thread::all() then never finds it unset.
         std::unique_lock<std::mutex> lock{ self->_mutex };
 
-        auto runner = start_thread([self, body = std::move(body), one_shot]() mutable {
-            run_on_new_thread(std::move(self), std::move(body), one_shot);
+        auto runner = start_thread([self, body = std::move(body), after = std::move(after), one_shot]() mutable {
+            run_on_new_thread(std::move(self), std::move(body), std::move(after), one_shot);
         });
         if (! runner) {
             return std::unexpected(std::move(runner).error());
@@ -241,7 +254,7 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
     }
 }
 
-void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, bool one_shot)
+void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot)
 {
     // Installed before anything else, so a call to thread::current() from
     // inside body or the loop returns this exact storage rather than
@@ -272,6 +285,10 @@ void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::func
         runloop_access::run_to_end(*self->_loop);
     }
 
+    if (after) {
+        after();
+    }
+
     // The thread ends here. this_thread_holder()'s destructor, running as
     // this OS thread's storage is torn down, is what marks self finished
     // and removes it from the registry.
@@ -279,13 +296,14 @@ void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::func
 
 std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start_loop_thread(std::shared_ptr<const time_source> source)
 {
-    return start(nullptr, false, std::move(source));
+    return start(nullptr, nullptr, false, std::move(source));
 }
 
 std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start_one_shot_thread(std::function<void()> body,
+                                                                                              std::function<void()> after,
                                                                                               std::shared_ptr<const time_source> source)
 {
-    return start(std::move(body), true, std::move(source));
+    return start(std::move(body), std::move(after), true, std::move(source));
 }
 
 std::shared_ptr<thread::storage> thread::storage::make_adopted()
@@ -545,6 +563,31 @@ std::expected<thread, error> thread::create(std::function<void()> body)
     return thread_access::start(std::move(body), time_source::steady());
 }
 
+std::expected<thread, error> thread::create_ending(std::function<std::function<void()>()> body, const operation_queue* destination)
+{
+    if (! body) {
+        return create(std::function<void()>{});
+    }
+
+    callback_destination to = callback_destination::chosen(destination);
+
+    // Filled in by body and read once the loop has ended, both on the new
+    // thread.
+    auto ending = std::make_shared<std::function<void()>>();
+    auto run = [body = std::move(body), ending]() {
+        *ending = body();
+    };
+    auto hand_on = [ending, to = std::move(to)]() mutable {
+        if (*ending) {
+            to.deliver(std::move(*ending));
+        }
+    };
+    auto started = storage::start_one_shot_thread(std::move(run), std::move(hand_on), time_source::steady());
+    return started.transform([](std::shared_ptr<storage> store) {
+        return thread{ std::move(store) };
+    });
+}
+
 thread thread::main()
 {
     // Asked on the main thread, this goes the long way round so the
@@ -664,7 +707,7 @@ std::expected<thread, error> thread_access::start(std::shared_ptr<const time_sou
 
 std::expected<thread, error> thread_access::start(std::function<void()> body, std::shared_ptr<const time_source> source)
 {
-    return thread::storage::start_one_shot_thread(std::move(body), std::move(source)).transform([](std::shared_ptr<thread::storage> store) {
+    return thread::storage::start_one_shot_thread(std::move(body), nullptr, std::move(source)).transform([](std::shared_ptr<thread::storage> store) {
         return thread{ std::move(store) };
     });
 }
