@@ -15,7 +15,6 @@
 #include <type_traits>
 #include <utility>
 
-// Test static factory method
 TEST(timestamp_test, text_converts_only_explicitly)
 {
     static_assert(! std::is_convertible_v<const char*, dross::timestamp>);
@@ -24,6 +23,7 @@ TEST(timestamp_test, text_converts_only_explicitly)
     EXPECT_EQ(dross::timestamp{ "1970-01-01T00:00:00Z" }, dross::timestamp{});
 }
 
+// Test static factory method
 TEST(timestamp_test, now)
 {
     auto now1 = dross::timestamp::now();
