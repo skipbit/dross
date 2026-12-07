@@ -135,85 +135,56 @@ parsed_number parse_number_unified(const std::string& str)
     return result;
 }
 
+// Whether every character of str in [from, to) is a decimal digit.
+bool is_digits(const std::string& str, size_t from, size_t to)
+{
+    for (size_t i = from; i < to; ++i) {
+        if ((str[i] < '0') || (str[i] > '9')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether str in [start, end) is digits with at most one dot and is not a
+// lone dot.
+bool is_valid_mantissa(const std::string& str, size_t start, size_t end)
+{
+    const size_t dot = str.find('.', start);
+    if ((dot == std::string::npos) || (dot >= end)) {
+        return is_digits(str, start, end);
+    }
+    if ((end - start) == 1) {
+        return false;
+    }
+    return is_digits(str, start, dot) && is_digits(str, dot + 1, end);
+}
+
+// Whether str after the 'e' at exp_pos is an optional sign and digits.
+bool is_valid_exponent(const std::string& str, size_t exp_pos)
+{
+    size_t start = exp_pos + 1;
+    if ((start < str.length()) && ((str[start] == '-') || (str[start] == '+'))) {
+        ++start;
+    }
+    return (start < str.length()) && is_digits(str, start, str.length());
+}
+
 // Check if string represents a valid number (integer, decimal, or scientific notation)
 bool is_valid_number(const std::string& str)
 {
-    if (str.empty()) {
+    const size_t start = ((! str.empty()) && ((str[0] == '-') || (str[0] == '+'))) ? 1 : 0;
+    if (start >= str.length()) {
         return false;
     }
 
-    size_t start = 0;
-    bool has_dot = false;
-
-    // Handle optional sign
-    if ((str[0] == '-') || (str[0] == '+')) {
-        if (str.length() == 1) {
-            return false;
-        }
-        start = 1;
-    }
-
-    // Check for exponent position
     const size_t exp_pos = str.find_first_of("eE", start);
-    const bool has_exp = (exp_pos != std::string::npos);
-
-    // Validate mantissa (part before exponent)
-    const size_t mantissa_end = has_exp ? exp_pos : str.length();
+    if (exp_pos == std::string::npos) {
+        return is_valid_mantissa(str, start, str.length());
+    }
 
     // For scientific notation, mantissa cannot be empty
-    if (has_exp && (mantissa_end <= start)) {
-        return false;
-    }
-
-    for (size_t i = start; i < mantissa_end; ++i) {
-        if (str[i] == '.') {
-            if (has_dot) {
-                return false;  // Multiple dots
-            }
-            has_dot = true;
-        } else if ((str[i] < '0') || (str[i] > '9')) {
-            return false;
-        }
-    }
-
-    // Don't allow trailing or leading dot in mantissa
-    if (has_dot && ((str[start] == '.') || ((mantissa_end > start) && (str[mantissa_end - 1] == '.')))) {
-        // Allow ".5" or "5." patterns
-        if (mantissa_end <= (start + 1)) {
-            return false;
-        }
-    }
-
-    // Validate exponent part if present
-    if (has_exp) {
-        if ((exp_pos + 1) >= str.length()) {
-            return false;  // Nothing after 'e'
-        }
-
-        size_t exp_start = (exp_pos + 1);
-
-        // Handle optional sign in exponent
-        if ((str[exp_start] == '-') || (str[exp_start] == '+')) {
-            exp_start++;
-            if (exp_start >= str.length()) {
-                return false;  // Nothing after sign
-            }
-        }
-
-        // Exponent must have at least one digit
-        if (exp_start >= str.length()) {
-            return false;
-        }
-
-        // Check that exponent contains only digits
-        for (size_t i = exp_start; i < str.length(); ++i) {
-            if ((str[i] < '0') || (str[i] > '9')) {
-                return false;
-            }
-        }
-    }
-
-    return true;
+    return (exp_pos > start) && is_valid_mantissa(str, start, exp_pos) && is_valid_exponent(str, exp_pos);
 }
 
 // The most digits an exponent may expand a number to, unless the number was
@@ -598,15 +569,83 @@ bool is_multiple_of(const std::string& digits, const std::string& divisor)
 // after them are truncated.
 constexpr std::size_t kQuotientSignificantDigits = 34;
 
+// Removes the leading zeros of integer digits, keeping at least one digit.
+std::string strip_leading_zeros(std::string digits)
+{
+    while ((digits.length() > 1) && (digits[0] == '0')) {
+        digits.erase(0, 1);
+    }
+    return digits;
+}
+
+// One step of long division: divides remainder by divisor in place and
+// returns the quotient digit.
+int divide_step(std::string& remainder, const std::string& divisor)
+{
+    int count = 0;
+    while (compare_numbers(remainder, divisor) >= 0) {
+        remainder = subtract_positive_numbers(remainder, divisor);
+        count++;
+    }
+    return count;
+}
+
+// The fraction digits of the exact quotient of integer digits, or nullopt
+// when it does not terminate or the integer part of quotient_length digits
+// with it exceeds kMaxExpandedDigits. It terminates when the divisor without
+// its factors 2 and 5 divides the dividend, and then needs as many fraction
+// digits as the larger of their exponents. The divisor is canonical integer
+// digits other than 0.
+std::optional<std::size_t> terminating_fraction_digits(const std::string& dividend, const std::string& divisor, std::size_t quotient_length)
+{
+    std::string rest = divisor;
+    std::size_t twos = 0;
+    std::size_t fives = 0;
+    while (((rest.back() - '0') % 2) == 0) {
+        rest = divide_exactly(rest, 2);
+        ++twos;
+    }
+    while ((rest.back() == '0') || (rest.back() == '5')) {
+        rest = divide_exactly(rest, 5);
+        ++fives;
+    }
+    const std::size_t fraction_digits = std::max(twos, fives);
+    if (((quotient_length + fraction_digits) > kMaxExpandedDigits) || (! is_multiple_of(dividend, rest))) {
+        return std::nullopt;
+    }
+    return fraction_digits;
+}
+
+// Truncates the fraction of a quotient that does not terminate to
+// significant_digits significant digits; zeros before the first non-zero
+// digit are not significant.
+void keep_significant_digits(const std::string& quotient, std::string& decimal_part, std::size_t significant_digits)
+{
+    const std::size_t integer_significant = (quotient == "0") ? 0 : quotient.length();
+    const std::size_t leading_zeros = (quotient == "0") ? std::min(decimal_part.find_first_not_of('0'), decimal_part.length()) : 0;
+    const std::size_t keep = (integer_significant >= significant_digits) ? 0 : (leading_zeros + significant_digits - integer_significant);
+    decimal_part.resize(std::min(keep, decimal_part.length()));
+}
+
+// Joins integer and fraction digits, dropping the fraction's trailing zeros.
+std::string join_quotient(const std::string& quotient, std::string decimal_part)
+{
+    while ((! decimal_part.empty()) && (decimal_part.back() == '0')) {
+        decimal_part.pop_back();
+    }
+    std::string result = quotient;
+    if (! decimal_part.empty()) {
+        result += '.';
+        result += decimal_part;
+    }
+    return result;
+}
+
 // Divide two positive number strings (supports decimals). A quotient that
 // terminates within kMaxExpandedDigits digits is exact. Any other keeps
 // significant_digits significant digits, and 0 gives integer division.
 std::string divide_positive_numbers(const std::string& a, const std::string& b, std::size_t significant_digits = kQuotientSignificantDigits)
 {
-    if (b == "0") {
-        return kNanValue;
-    }
-
     number_parts pa(a);
     number_parts pb(b);
 
@@ -617,115 +656,46 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     pa.fractional.resize(scale, '0');
     pb.fractional.resize(scale, '0');
 
-    // Convert to pure integers for division algorithm
     const std::string dividend = pa.integer + pa.fractional;
-    std::string divisor = pb.integer + pb.fractional;
-
-    // Remove leading zeros from divisor
-    while ((divisor.length() > 1) && (divisor[0] == '0')) {
-        divisor = divisor.substr(1);
-    }
-
+    const std::string divisor = strip_leading_zeros(pb.integer + pb.fractional);
     if (divisor == "0") {
         return kNanValue;
     }
 
-    // Perform long division
     std::string quotient = "0";
     std::string remainder = "0";
-
-    // Integer division first
     for (const char digit : dividend) {
         remainder += digit;
+        remainder = strip_leading_zeros(remainder);
+        quotient += std::to_string(divide_step(remainder, divisor));
+    }
+    quotient = strip_leading_zeros(quotient);
 
-        // Remove leading zeros from remainder
-        while ((remainder.length() > 1) && (remainder[0] == '0')) {
-            remainder = remainder.substr(1);
-        }
-
-        // Find how many times divisor goes into current remainder
-        int count = 0;
-        std::string temp_remainder = remainder;
-
-        while (compare_numbers(temp_remainder, divisor) >= 0) {
-            temp_remainder = subtract_positive_numbers(temp_remainder, divisor);
-            count++;
-        }
-
-        quotient += std::to_string(count);
-        remainder = temp_remainder;
+    std::optional<std::size_t> fraction_digits;
+    if (remainder == "0") {
+        fraction_digits = 0;
+    } else if (significant_digits > 0) {
+        fraction_digits = terminating_fraction_digits(dividend, divisor, quotient.length());
     }
 
-    // Remove leading zeros from quotient
-    while ((quotient.length() > 1) && (quotient[0] == '0')) {
-        quotient = quotient.substr(1);
-    }
-
-    // The quotient terminates when the divisor without its factors 2 and 5
-    // divides the dividend, and then needs as many fraction digits as the
-    // larger of their exponents. An exact quotient longer than
-    // kMaxExpandedDigits is treated as one that does not terminate.
-    bool terminates = (remainder == "0");
-    std::size_t fraction_digits = 0;
-    if ((! terminates) && (significant_digits > 0)) {
-        std::string rest = divisor;
-        std::size_t twos = 0;
-        std::size_t fives = 0;
-        while (((rest.back() - '0') % 2) == 0) {
-            rest = divide_exactly(rest, 2);
-            ++twos;
-        }
-        while ((rest.back() == '0') || (rest.back() == '5')) {
-            rest = divide_exactly(rest, 5);
-            ++fives;
-        }
-        fraction_digits = std::max(twos, fives);
-        terminates = ((quotient.length() + fraction_digits) <= kMaxExpandedDigits) && is_multiple_of(dividend, rest);
-    }
-
-    // Zeros before the first non-zero digit are not significant.
+    const bool terminates = fraction_digits.has_value();
+    const std::size_t fraction_limit = fraction_digits.value_or(0);
     std::string decimal_part;
     std::size_t significant = (quotient == "0") ? 0 : quotient.length();
-    while ((remainder != "0") && (terminates ? (decimal_part.length() < fraction_digits) : (significant < significant_digits))) {
-        remainder += "0";  // Add a zero for next decimal place
-
-        int count = 0;
-        std::string temp_remainder = remainder;
-
-        while (compare_numbers(temp_remainder, divisor) >= 0) {
-            temp_remainder = subtract_positive_numbers(temp_remainder, divisor);
-            count++;
-        }
-
+    while ((remainder != "0") && (terminates ? (decimal_part.length() < fraction_limit) : (significant < significant_digits))) {
+        remainder += "0";
+        const int count = divide_step(remainder, divisor);
         decimal_part += std::to_string(count);
-        remainder = temp_remainder;
         if ((significant > 0) || (count != 0)) {
             significant++;
         }
     }
 
-    // A quotient that does not terminate keeps significant_digits digits.
     if (remainder != "0") {
-        const std::size_t integer_significant = (quotient == "0") ? 0 : quotient.length();
-        const std::size_t leading_zeros = (quotient == "0") ? std::min(decimal_part.find_first_not_of('0'), decimal_part.length()) : 0;
-        const std::size_t keep = (integer_significant >= significant_digits) ? 0 : (leading_zeros + significant_digits - integer_significant);
-        decimal_part.resize(std::min(keep, decimal_part.length()));
+        keep_significant_digits(quotient, decimal_part, significant_digits);
     }
 
-    // Combine integer and decimal parts
-    std::string result = quotient;
-    if (! decimal_part.empty()) {
-        // Remove trailing zeros from decimal part
-        while ((! decimal_part.empty()) && (decimal_part.back() == '0')) {
-            decimal_part.pop_back();
-        }
-        if (! decimal_part.empty()) {
-            result += '.';
-            result += decimal_part;
-        }
-    }
-
-    return canonical_text(result);
+    return canonical_text(join_quotient(quotient, decimal_part));
 }
 
 // Modulo operation for positive numbers (a % b = a - floor(a/b) * b)
@@ -753,6 +723,25 @@ std::string modulo_positive_numbers(const std::string& a, const std::string& b)
     return canonical_text(result);
 }
 
+// Sum of two numbers given as absolute values and signs.
+std::string signed_sum(const std::string& a_abs, bool a_neg, const std::string& b_abs, bool b_neg)
+{
+    if (a_neg == b_neg) {
+        const std::string result = add_positive_numbers(a_abs, b_abs);
+        return a_neg ? "-" + result : result;
+    }
+    const int cmp = compare_numbers(a_abs, b_abs);
+    if (cmp == 0) {
+        return "0";
+    }
+    if (cmp > 0) {
+        const std::string result = subtract_positive_numbers(a_abs, b_abs);
+        return a_neg ? "-" + result : result;
+    }
+    const std::string result = subtract_positive_numbers(b_abs, a_abs);
+    return b_neg ? "-" + result : result;
+}
+
 // Perform string-based arithmetic on stored text (canonical or kNanValue)
 std::string perform_arithmetic(const std::string& na, const std::string& nb, char operation)
 {
@@ -767,44 +756,10 @@ std::string perform_arithmetic(const std::string& na, const std::string& nb, cha
     const std::string b_abs = b_neg ? nb.substr(1) : nb;
 
     switch (operation) {
-    case '+': {
-        if (a_neg == b_neg) {
-            // Same sign: add absolute values
-            const std::string result = add_positive_numbers(a_abs, b_abs);
-            return a_neg ? "-" + result : result;
-        }
-        // Different signs: subtract smaller from larger
-        const int cmp = compare_numbers(a_abs, b_abs);
-        if (cmp == 0) {
-            return "0";
-        }
-
-        if (cmp > 0) {
-            const std::string result = subtract_positive_numbers(a_abs, b_abs);
-            return a_neg ? "-" + result : result;
-        }
-        const std::string result = subtract_positive_numbers(b_abs, a_abs);
-        return b_neg ? "-" + result : result;
-    }
-    case '-': {
-        if (a_neg != b_neg) {
-            // Different signs: add absolute values
-            const std::string result = add_positive_numbers(a_abs, b_abs);
-            return a_neg ? "-" + result : result;
-        }
-        // Same signs: subtract
-        const int cmp = compare_numbers(a_abs, b_abs);
-        if (cmp == 0) {
-            return "0";
-        }
-
-        if (cmp > 0) {
-            const std::string result = subtract_positive_numbers(a_abs, b_abs);
-            return a_neg ? "-" + result : result;
-        }
-        const std::string result = subtract_positive_numbers(b_abs, a_abs);
-        return a_neg ? result : "-" + result;
-    }
+    case '+':
+        return signed_sum(a_abs, a_neg, b_abs, b_neg);
+    case '-':
+        return signed_sum(a_abs, a_neg, b_abs, ! b_neg);
     case '*': {
         const std::string result = multiply_positive_numbers(a_abs, b_abs);
         if (result == "0") {
