@@ -444,7 +444,7 @@ public:
      * not throw.
      */
     template <class T>
-    T as() const noexcept;
+    [[nodiscard]] T as() const noexcept;
 
     /**
      * @brief Read the held object without copying it.

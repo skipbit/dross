@@ -145,7 +145,7 @@ public:
      * @param str The C-style string to compare with
      * @return true if the strings are equal
      */
-    bool equals(const char* str) const;
+    [[nodiscard]] bool equals(const char* str) const;
 
     /**
      * @brief Equality comparison operator.
