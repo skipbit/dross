@@ -183,16 +183,6 @@ boolean::operator std::string() const
     return _store->value ? "true" : "false";
 }
 
-boolean boolean::T()
-{
-    return { true };
-}
-
-boolean boolean::F()
-{
-    return { false };
-}
-
 std::ostream& operator<<(std::ostream& os, const boolean& b)
 {
     return os << static_cast<std::string>(b);

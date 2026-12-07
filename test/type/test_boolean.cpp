@@ -218,21 +218,6 @@ TEST(boolean_test, moved_from_can_be_used_as_false)
 }
 
 // =============================================================================
-// Factory Methods
-// =============================================================================
-
-TEST(boolean_test, factory_methods)
-{
-    dross::boolean t = dross::boolean::T();
-    dross::boolean f = dross::boolean::F();
-
-    EXPECT_TRUE(t.value());
-    EXPECT_FALSE(f.value());
-    EXPECT_EQ(t, true);
-    EXPECT_EQ(f, false);
-}
-
-// =============================================================================
 // String Conversion
 // =============================================================================
 

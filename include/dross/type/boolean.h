@@ -308,22 +308,6 @@ public:
      */
     operator std::string() const;
 
-    /**
-     * @brief Create a true boolean value.
-     * @return A boolean representing true
-     *
-     * Factory method for creating true values.
-     */
-    static boolean T();
-
-    /**
-     * @brief Create a false boolean value.
-     * @return A boolean representing false
-     *
-     * Factory method for creating false values.
-     */
-    static boolean F();
-
 private:
     struct from_bool { };
     boolean(bool value, from_bool);
