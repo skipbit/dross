@@ -8,6 +8,7 @@
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <variant>
@@ -25,12 +26,6 @@ public:
                  dross::timestamp,
                  dross::data>
         value;
-
-    storage() = default;
-    storage(const storage& s)
-        : value(s.value)
-    {
-    }
 };
 
 value::value()
@@ -38,17 +33,17 @@ value::value()
 {
 }
 
-value::value(const value& v)
-    : _store(std::make_unique<storage>(*(v._store)))
+value::value(const value& other)
+    : _store(std::make_unique<storage>(*(other._store)))
 {
 }
 
 // The accessors dereference _store without checking, so a moved-from value
 // keeps an empty storage rather than a null one.
-value::value(value&& v) noexcept
-    : _store(std::move(v._store))
+value::value(value&& other) noexcept
+    : _store(std::move(other._store))
 {
-    v._store = std::make_unique<storage>();
+    other._store = std::make_unique<storage>();
 }
 
 value::value(const boolean& b)
@@ -119,19 +114,19 @@ value::value(data&& d)
 
 value::~value() = default;
 
-bool value::equals(const value& v) const
+bool value::equals(const value& other) const
 {
-    return (_store->value == v._store->value);
+    return (_store->value == other._store->value);
 }
 
-bool value::operator==(const value& v) const
+bool value::operator==(const value& other) const
 {
-    return equals(v);
+    return equals(other);
 }
 
-bool value::operator!=(const value& v) const
+bool value::operator!=(const value& other) const
 {
-    return (! equals(v));
+    return (! equals(other));
 }
 
 value::operator bool() const
@@ -145,19 +140,19 @@ value& value::operator=(const std::nullptr_t)
     return *this;
 }
 
-value& value::operator=(const value& v)
+value& value::operator=(const value& other)
 {
-    _store->value = v._store->value;
+    _store->value = other._store->value;
     return *this;
 }
 
-value& value::operator=(value&& v) noexcept
+value& value::operator=(value&& other) noexcept
 {
-    if (this != &v) {
+    if (this != &other) {
         // Handing our storage to the source keeps both usable without
         // allocating, and releases what it held here.
-        _store.swap(v._store);
-        v._store->value = std::monostate{};
+        _store.swap(other._store);
+        other._store->value = std::monostate{};
     }
     return *this;
 }
@@ -247,9 +242,9 @@ const T* value::get_if() const& noexcept
 }
 
 template <class T>
-T value_cast(const value& original) noexcept
+T value_cast(const value& val) noexcept
 {
-    return (std::holds_alternative<T>(original._store->value) ? std::get<T>(original._store->value) : T());
+    return (std::holds_alternative<T>(val._store->value) ? std::get<T>(val._store->value) : T());
 }
 
 // Explicit instantiations

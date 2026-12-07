@@ -115,7 +115,7 @@ public:
      * The comparison is byte-wise over the UTF-8 content and
      * case-sensitive, so a prefix that ends mid-character still matches.
      */
-    bool starts_with(const std::string& prefix) const;
+    [[nodiscard]] bool starts_with(const std::string& prefix) const;
 
     /**
      * @brief Get the length of the string in bytes.
@@ -124,28 +124,28 @@ public:
      * Counts UTF-8 code units, not code points: a string holding non-ASCII
      * characters reports more than the number of characters it contains.
      */
-    size_t length() const;
+    [[nodiscard]] size_t length() const;
 
     /**
      * @brief Test equality with another string.
      * @param other The string to compare with
      * @return true if both strings hold the same bytes
      */
-    bool equals(const string& other) const;
+    [[nodiscard]] bool equals(const string& other) const;
 
     /**
      * @brief Test equality with a std::string.
      * @param str The std::string to compare with
      * @return true if the strings are equal
      */
-    bool equals(const std::string& str) const;
+    [[nodiscard]] bool equals(const std::string& str) const;
 
     /**
      * @brief Test equality with a C-style string.
      * @param str The C-style string to compare with
      * @return true if the strings are equal
      */
-    bool equals(const char* str) const;
+    [[nodiscard]] bool equals(const char* str) const;
 
     /**
      * @brief Equality comparison operator.

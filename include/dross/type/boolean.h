@@ -149,31 +149,31 @@ public:
      * @brief Get the boolean value.
      * @return The underlying boolean value
      */
-    bool value() const;
+    [[nodiscard]] bool value() const;
 
     /**
      * @brief Test equality with another boolean.
      * @param other The boolean to compare with
      * @return true if both booleans have the same value
      */
-    bool equals(const boolean& other) const;
+    [[nodiscard]] bool equals(const boolean& other) const;
 
     /**
      * @brief Test equality with a native bool.
      * @param value The bool to compare with
      * @return true if this boolean equals the bool value
      */
-    bool equals(bool value) const;
+    [[nodiscard]] bool equals(bool value) const;
 
     /**
      * @brief Refuses a pointer, including a C string, which would otherwise
      * compare as "not null".
      */
     template <pointer_type P>
-    bool equals(P) const = delete;
+    [[nodiscard]] bool equals(P) const = delete;
 
     template <std::same_as<std::nullptr_t> N>
-    bool equals(N) const = delete;
+    [[nodiscard]] bool equals(N) const = delete;
 
     /**
      * @brief Equality comparison operator.

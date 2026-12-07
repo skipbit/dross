@@ -251,6 +251,10 @@ Changed
   of ``path``, ``environment`` and ``xdg`` that return a value are
   ``[[nodiscard]]``
 
+- The member functions of the value types that only read the value, such
+  as ``size()``, ``is<T>()`` and ``get_if<T>()``, are ``[[nodiscard]]``.
+  ``array::append`` takes the two iterators of a range by const reference
+
 Fixed
 ~~~~~
 

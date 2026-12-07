@@ -141,25 +141,25 @@ public:
      * @brief Check if the data is empty.
      * @return true if no bytes are stored, false otherwise
      */
-    bool empty() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
 
     /**
      * @brief Get the number of bytes stored.
      * @return Number of bytes in the data
      */
-    size_t size() const noexcept;
+    [[nodiscard]] size_t size() const noexcept;
 
     /**
      * @brief Get maximum possible size.
      * @return Maximum number of bytes that can be stored
      */
-    size_t max_size() const noexcept;
+    [[nodiscard]] size_t max_size() const noexcept;
 
     /**
      * @brief Get raw pointer to bytes.
      * @return Optional pointer to first byte (nullopt if empty)
      */
-    std::optional<const uint8_t*> bytes() const noexcept;
+    [[nodiscard]] std::optional<const uint8_t*> bytes() const noexcept;
 
     /**
      * @brief Get mutable raw pointer to bytes.
@@ -172,7 +172,7 @@ public:
      * @param index Index of byte to access
      * @return Expected reference to byte at index (error if out of bounds)
      */
-    std::expected<std::reference_wrapper<const uint8_t>, error> at(size_t index) const noexcept;
+    [[nodiscard]] std::expected<std::reference_wrapper<const uint8_t>, error> at(size_t index) const noexcept;
 
     /**
      * @brief Access byte at index with bounds checking.
@@ -237,7 +237,7 @@ public:
      * @param other The data to compare with
      * @return true if both contain the same byte sequence
      */
-    bool equals(const data& other) const noexcept;
+    [[nodiscard]] bool equals(const data& other) const noexcept;
 
     /**
      * @brief Copy assignment operator.
@@ -319,25 +319,25 @@ public:
      * @brief Get const iterator to beginning.
      * @return Const iterator pointing to first byte
      */
-    const_iterator begin() const noexcept;
+    [[nodiscard]] const_iterator begin() const noexcept;
 
     /**
      * @brief Get const iterator to end.
      * @return Const iterator pointing past last byte
      */
-    const_iterator end() const noexcept;
+    [[nodiscard]] const_iterator end() const noexcept;
 
     /**
      * @brief Get const iterator to beginning.
      * @return Const iterator pointing to first byte
      */
-    const_iterator cbegin() const noexcept;
+    [[nodiscard]] const_iterator cbegin() const noexcept;
 
     /**
      * @brief Get const iterator to end.
      * @return Const iterator pointing past last byte
      */
-    const_iterator cend() const noexcept;
+    [[nodiscard]] const_iterator cend() const noexcept;
 
 private:
     class storage;

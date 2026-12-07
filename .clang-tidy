@@ -164,10 +164,11 @@ CheckOptions:
     value: '8388608'
 
   # Misc options
-  # clang-tidy 18 cannot map std::expected/std::unexpected to <expected>;
-  # ignore libc++ detail headers so include-cleaner does not require them.
+  # clang-tidy 18 maps some standard names, such as std::expected and
+  # std::chrono::floor, to libc++ detail headers instead of the standard
+  # header; ignore those so include-cleaner does not require them.
   - key: misc-include-cleaner.IgnoreHeaders
-    value: '.*__expected/.*'
+    value: '.*/__[a-z_]+/.*'
   - key: misc-throw-by-value-catch-by-reference.CheckThrowTemporaries
     value: 'true'
   # Headers should contain declarations only - enforce strict separation

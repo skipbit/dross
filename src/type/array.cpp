@@ -3,6 +3,10 @@
 #include "dross/type/value.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <initializer_list>
+#include <iterator>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -21,7 +25,7 @@ public:
 
 class array::iterator::impl {
 public:
-    impl(std::vector<value>::iterator i)
+    explicit impl(std::vector<value>::iterator i)
         : cursor(i)
     {
     }
@@ -31,7 +35,7 @@ public:
 
 class array::const_iterator::impl {
 public:
-    impl(std::vector<value>::const_iterator i)
+    explicit impl(std::vector<value>::const_iterator i)
         : cursor(i)
     {
     }
@@ -44,21 +48,21 @@ array::array()
 {
 }
 
-array::array(const array& v)
-    : _store(std::make_unique<storage>(*(v._store)))
+array::array(const array& other)
+    : _store(std::make_unique<storage>(*(other._store)))
 {
 }
 
 // The accessors dereference _store without checking, so a moved-from array
 // keeps an empty storage rather than a null one.
-array::array(array&& a) noexcept
-    : _store(std::move(a._store))
+array::array(array&& other) noexcept
+    : _store(std::move(other._store))
 {
-    a._store = std::make_unique<storage>();
+    other._store = std::make_unique<storage>();
 }
 
-array::array(const std::initializer_list<value>& list)
-    : _store(std::make_unique<storage>(list))
+array::array(const std::initializer_list<value>& values)
+    : _store(std::make_unique<storage>(values))
 {
 }
 
@@ -74,9 +78,9 @@ size_t array::length() const
     return _store->contents.size();
 }
 
-bool array::equals(const array& a) const
+bool array::equals(const array& other) const
 {
-    return _store->contents == a._store->contents;
+    return _store->contents == other._store->contents;
 }
 
 size_t array::index_of(const value& v) const
@@ -105,14 +109,14 @@ void array::append(value&& v)
     _store->contents.push_back(std::move(v));
 }
 
-void array::append(iterator first, iterator last)
+void array::append(const iterator& first, const iterator& last)
 {
     std::for_each(first, last, [this](const value& v) {
         append(v);
     });
 }
 
-void array::append(const_iterator first, const_iterator last)
+void array::append(const const_iterator& first, const const_iterator& last)
 {
     std::for_each(first, last, [this](const value& v) {
         append(v);
@@ -154,30 +158,30 @@ array::const_iterator array::cend() const
     return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cend()));
 }
 
-bool array::operator==(const array& a) const
+bool array::operator==(const array& other) const
 {
-    return equals(a);
+    return equals(other);
 }
 
-bool array::operator!=(const array& a) const
+bool array::operator!=(const array& other) const
 {
-    return (! equals(a));
+    return (! equals(other));
 }
 
-array& array::operator=(const array& a)
+array& array::operator=(const array& other)
 {
-    _store->contents = a._store->contents;
+    _store->contents = other._store->contents;
     return *this;
 }
 
-array& array::operator=(array&& a) noexcept
+array& array::operator=(array&& other) noexcept
 {
-    if (this != &a) {
+    if (this != &other) {
         // Handing our storage to the source keeps both usable without
         // allocating. Assigning an empty vector releases the buffer that
         // storage was carrying, which clear() would leave held.
-        _store.swap(a._store);
-        a._store->contents = std::vector<value>{};
+        _store.swap(other._store);
+        other._store->contents = std::vector<value>{};
     }
     return *this;
 }
@@ -202,14 +206,14 @@ array::iterator::iterator()
 {
 }
 
-array::iterator::iterator(const iterator& i)
-    : _impl(std::make_unique<impl>(*(i._impl)))
+array::iterator::iterator(const iterator& other)
+    : _impl(std::make_unique<impl>(*(other._impl)))
 {
 }
 
-array::iterator& array::iterator::operator=(const iterator& i)
+array::iterator& array::iterator::operator=(const iterator& other)
 {
-    *_impl = *(i._impl);
+    *_impl = *(other._impl);
     return *this;
 }
 
@@ -223,7 +227,7 @@ array::iterator& array::iterator::operator++()
 
 array::iterator array::iterator::operator++(int)
 {
-    iterator previous(*this);
+    const iterator previous(*this);
     ++*this;
     return previous;
 }
@@ -248,19 +252,19 @@ array::const_iterator::const_iterator()
 {
 }
 
-array::const_iterator::const_iterator(const const_iterator& i)
-    : _impl(std::make_unique<impl>(*(i._impl)))
+array::const_iterator::const_iterator(const const_iterator& other)
+    : _impl(std::make_unique<impl>(*(other._impl)))
 {
 }
 
-array::const_iterator::const_iterator(const iterator& i)
-    : _impl(std::make_unique<impl>(i._impl->cursor))
+array::const_iterator::const_iterator(const iterator& other)
+    : _impl(std::make_unique<impl>(other._impl->cursor))
 {
 }
 
-array::const_iterator& array::const_iterator::operator=(const const_iterator& i)
+array::const_iterator& array::const_iterator::operator=(const const_iterator& other)
 {
-    *_impl = *(i._impl);
+    *_impl = *(other._impl);
     return *this;
 }
 
@@ -274,7 +278,7 @@ array::const_iterator& array::const_iterator::operator++()
 
 array::const_iterator array::const_iterator::operator++(int)
 {
-    const_iterator previous(*this);
+    const const_iterator previous(*this);
     ++*this;
     return previous;
 }

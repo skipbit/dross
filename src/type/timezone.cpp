@@ -2,21 +2,25 @@
 
 #include <chrono>
 #include <cmath>
+#include <compare>
 #include <iomanip>
 #include <locale>
+#include <optional>
+#include <ostream>
 #include <regex>
 #include <sstream>
+#include <string>
 
 namespace dross {
 
 namespace {
 
 // RFC 3339 allows offsets up to 23:59 either side of UTC.
-constexpr std::chrono::minutes max_offset = std::chrono::hours(23) + std::chrono::minutes(59);
+constexpr std::chrono::minutes kMaxOffset = std::chrono::hours(23) + std::chrono::minutes(59);
 
 bool in_range(std::chrono::minutes offset)
 {
-    return (-max_offset <= offset) && (offset <= max_offset);
+    return (-kMaxOffset <= offset) && (offset <= kMaxOffset);
 }
 
 }  // namespace
@@ -33,7 +37,7 @@ timezone timezone::offset(int hours, int minutes)
     }
 
     // The minutes extend the hours away from UTC.
-    std::chrono::minutes total = std::chrono::abs(std::chrono::hours(hours)) + std::chrono::minutes(minutes);
+    const std::chrono::minutes total = std::chrono::abs(std::chrono::hours(hours)) + std::chrono::minutes(minutes);
     return offset((hours < 0) ? -total : total);
 }
 
@@ -54,13 +58,13 @@ std::optional<timezone> timezone::from_string(const std::string& tz_str)
     }
 
     // Parse offset format: [+-]HH:MM or [+-]HHMM
-    static const std::regex offset_regex(R"(^([+-])(\d{1,2}):?(\d{2})$)");
+    static const std::regex kOffsetRegex(R"(^([+-])(\d{1,2}):?(\d{2})$)");
     std::smatch match;
 
-    if (std::regex_match(tz_str, match, offset_regex)) {
-        char sign = match[1].str()[0];
-        int hours = std::stoi(match[2].str());
-        int minutes = std::stoi(match[3].str());
+    if (std::regex_match(tz_str, match, kOffsetRegex)) {
+        const char sign = match[1].str()[0];
+        const int hours = std::stoi(match[2].str());
+        const int minutes = std::stoi(match[3].str());
 
         if (minutes > 59) {
             return std::nullopt;  // Invalid format
@@ -104,16 +108,16 @@ std::chrono::minutes timezone::offset() const noexcept
 
 std::string timezone::format() const
 {
-    int offset = _offset_minutes;
+    const int offset = _offset_minutes;
     if (offset == 0) {
         return "Z";  // UTC
     }
 
     // Format as [+-]HH:MM
-    char sign = offset >= 0 ? '+' : '-';
-    int abs_offset = std::abs(offset);
-    int hours = (abs_offset / 60);
-    int minutes = (abs_offset % 60);
+    const char sign = offset >= 0 ? '+' : '-';
+    const int abs_offset = std::abs(offset);
+    const int hours = (abs_offset / 60);
+    const int minutes = (abs_offset % 60);
 
     std::ostringstream oss;
     oss.imbue(std::locale::classic());

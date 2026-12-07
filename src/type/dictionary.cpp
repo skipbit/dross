@@ -2,6 +2,7 @@
 
 #include "dross/type/value.h"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -19,24 +20,24 @@ dictionary::dictionary()
 {
 }
 
-dictionary::dictionary(const dictionary& v)
-    : _store(std::make_unique<storage>(*(v._store)))
+dictionary::dictionary(const dictionary& other)
+    : _store(std::make_unique<storage>(*(other._store)))
 {
 }
 
 // The accessors dereference _store without checking, so a moved-from dictionary
 // keeps an empty storage rather than a null one.
-dictionary::dictionary(dictionary&& d) noexcept
-    : _store(std::move(d._store))
+dictionary::dictionary(dictionary&& other) noexcept
+    : _store(std::move(other._store))
 {
-    d._store = std::make_unique<storage>();
+    other._store = std::make_unique<storage>();
 }
 
 dictionary::~dictionary() = default;
 
-bool dictionary::equals(const dictionary& d) const
+bool dictionary::equals(const dictionary& other) const
 {
-    return _store->properties == d._store->properties;
+    return _store->properties == other._store->properties;
 }
 
 bool dictionary::contains(const std::string& key) const
@@ -54,29 +55,29 @@ size_t dictionary::size() const
     return _store->properties.size();
 }
 
-bool dictionary::operator==(const dictionary& d) const
+bool dictionary::operator==(const dictionary& other) const
 {
-    return equals(d);
+    return equals(other);
 }
 
-bool dictionary::operator!=(const dictionary& d) const
+bool dictionary::operator!=(const dictionary& other) const
 {
-    return (! equals(d));
+    return (! equals(other));
 }
 
-dictionary& dictionary::operator=(const dictionary& d)
+dictionary& dictionary::operator=(const dictionary& other)
 {
-    _store->properties = d._store->properties;
+    _store->properties = other._store->properties;
     return *this;
 }
 
-dictionary& dictionary::operator=(dictionary&& d) noexcept
+dictionary& dictionary::operator=(dictionary&& other) noexcept
 {
-    if (this != &d) {
+    if (this != &other) {
         // Handing our storage to the source keeps both usable without
         // allocating, and releases what it held here.
-        _store.swap(d._store);
-        d._store->properties.clear();
+        _store.swap(other._store);
+        other._store->properties.clear();
     }
     return *this;
 }
@@ -93,7 +94,7 @@ const value& dictionary::operator[](const std::string& key) const
 
 class dictionary::iterator::impl {
 public:
-    impl(std::map<std::string, dross::value>::iterator i)
+    explicit impl(std::map<std::string, dross::value>::iterator i)
         : cursor(i)
     {
     }
@@ -111,14 +112,14 @@ dictionary::iterator::iterator()
 {
 }
 
-dictionary::iterator::iterator(const iterator& i)
-    : _impl(std::make_unique<impl>(*(i._impl)))
+dictionary::iterator::iterator(const iterator& other)
+    : _impl(std::make_unique<impl>(*(other._impl)))
 {
 }
 
-dictionary::iterator& dictionary::iterator::operator=(const iterator& i)
+dictionary::iterator& dictionary::iterator::operator=(const iterator& other)
 {
-    *_impl = *(i._impl);
+    *_impl = *(other._impl);
     return *this;
 }
 
@@ -132,7 +133,7 @@ dictionary::iterator& dictionary::iterator::operator++()
 
 dictionary::iterator dictionary::iterator::operator++(int)
 {
-    iterator previous(*this);
+    const iterator previous(*this);
     ++*this;
     return previous;
 }
@@ -149,7 +150,7 @@ bool operator==(const dictionary::iterator& lhs, const dictionary::iterator& rhs
 
 class dictionary::const_iterator::impl {
 public:
-    impl(std::map<std::string, dross::value>::const_iterator i)
+    explicit impl(std::map<std::string, dross::value>::const_iterator i)
         : cursor(i)
     {
     }
@@ -167,19 +168,19 @@ dictionary::const_iterator::const_iterator()
 {
 }
 
-dictionary::const_iterator::const_iterator(const const_iterator& i)
-    : _impl(std::make_unique<impl>(*(i._impl)))
+dictionary::const_iterator::const_iterator(const const_iterator& other)
+    : _impl(std::make_unique<impl>(*(other._impl)))
 {
 }
 
-dictionary::const_iterator::const_iterator(const iterator& i)
-    : _impl(std::make_unique<impl>(i._impl->cursor))
+dictionary::const_iterator::const_iterator(const iterator& other)
+    : _impl(std::make_unique<impl>(other._impl->cursor))
 {
 }
 
-dictionary::const_iterator& dictionary::const_iterator::operator=(const const_iterator& i)
+dictionary::const_iterator& dictionary::const_iterator::operator=(const const_iterator& other)
 {
-    *_impl = *(i._impl);
+    *_impl = *(other._impl);
     return *this;
 }
 
@@ -193,7 +194,7 @@ dictionary::const_iterator& dictionary::const_iterator::operator++()
 
 dictionary::const_iterator dictionary::const_iterator::operator++(int)
 {
-    const_iterator previous(*this);
+    const const_iterator previous(*this);
     ++*this;
     return previous;
 }

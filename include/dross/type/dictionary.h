@@ -85,26 +85,26 @@ public:
      * @param other The dictionary to compare with
      * @return true if both dictionaries contain the same key-value pairs
      */
-    bool equals(const dictionary& other) const;
+    [[nodiscard]] bool equals(const dictionary& other) const;
 
     /**
      * @brief Check if a key exists in the dictionary.
      * @param key The key to search for
      * @return true if the key exists, false otherwise
      */
-    bool contains(const std::string& key) const;
+    [[nodiscard]] bool contains(const std::string& key) const;
 
     /**
      * @brief Check if the dictionary is empty.
      * @return true if the dictionary contains no key-value pairs
      */
-    bool empty() const;
+    [[nodiscard]] bool empty() const;
 
     /**
      * @brief Get the number of key-value pairs in the dictionary.
      * @return The number of entries currently stored
      */
-    size_t size() const;
+    [[nodiscard]] size_t size() const;
 
     /**
      * @brief Equality comparison operator.
@@ -170,25 +170,25 @@ public:
      * @brief Get a const iterator to the beginning of the dictionary.
      * @return Const iterator pointing to the first key-value pair
      */
-    const_iterator begin() const;
+    [[nodiscard]] const_iterator begin() const;
 
     /**
      * @brief Get a const iterator to the end of the dictionary.
      * @return Const iterator pointing past the last key-value pair
      */
-    const_iterator end() const;
+    [[nodiscard]] const_iterator end() const;
 
     /**
      * @brief Get a const iterator to the beginning of the dictionary.
      * @return Const iterator pointing to the first key-value pair
      */
-    const_iterator cbegin() const;
+    [[nodiscard]] const_iterator cbegin() const;
 
     /**
      * @brief Get a const iterator to the end of the dictionary.
      * @return Const iterator pointing past the last key-value pair
      */
-    const_iterator cend() const;
+    [[nodiscard]] const_iterator cend() const;
 
 private:
     class storage;

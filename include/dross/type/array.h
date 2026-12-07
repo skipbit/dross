@@ -92,27 +92,27 @@ public:
      * @brief Check if the array is empty.
      * @return true if the array contains no elements, false otherwise
      */
-    bool empty() const;
+    [[nodiscard]] bool empty() const;
 
     /**
      * @brief Get the number of elements in the array.
      * @return The number of elements currently stored
      */
-    size_t length() const;
+    [[nodiscard]] size_t length() const;
 
     /**
      * @brief Test equality with another array.
      * @param other The array to compare with
      * @return true if both arrays contain the same elements in the same order
      */
-    bool equals(const array& other) const;
+    [[nodiscard]] bool equals(const array& other) const;
 
     /**
      * @brief Find the index of the first occurrence of a value.
      * @param val The value to search for
      * @return The index of the first occurrence, or SIZE_MAX if not found
      */
-    size_t index_of(const value& val) const;
+    [[nodiscard]] size_t index_of(const value& val) const;
 
     /**
      * @brief Get a reference to the value at the specified index.
@@ -120,7 +120,7 @@ public:
      * @return Reference to the value at the given index
      * @throws std::out_of_range if index is out of bounds
      */
-    value& value_at(const size_t index);
+    value& value_at(size_t index);
 
     /**
      * @brief Get a const reference to the value at the specified index.
@@ -128,7 +128,7 @@ public:
      * @return Const reference to the value at the given index
      * @throws std::out_of_range if index is out of bounds
      */
-    const value& value_at(const size_t index) const;
+    [[nodiscard]] const value& value_at(size_t index) const;
 
     /**
      * @brief Append a value to the end of the array.
@@ -147,14 +147,14 @@ public:
      * @param first Iterator pointing to the beginning of the range
      * @param last Iterator pointing to the end of the range
      */
-    void append(iterator first, iterator last);
+    void append(const iterator& first, const iterator& last);
 
     /**
      * @brief Append a range of values from const iterators.
      * @param first Const iterator pointing to the beginning of the range
      * @param last Const iterator pointing to the end of the range
      */
-    void append(const_iterator first, const_iterator last);
+    void append(const const_iterator& first, const const_iterator& last);
 
     /**
      * @brief Remove every occurrence of a value from the array.
@@ -181,25 +181,25 @@ public:
      * @brief Get a const iterator to the beginning of the array.
      * @return Const iterator pointing to the first element
      */
-    const_iterator begin() const;
+    [[nodiscard]] const_iterator begin() const;
 
     /**
      * @brief Get a const iterator to the end of the array.
      * @return Const iterator pointing past the last element
      */
-    const_iterator end() const;
+    [[nodiscard]] const_iterator end() const;
 
     /**
      * @brief Get a const iterator to the beginning of the array.
      * @return Const iterator pointing to the first element
      */
-    const_iterator cbegin() const;
+    [[nodiscard]] const_iterator cbegin() const;
 
     /**
      * @brief Get a const iterator to the end of the array.
      * @return Const iterator pointing past the last element
      */
-    const_iterator cend() const;
+    [[nodiscard]] const_iterator cend() const;
 
     /**
      * @brief Equality comparison operator.
@@ -235,7 +235,7 @@ public:
      * @return Const reference to the value at the given index
      * @throws std::out_of_range if index is out of bounds
      */
-    const value& operator[](const size_t index) const&;
+    const value& operator[](size_t index) const&;
 
     /**
      * @brief Access element by index (non-const version).
@@ -243,7 +243,7 @@ public:
      * @return Reference to the value at the given index
      * @throws std::out_of_range if index is out of bounds
      */
-    value& operator[](const size_t index) &;
+    value& operator[](size_t index) &;
 
 private:
     class storage;

@@ -96,7 +96,7 @@ public:
      * @brief Check if this is UTC timezone.
      * @return True if timezone represents UTC (+00:00)
      */
-    bool is_utc() const noexcept;
+    [[nodiscard]] bool is_utc() const noexcept;
 
     /**
      * @brief Get the timezone offset from UTC.
@@ -105,13 +105,13 @@ public:
      * Positive values indicate east of UTC, negative values indicate west of UTC.
      * Use std::chrono::duration_cast to convert to hours if needed.
      */
-    std::chrono::minutes offset() const noexcept;
+    [[nodiscard]] std::chrono::minutes offset() const noexcept;
 
     /**
      * @brief Format timezone as ISO 8601 offset string.
      * @return Formatted string (e.g., "+09:00", "-05:30", "Z" for UTC)
      */
-    std::string format() const;
+    [[nodiscard]] std::string format() const;
 
     /**
      * @brief Implicit conversion to std::string.
