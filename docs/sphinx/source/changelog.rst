@@ -257,10 +257,12 @@ Changed
 
 - The constructors of ``boolean``, ``number`` and ``timestamp`` from a
   ``std::string`` or a ``const char*`` are ``explicit``, as are
-  ``boolean(int)``, ``boolean``'s ``operator bool`` and ``data``'s
-  ``operator const uint8_t*``. A ``boolean`` is made implicitly only from
-  ``bool`` itself. The iterators of ``array`` and ``dictionary`` can be
-  moved. ``boolean::T()``, ``boolean::F()`` and
+  ``boolean``'s constructor from an integer, ``boolean``'s
+  ``operator bool`` and ``data``'s ``operator const uint8_t*``. A
+  ``boolean`` is made implicitly only from ``bool`` itself. It is made
+  explicitly from an integer of any type, read whole, and not from a
+  floating-point number. The iterators of ``array`` and ``dictionary``
+  can be moved. ``boolean::T()``, ``boolean::F()`` and
   ``timestamp::time_part::midnight`` are removed: ``boolean{ true }``,
   ``boolean{ false }`` and ``timestamp{}.time()`` give the same values.
   ``timestamp::format_type`` and ``value_errc`` are held in one byte
