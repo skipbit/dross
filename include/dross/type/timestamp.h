@@ -169,11 +169,6 @@ public:
 
     public:
         /**
-         * @brief Static midnight constant.
-         */
-        static const time_part midnight;
-
-        /**
          * @brief Get the hour component.
          * @return Hour (0-23)
          */
