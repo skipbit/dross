@@ -118,6 +118,18 @@ TEST(boolean_test, only_bool_converts_implicitly)
 
     EXPECT_FALSE(dross::boolean{ "false" }.value());
     EXPECT_TRUE(dross::boolean{ 2 }.value());
+}
+
+// An integer of any width is read whole, not cut to an int.
+TEST(boolean_test, integers_are_read_whole)
+{
+    static_assert(! std::is_constructible_v<dross::boolean, double>);
+
+    const long long wide = 1LL << 32;
+    const std::size_t size = std::size_t{ 1 } << 32;
+    EXPECT_TRUE(dross::boolean(wide).value());
+    EXPECT_TRUE(dross::boolean(size).value());
+    EXPECT_FALSE(dross::boolean(0L).value());
     EXPECT_TRUE(static_cast<bool>(dross::boolean{ true }));
 }
 

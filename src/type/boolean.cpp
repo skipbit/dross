@@ -70,12 +70,6 @@ boolean::boolean(bool value, from_bool /*unused*/)
     _store->value = value;
 }
 
-boolean::boolean(int value)
-    : _store(std::make_unique<storage>())
-{
-    _store->value = (value != 0);
-}
-
 boolean::boolean(const std::string& str)
     : _store(std::make_unique<storage>())
 {

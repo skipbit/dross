@@ -114,8 +114,14 @@ public:
      * @param value The integer value (0 = false, non-zero = true)
      *
      * Follows C++ convention where 0 is false and any non-zero value is true.
+     * Any integer type is read whole, and a floating-point number is refused.
      */
-    explicit boolean(int value);
+    template <std::integral I>
+        requires(! std::same_as<I, bool>)
+    explicit boolean(const I value)
+        : boolean(value != 0, from_bool{})
+    {
+    }
 
     /**
      * @brief Construct from string.
