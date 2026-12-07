@@ -594,7 +594,8 @@ int divide_step(std::string& remainder, const std::string& divisor)
 // when it does not terminate or the integer part of quotient_length digits
 // with it exceeds kMaxExpandedDigits. It terminates when the divisor without
 // its factors 2 and 5 divides the dividend, and then needs as many fraction
-// digits as the larger of their exponents.
+// digits as the larger of their exponents. The divisor is canonical integer
+// digits other than 0.
 std::optional<std::size_t> terminating_fraction_digits(const std::string& dividend, const std::string& divisor, std::size_t quotient_length)
 {
     std::string rest = divisor;
