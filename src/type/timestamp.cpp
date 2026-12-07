@@ -372,11 +372,11 @@ std::pair<std::chrono::sys_seconds, std::chrono::nanoseconds> timestamp::instant
     return { local_seconds() - _timezone.offset(), subseconds() };
 }
 
-void timestamp::set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds subseconds)
+void timestamp::set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds fraction)
 {
     const auto days = std::chrono::floor<std::chrono::days>(local);
     _date = date_part{ std::chrono::year_month_day{ days } };
-    _time = time_part{ local - days + subseconds };
+    _time = time_part{ local - days + fraction };
 }
 
 std::optional<std::chrono::system_clock::time_point> timestamp::to_time_point() const noexcept

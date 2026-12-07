@@ -535,7 +535,7 @@ private:
     [[nodiscard]] std::pair<std::chrono::sys_seconds, std::chrono::nanoseconds> instant() const noexcept;
 
     // Splits wall-clock seconds and a fraction into the date and time parts.
-    void set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds subseconds);
+    void set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds fraction);
 
     /**
      * @brief Private helper method for ISO 8601 formatting.

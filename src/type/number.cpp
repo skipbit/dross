@@ -50,15 +50,15 @@ struct parsed_number {
 
         try {
             size_t processed = 0;
-            double value = std::stod(full_str, &processed);
-            if (processed == full_str.length()) {
-                return value;
+            const double value = std::stod(full_str, &processed);
+            if (processed != full_str.length()) {
+                return std::nullopt;
             }
+            return value;
         } catch (const std::exception&) {
             // Invalid conversion
             return std::nullopt;
         }
-        return std::nullopt;
     }
 
     /**
@@ -76,15 +76,15 @@ struct parsed_number {
 
         try {
             size_t processed = 0;
-            long long value = std::stoll(int_str, &processed);
-            if (processed == int_str.length()) {
-                return value;
+            const long long value = std::stoll(int_str, &processed);
+            if (processed != int_str.length()) {
+                return std::nullopt;
             }
+            return value;
         } catch (const std::exception&) {
             // Invalid conversion or overflow
             return std::nullopt;
         }
-        return std::nullopt;
     }
 
     /**
@@ -379,7 +379,6 @@ struct number_parts {
     explicit number_parts(const std::string& num)
         : negative(num[0] == '-')
     {
-
         const std::string abs_num = negative ? num.substr(1) : num;
 
         const size_t dot_pos = abs_num.find('.');
