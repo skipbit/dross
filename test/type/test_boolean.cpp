@@ -106,6 +106,21 @@ concept checks_equality_with = requires(const dross::boolean b, const T t) { b.e
 
 }  // namespace
 
+// Text and integers are read only when named; bool alone converts implicitly,
+// so a C string cannot reach the bool constructor as "not null".
+TEST(boolean_test, only_bool_converts_implicitly)
+{
+    static_assert(std::is_convertible_v<bool, dross::boolean>);
+    static_assert(! std::is_convertible_v<const char*, dross::boolean>);
+    static_assert(! std::is_convertible_v<std::string, dross::boolean>);
+    static_assert(! std::is_convertible_v<int, dross::boolean>);
+    static_assert(! std::is_convertible_v<dross::boolean, bool>);
+
+    EXPECT_FALSE(dross::boolean{ "false" }.value());
+    EXPECT_TRUE(dross::boolean{ 2 }.value());
+    EXPECT_TRUE(static_cast<bool>(dross::boolean{ true }));
+}
+
 // A pointer would convert to bool and read as "not null". Construction refuses
 // any pointer but a C string, which it parses; assignment and comparison have
 // no string reading, so they refuse a C string as well.

@@ -297,7 +297,7 @@ public:
      *
      * Input that from_string() rejects results in epoch time.
      */
-    timestamp(const std::string& iso8601_str);
+    explicit timestamp(const std::string& iso8601_str);
 
     /**
      * @brief Construct from const char*.
@@ -305,7 +305,7 @@ public:
      *
      * Input that from_string() rejects results in epoch time.
      */
-    timestamp(const char* iso8601_str);
+    explicit timestamp(const char* iso8601_str);
 
     /**
      * @brief Construct from individual date and time components.

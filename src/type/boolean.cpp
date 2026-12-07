@@ -64,7 +64,7 @@ boolean::boolean(boolean&& other) noexcept
     other._store = std::make_unique<storage>();
 }
 
-boolean::boolean(bool value)
+boolean::boolean(bool value, from_bool /*unused*/)
     : _store(std::make_unique<storage>())
 {
     _store->value = value;

@@ -99,8 +99,15 @@ public:
     /**
      * @brief Construct from native bool.
      * @param value The boolean value
+     *
+     * Only bool itself is accepted, so a C string or an integer is read
+     * only through the explicit constructors below.
      */
-    boolean(bool value);
+    template <std::same_as<bool> B>
+    boolean(const B value)
+        : boolean(value, from_bool{})
+    {
+    }
 
     /**
      * @brief Construct from integer.
@@ -108,7 +115,7 @@ public:
      *
      * Follows C++ convention where 0 is false and any non-zero value is true.
      */
-    boolean(int value);
+    explicit boolean(int value);
 
     /**
      * @brief Construct from string.
@@ -118,7 +125,7 @@ public:
      * Also accepts "1" for true and "0" for false.
      * Any other string value results in false.
      */
-    boolean(const std::string& str);
+    explicit boolean(const std::string& str);
 
     /**
      * @brief Construct from C-style string.
@@ -126,7 +133,7 @@ public:
      *
      * Same parsing rules as std::string constructor.
      */
-    boolean(const char* str);
+    explicit boolean(const char* str);
 
     /**
      * @brief Refuses a pointer other than a C string.
@@ -291,7 +298,7 @@ public:
      *
      * Allows boolean to be used directly in conditional contexts.
      */
-    operator bool() const;
+    explicit operator bool() const;
 
     /**
      * @brief Convert to string.
@@ -318,6 +325,9 @@ public:
     static boolean F();
 
 private:
+    struct from_bool { };
+    boolean(bool value, from_bool);
+
     class storage;
     std::unique_ptr<storage> _store;
 };

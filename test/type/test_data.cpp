@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -230,7 +231,8 @@ TEST(data_test, bytes_access)
 TEST(data_test, bytes_operator)
 {
     data d{ "Hello" };
-    const uint8_t* bytes = d;
+    static_assert(! std::is_convertible_v<data, const uint8_t*>);
+    const auto* bytes = static_cast<const uint8_t*>(d);
     EXPECT_NE(bytes, nullptr);
     EXPECT_EQ(bytes[0], 'H');
     EXPECT_EQ(bytes[4], 'o');
