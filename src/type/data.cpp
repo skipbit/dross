@@ -2,7 +2,17 @@
 
 #include "dross/type/error.h"
 
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace dross {
@@ -29,7 +39,7 @@ public:
     {
     }
 
-    storage(const std::string& str)
+    explicit storage(const std::string& str)
         : bytes(str.begin(), str.end())
     {
     }
@@ -226,7 +236,7 @@ data& data::operator+=(const data& other)
 // String conversion
 data::operator std::string() const
 {
-    return std::string(_store->bytes.begin(), _store->bytes.end());
+    return { _store->bytes.begin(), _store->bytes.end() };
 }
 
 // Bytes operator

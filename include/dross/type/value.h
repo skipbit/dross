@@ -18,6 +18,28 @@ class array;
 class dictionary;
 class timestamp;
 class data;
+class value;
+
+/**
+ * @brief Cast a value to a specific type.
+ * @tparam T The target type to cast to
+ * @param val The value to cast from
+ * @return The contained object of type T
+ *
+ * When the value holds another type this returns a default-constructed T
+ * rather than the contained object, so call value.is<T>() first. It does
+ * not throw.
+ * Supported types: boolean, number, string, array, dictionary, timestamp, data.
+ *
+ * @code
+ * dross::value val = dross::number{42};
+ * if (val.is<dross::number>()) {
+ *     dross::number n = dross::value_cast<dross::number>(val);
+ * }
+ * @endcode
+ */
+template <class T>
+T value_cast(const value& val) noexcept;
 
 /**
  * @brief Character types, which value does not read as numbers.
@@ -236,7 +258,7 @@ public:
      *
      * Performs deep comparison considering both type and content.
      */
-    bool equals(const value& other) const;
+    [[nodiscard]] bool equals(const value& other) const;
 
     /**
      * @brief Equality comparison operator.
@@ -266,7 +288,7 @@ public:
      * @brief Assignment from nullptr (creates null value).
      * @return Reference to this value
      */
-    value& operator=(const std::nullptr_t);
+    value& operator=(std::nullptr_t);
 
     /**
      * @brief Copy assignment operator.
@@ -408,7 +430,7 @@ public:
      * Supports checking for boolean, number, string, array, dictionary, timestamp, and data types.
      */
     template <class T>
-    bool is() const noexcept;
+    [[nodiscard]] bool is() const noexcept;
 
     /**
      * @brief Cast the value to a specific type.
@@ -441,7 +463,7 @@ public:
      * @endcode
      */
     template <class T>
-    const T* get_if() const& noexcept;
+    [[nodiscard]] const T* get_if() const& noexcept;
 
     template <class T>
     const T* get_if() const&& = delete;
@@ -453,26 +475,5 @@ private:
     class storage;
     std::unique_ptr<storage> _store;
 };
-
-/**
- * @brief Cast a value to a specific type.
- * @tparam T The target type to cast to
- * @param val The value to cast from
- * @return The contained object of type T
- *
- * When the value holds another type this returns a default-constructed T
- * rather than the contained object, so call value.is<T>() first. It does
- * not throw.
- * Supported types: boolean, number, string, array, dictionary, timestamp, data.
- *
- * @code
- * dross::value val = dross::number{42};
- * if (val.is<dross::number>()) {
- *     dross::number n = dross::value_cast<dross::number>(val);
- * }
- * @endcode
- */
-template <class T>
-T value_cast(const value& val) noexcept;
 
 }  // namespace dross

@@ -2,6 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <compare>
+#include <memory>
+#include <ostream>
+#include <string>
 #include <utility>
 
 namespace dross {
@@ -156,17 +160,17 @@ boolean& boolean::operator=(bool value)
 
 boolean boolean::operator!() const
 {
-    return boolean(! _store->value);
+    return { ! _store->value };
 }
 
 boolean boolean::operator&&(const boolean& other) const
 {
-    return boolean(_store->value && other._store->value);
+    return { _store->value && other._store->value };
 }
 
 boolean boolean::operator||(const boolean& other) const
 {
-    return boolean(_store->value || other._store->value);
+    return { _store->value || other._store->value };
 }
 
 boolean::operator bool() const
@@ -181,12 +185,12 @@ boolean::operator std::string() const
 
 boolean boolean::T()
 {
-    return boolean(true);
+    return { true };
 }
 
 boolean boolean::F()
 {
-    return boolean(false);
+    return { false };
 }
 
 std::ostream& operator<<(std::ostream& os, const boolean& b)

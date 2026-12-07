@@ -9,12 +9,12 @@ namespace {
 
 class value_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dross.value";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         switch (static_cast<value_errc>(value)) {
         case value_errc::kind_mismatch:
@@ -30,8 +30,8 @@ public:
 
 const std::error_category& value_category() noexcept
 {
-    static const value_category_type the_category;
-    return the_category;
+    static const value_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(value_errc e) noexcept

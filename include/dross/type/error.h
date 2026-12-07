@@ -105,38 +105,38 @@ public:
      * @brief Get the name of the category.
      * @return The name of the code's category
      */
-    std::string domain() const;
+    [[nodiscard]] std::string domain() const;
 
     /**
      * @brief Get the numeric value of the code.
      * @return The value of the code
      */
-    int code() const noexcept;
+    [[nodiscard]] int code() const noexcept;
 
     /**
      * @brief Get the text that describes this error.
      * @return The message of the code, followed by ": " and the detail when
      *         there is one
      */
-    std::string message() const;
+    [[nodiscard]] std::string message() const;
 
     /**
      * @brief Get what failed and where.
      * @return The detail, or an empty string when there is none
      */
-    std::string detail() const;
+    [[nodiscard]] std::string detail() const;
 
     /**
      * @brief Get the category of the code.
      * @return The code's category
      */
-    const std::error_category& category() const noexcept;
+    [[nodiscard]] const std::error_category& category() const noexcept;
 
     /**
      * @brief Get the default error condition of the code.
      * @return The condition that the code's category maps it to
      */
-    std::error_condition condition() const noexcept;
+    [[nodiscard]] std::error_condition condition() const noexcept;
 
     /**
      * @brief Check whether this holds an error.

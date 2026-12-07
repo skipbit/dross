@@ -181,7 +181,7 @@ struct value_traits<bool> {
 
     static std::expected<bool, error> from_value(const value& held)
     {
-        if (const boolean* found = held.get_if<boolean>()) {
+        if (const auto* const found = held.get_if<boolean>()) {
             return found->value();
         }
         return std::unexpected(value_errc::kind_mismatch);
@@ -206,7 +206,7 @@ struct value_traits<T> {
 
     static std::expected<T, error> from_value(const value& held)
     {
-        const number* found = held.get_if<number>();
+        const auto* const found = held.get_if<number>();
         if (found == nullptr) {
             return std::unexpected(value_errc::kind_mismatch);
         }
@@ -242,16 +242,16 @@ struct value_traits<T> {
 
     static std::expected<T, error> from_value(const value& held)
     {
-        const number* found = held.get_if<number>();
+        const auto* const found = held.get_if<number>();
         if (found == nullptr) {
             return std::unexpected(value_errc::kind_mismatch);
         }
         if (found->is_nan()) {
             return std::numeric_limits<T>::quiet_NaN();
         }
-        static const number overflow = rounds_to_infinity();
-        static const number negative_overflow = number{} - overflow;
-        if ((*found >= overflow) || (*found <= negative_overflow)) {
+        static const number kOverflow = rounds_to_infinity();
+        static const number kNegativeOverflow = number{} - kOverflow;
+        if ((*found >= kOverflow) || (*found <= kNegativeOverflow)) {
             return std::unexpected(value_errc::out_of_range);
         }
         const T result = static_cast<T>(static_cast<double>(*found));
@@ -297,7 +297,7 @@ struct value_traits<std::string> {
 
     static std::expected<std::string, error> from_value(const value& held)
     {
-        if (const string* found = held.get_if<string>()) {
+        if (const auto* const found = held.get_if<string>()) {
             return static_cast<std::string>(*found);
         }
         return std::unexpected(value_errc::kind_mismatch);
@@ -323,7 +323,7 @@ struct value_traits<std::vector<T>> {
 
     static std::expected<std::vector<T>, error> from_value(const value& held)
     {
-        const array* found = held.get_if<array>();
+        const auto* const found = held.get_if<array>();
         if (found == nullptr) {
             return std::unexpected(value_errc::kind_mismatch);
         }
@@ -393,7 +393,7 @@ struct value_traits<M> {
 
     static std::expected<M, error> from_value(const value& held)
     {
-        const dictionary* found = held.get_if<dictionary>();
+        const auto* const found = held.get_if<dictionary>();
         if (found == nullptr) {
             return std::unexpected(value_errc::kind_mismatch);
         }

@@ -1,13 +1,17 @@
 #include <dross/type/timestamp.h>
+#include <dross/type/timezone.h>
 
 #include <chrono>
+#include <compare>
 #include <ctime>
 #include <iomanip>
 #include <locale>
 #include <optional>
+#include <ostream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace dross {
@@ -16,8 +20,8 @@ namespace {
 
 // The years 0 to 9999 that a timestamp stays within, as the first second and
 // the one after the last.
-constexpr std::chrono::sys_seconds first_second{ std::chrono::sys_days{ std::chrono::year{ 0 } / std::chrono::January / 1 } };
-constexpr std::chrono::sys_seconds end_second{ std::chrono::sys_days{ std::chrono::year{ 10000 } / std::chrono::January / 1 } };
+constexpr std::chrono::sys_seconds kFirstSecond{ std::chrono::sys_days{ std::chrono::year{ 0 } / std::chrono::January / 1 } };
+constexpr std::chrono::sys_seconds kEndSecond{ std::chrono::sys_days{ std::chrono::year{ 10000 } / std::chrono::January / 1 } };
 
 // Compared in its own unit, since converting a duration with more seconds
 // than std::chrono::seconds holds overflows.
@@ -59,9 +63,9 @@ std::pair<std::chrono::seconds, std::chrono::nanoseconds> with_the_same_sign(std
 // the conversion overflows.
 std::optional<clock_duration> in_clock_duration(std::chrono::seconds seconds, clock_duration subseconds)
 {
-    constexpr auto max_seconds = std::chrono::duration_cast<std::chrono::seconds>(clock_duration::max());
-    constexpr auto min_seconds = std::chrono::duration_cast<std::chrono::seconds>(clock_duration::min());
-    if ((seconds > max_seconds) || (seconds < min_seconds)) {
+    constexpr auto kMaxSeconds = std::chrono::duration_cast<std::chrono::seconds>(clock_duration::max());
+    constexpr auto kMinSeconds = std::chrono::duration_cast<std::chrono::seconds>(clock_duration::min());
+    if ((seconds > kMaxSeconds) || (seconds < kMinSeconds)) {
         return std::nullopt;
     }
     const auto whole = std::chrono::duration_cast<clock_duration>(seconds);
@@ -131,12 +135,12 @@ int timestamp::date_part::year() const noexcept
 
 int timestamp::date_part::month() const noexcept
 {
-    return static_cast<unsigned>(_ymd.month());
+    return static_cast<int>(static_cast<unsigned>(_ymd.month()));
 }
 
 int timestamp::date_part::day() const noexcept
 {
-    return static_cast<unsigned>(_ymd.day());
+    return static_cast<int>(static_cast<unsigned>(_ymd.day()));
 }
 
 timestamp::date_part::operator std::string() const
@@ -222,13 +226,11 @@ bool timestamp::time_part::operator==(const time_part& other) const noexcept
 
 timestamp timestamp::now()
 {
-    return timestamp(std::chrono::system_clock::now());
+    return { std::chrono::system_clock::now() };
 }
 
 timestamp::timestamp()
-    : _date()
-    , _timezone(dross::timezone::utc())
-    , _time()
+    : _timezone(dross::timezone::utc())
 {
 }
 
@@ -237,12 +239,12 @@ timestamp::timestamp(const std::chrono::system_clock::time_point& tp) noexcept
 {
     if (auto converted = from_time_point(tp)) {
         *this = *converted;
-    } else if (std::chrono::floor<std::chrono::seconds>(tp) < first_second) {
+    } else if (std::chrono::floor<std::chrono::seconds>(tp) < kFirstSecond) {
         // The nearer end keeps a time point used as a limit, such as
         // time_point::max() for a deadline that never comes, on its side of others.
-        set_local(first_second, std::chrono::nanoseconds{ 0 });
+        set_local(kFirstSecond, std::chrono::nanoseconds{ 0 });
     } else {
-        set_local(end_second - std::chrono::seconds{ 1 }, std::chrono::nanoseconds{ 999'999'999 });
+        set_local(kEndSecond - std::chrono::seconds{ 1 }, std::chrono::nanoseconds{ 999'999'999 });
     }
 }
 
@@ -273,17 +275,19 @@ std::optional<timestamp> timestamp::from_string(const std::string& iso8601_str)
     // - 2024-01-21T15:30:00Z (UTC timestamp)
     // - 2024-01-21T15:30:00 (no offset, read as UTC)
     // - 2024-01-21 (date only, read as midnight UTC)
-    static const std::regex timestamp_regex(R"(^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?)?$)");
+    static const std::regex kTimestampRegex(R"(^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?)?$)");
 
     std::smatch match;
-    if (! std::regex_match(iso8601_str, match, timestamp_regex)) {
+    if (! std::regex_match(iso8601_str, match, kTimestampRegex)) {
         return std::nullopt;
     }
 
-    int year = std::stoi(match[1].str());
-    int month = std::stoi(match[2].str());
-    int day = std::stoi(match[3].str());
-    int hour = 0, minute = 0, second = 0;
+    const int year = std::stoi(match[1].str());
+    const int month = std::stoi(match[2].str());
+    const int day = std::stoi(match[3].str());
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
     if (match[4].matched) {
         hour = std::stoi(match[4].str());
         minute = std::stoi(match[5].str());
@@ -324,7 +328,7 @@ std::optional<timestamp> timestamp::from_time_point(const std::chrono::system_cl
     // Compared as seconds: std::chrono::year holds 16 bits, so a year far
     // outside the range can wrap around to one inside it.
     const std::chrono::sys_seconds seconds{ whole };
-    if ((seconds < first_second) || (seconds >= end_second)) {
+    if ((seconds < kFirstSecond) || (seconds >= kEndSecond)) {
         return std::nullopt;
     }
 
@@ -368,11 +372,11 @@ std::pair<std::chrono::sys_seconds, std::chrono::nanoseconds> timestamp::instant
     return { local_seconds() - _timezone.offset(), subseconds() };
 }
 
-void timestamp::set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds fraction)
+void timestamp::set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds subseconds)
 {
     const auto days = std::chrono::floor<std::chrono::days>(local);
     _date = date_part{ std::chrono::year_month_day{ days } };
-    _time = time_part{ local - days + fraction };
+    _time = time_part{ local - days + subseconds };
 }
 
 std::optional<std::chrono::system_clock::time_point> timestamp::to_time_point() const noexcept
@@ -464,7 +468,7 @@ std::optional<timestamp> timestamp::add(std::chrono::seconds duration) const
 {
     // Compared as distances from here, which cannot overflow, before adding.
     const auto local = local_seconds();
-    if ((duration < first_second - local) || (duration >= end_second - local)) {
+    if ((duration < kFirstSecond - local) || (duration >= kEndSecond - local)) {
         return std::nullopt;
     }
 
@@ -497,7 +501,7 @@ std::string timestamp::format(const std::string& custom_format) const
     auto time_c = static_cast<std::time_t>(local_seconds().time_since_epoch().count());
     // gmtime_r rather than std::gmtime, whose result is shared by every thread.
     std::tm tm{};
-    if (! ::gmtime_r(&time_c, &tm)) {
+    if (::gmtime_r(&time_c, &tm) == nullptr) {
         return "";
     }
 

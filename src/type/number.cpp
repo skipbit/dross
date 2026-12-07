@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <compare>
+#include <cstddef>
+#include <exception>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -14,7 +17,7 @@ namespace dross {
 
 namespace {
 // Internal NaN representation (implementation detail)
-constexpr const char* NAN_VALUE = "__invalid__";
+constexpr const char* kNanValue = "__invalid__";
 
 /**
  * @brief Comprehensive number representation after parsing.
@@ -34,7 +37,7 @@ struct parsed_number {
      * @brief Convert to double with proper error handling.
      * @return std::optional<double> containing the value or nullopt on error
      */
-    std::optional<double> to_double() const
+    [[nodiscard]] std::optional<double> to_double() const
     {
         if (! is_valid) {
             return std::nullopt;
@@ -53,6 +56,7 @@ struct parsed_number {
             }
         } catch (const std::exception&) {
             // Invalid conversion
+            return std::nullopt;
         }
         return std::nullopt;
     }
@@ -61,14 +65,14 @@ struct parsed_number {
      * @brief Convert to long long with proper overflow handling.
      * @return std::optional<long long> containing the value or nullopt on error
      */
-    std::optional<long long> to_long_long() const
+    [[nodiscard]] std::optional<long long> to_long_long() const
     {
         if (! is_valid) {
             return std::nullopt;
         }
 
         // For long long conversion, we only use the integer part
-        std::string int_str = (is_negative ? "-" : "") + integer_part;
+        const std::string int_str = (is_negative ? "-" : "") + integer_part;
 
         try {
             size_t processed = 0;
@@ -78,6 +82,7 @@ struct parsed_number {
             }
         } catch (const std::exception&) {
             // Invalid conversion or overflow
+            return std::nullopt;
         }
         return std::nullopt;
     }
@@ -86,7 +91,7 @@ struct parsed_number {
      * @brief Convert to int with rounding and clamping.
      * @return int value with proper overflow protection
      */
-    int to_int() const
+    [[nodiscard]] int to_int() const
     {
         auto double_val = to_double();
         if (! double_val) {
@@ -94,7 +99,7 @@ struct parsed_number {
         }
 
         // Apply rounding for decimal numbers
-        double rounded = std::round(*double_val);
+        const double rounded = std::round(*double_val);
 
         // Clamp to int range to prevent overflow
         return static_cast<int>(std::clamp(rounded, static_cast<double>(std::numeric_limits<int>::min()), static_cast<double>(std::numeric_limits<int>::max())));
@@ -104,14 +109,14 @@ struct parsed_number {
 /**
  * @brief Split canonical number text into its components.
  *
- * @param str Canonical text or NAN_VALUE
- * @return parsed_number, invalid for NAN_VALUE
+ * @param str Canonical text or kNanValue
+ * @return parsed_number, invalid for kNanValue
  */
 parsed_number parse_number_unified(const std::string& str)
 {
     parsed_number result;
 
-    if (str == NAN_VALUE) {
+    if (str == kNanValue) {
         result.is_valid = false;
         return result;
     }
@@ -149,11 +154,11 @@ bool is_valid_number(const std::string& str)
     }
 
     // Check for exponent position
-    size_t exp_pos = str.find_first_of("eE", start);
-    bool has_exp = (exp_pos != std::string::npos);
+    const size_t exp_pos = str.find_first_of("eE", start);
+    const bool has_exp = (exp_pos != std::string::npos);
 
     // Validate mantissa (part before exponent)
-    size_t mantissa_end = has_exp ? exp_pos : str.length();
+    const size_t mantissa_end = has_exp ? exp_pos : str.length();
 
     // For scientific notation, mantissa cannot be empty
     if (has_exp && (mantissa_end <= start)) {
@@ -214,15 +219,15 @@ bool is_valid_number(const std::string& str)
 // The most digits an exponent may expand a number to, unless the number was
 // written with more digits than that. Beyond it the value is NaN, so a short
 // input cannot ask for an arbitrarily long string.
-constexpr std::size_t max_expanded_digits = 4096;
+constexpr std::size_t kMaxExpandedDigits = 4096;
 
 /**
  * @brief Expand the exponent of a valid number string into decimal notation.
  *
  * Moves the decimal point in the text, so every digit that was written
  * survives. A string without an exponent is returned as it is. An expansion
- * longer than both max_expanded_digits and the digits that were written gives
- * NAN_VALUE, the only failure signal.
+ * longer than both kMaxExpandedDigits and the digits that were written gives
+ * kNanValue, the only failure signal.
  *
  * @param str A string for which is_valid_number is true
  */
@@ -255,7 +260,7 @@ std::string expand_exponent(const std::string& str)
     digits.erase(0, first);
     const long long leading = static_cast<long long>(point) - static_cast<long long>(first);
 
-    // An exponent this long cannot stay within max_expanded_digits.
+    // An exponent this long cannot stay within kMaxExpandedDigits.
     std::string exponent = str.substr(exp_pos + 1);
     const bool exponent_negative = (exponent[0] == '-');
     if ((exponent[0] == '-') || (exponent[0] == '+')) {
@@ -263,16 +268,16 @@ std::string expand_exponent(const std::string& str)
     }
     exponent.erase(0, std::min(exponent.find_first_not_of('0'), exponent.length()));
     if (exponent.length() > 9) {
-        return NAN_VALUE;
+        return kNanValue;
     }
     const long long shift = exponent.empty() ? 0 : std::stoll(exponent);
 
     // Digits before the decimal point once the exponent is applied.
     const long long integer_digits = leading + (exponent_negative ? -shift : shift);
-    const long long length = static_cast<long long>(digits.length());
+    const auto length = static_cast<long long>(digits.length());
     const long long total = (integer_digits <= 0) ? (1 - integer_digits + length) : std::max(integer_digits, length);
-    if (total > static_cast<long long>(std::max(max_expanded_digits, written_digits))) {
-        return NAN_VALUE;
+    if (total > static_cast<long long>(std::max(kMaxExpandedDigits, written_digits))) {
+        return kNanValue;
     }
 
     std::string result;
@@ -294,17 +299,17 @@ std::string expand_exponent(const std::string& str)
  * and trailing zeros of the fraction, supplies "0" for an empty integer part,
  * and writes zero without a sign. Equal values therefore have equal text.
  * Every string that is not a number, or whose exponent expands beyond
- * max_expanded_digits, becomes the one NaN.
+ * kMaxExpandedDigits, becomes the one NaN.
  */
 std::string canonical_text(const std::string& str)
 {
     if (! is_valid_number(str)) {
-        return NAN_VALUE;
+        return kNanValue;
     }
 
     const std::string expanded = expand_exponent(str);
-    if (expanded == NAN_VALUE) {
-        return NAN_VALUE;
+    if (expanded == kNanValue) {
+        return kNanValue;
     }
 
     const bool negative = (expanded[0] == '-');
@@ -322,7 +327,11 @@ std::string canonical_text(const std::string& str)
     const size_t last = fraction.find_last_not_of('0');
     fraction.erase((last == std::string::npos) ? 0 : (last + 1));
 
-    const std::string result = fraction.empty() ? integer : (integer + "." + fraction);
+    std::string result = integer;
+    if (! fraction.empty()) {
+        result += '.';
+        result += fraction;
+    }
     return (negative && (result != "0")) ? ("-" + result) : result;
 }
 
@@ -352,9 +361,9 @@ int compare_numbers(std::string_view a, std::string_view b)
     int cmp = 0;
     if (a_int.size() != b_int.size()) {
         cmp = (a_int.size() < b_int.size()) ? -1 : 1;
-    } else if (int c = a_int.compare(b_int); c != 0) {
+    } else if (const int c = a_int.compare(b_int); c != 0) {
         cmp = (c < 0) ? -1 : 1;
-    } else if (int c = a.substr(a_dot).compare(b.substr(b_dot)); c != 0) {
+    } else if (const int c = a.substr(a_dot).compare(b.substr(b_dot)); c != 0) {
         cmp = (c < 0) ? -1 : 1;
     }
 
@@ -362,17 +371,18 @@ int compare_numbers(std::string_view a, std::string_view b)
 }
 
 // Parse canonical number text into integer and fractional parts
-struct NumberParts {
+struct number_parts {
     bool negative;
     std::string integer;
     std::string fractional;
 
-    NumberParts(const std::string& num)
+    explicit number_parts(const std::string& num)
+        : negative(num[0] == '-')
     {
-        negative = (num[0] == '-');
-        std::string abs_num = negative ? num.substr(1) : num;
 
-        size_t dot_pos = abs_num.find('.');
+        const std::string abs_num = negative ? num.substr(1) : num;
+
+        const size_t dot_pos = abs_num.find('.');
         if (dot_pos == std::string::npos) {
             integer = abs_num;
             fractional = "";
@@ -386,27 +396,27 @@ struct NumberParts {
 // Add two positive number strings (supports decimals)
 std::string add_positive_numbers(const std::string& a, const std::string& b)
 {
-    NumberParts pa(a);
-    NumberParts pb(b);
+    number_parts pa(a);
+    number_parts pb(b);
 
     // Make fractional parts same length
-    size_t max_frac = std::max(pa.fractional.length(), pb.fractional.length());
+    const size_t max_frac = std::max(pa.fractional.length(), pb.fractional.length());
     pa.fractional.resize(max_frac, '0');
     pb.fractional.resize(max_frac, '0');
 
     // Add fractional parts
     std::string result_frac;
     int carry = 0;
-    for (int i = (max_frac - 1); i >= 0; i--) {
-        int sum = (carry + (pa.fractional[i] - '0') + (pb.fractional[i] - '0'));
+    for (int i = (static_cast<int>(max_frac) - 1); i >= 0; i--) {
+        const int sum = (carry + (pa.fractional[i] - '0') + (pb.fractional[i] - '0'));
         carry = sum / 10;
-        result_frac = char('0' + sum % 10) + result_frac;
+        result_frac.insert(result_frac.begin(), char('0' + sum % 10));
     }
 
     // Add integer parts
     std::string result_int;
-    int i = (pa.integer.length() - 1);
-    int j = (pb.integer.length() - 1);
+    int i = (static_cast<int>(pa.integer.length()) - 1);
+    int j = (static_cast<int>(pb.integer.length()) - 1);
 
     while ((i >= 0) || (j >= 0) || (carry > 0)) {
         int sum = carry;
@@ -418,7 +428,7 @@ std::string add_positive_numbers(const std::string& a, const std::string& b)
         }
 
         carry = sum / 10;
-        result_int = char('0' + sum % 10) + result_int;
+        result_int.insert(result_int.begin(), char('0' + sum % 10));
     }
 
     // Combine result
@@ -439,18 +449,18 @@ std::string add_positive_numbers(const std::string& a, const std::string& b)
 // Subtract two positive number strings (a >= b, supports decimals)
 std::string subtract_positive_numbers(const std::string& a, const std::string& b)
 {
-    NumberParts pa(a);
-    NumberParts pb(b);
+    number_parts pa(a);
+    number_parts pb(b);
 
     // Make fractional parts same length
-    size_t max_frac = std::max(pa.fractional.length(), pb.fractional.length());
+    const size_t max_frac = std::max(pa.fractional.length(), pb.fractional.length());
     pa.fractional.resize(max_frac, '0');
     pb.fractional.resize(max_frac, '0');
 
     // Subtract fractional parts
     std::string result_frac;
     int borrow = 0;
-    for (int i = (max_frac - 1); i >= 0; i--) {
+    for (int i = (static_cast<int>(max_frac) - 1); i >= 0; i--) {
         int diff = ((pa.fractional[i] - '0') - (pb.fractional[i] - '0') - borrow);
         if (diff < 0) {
             diff += 10;
@@ -458,13 +468,13 @@ std::string subtract_positive_numbers(const std::string& a, const std::string& b
         } else {
             borrow = 0;
         }
-        result_frac = char('0' + diff) + result_frac;
+        result_frac.insert(result_frac.begin(), char('0' + diff));
     }
 
     // Subtract integer parts
     std::string result_int;
-    int i = (pa.integer.length() - 1);
-    int j = (pb.integer.length() - 1);
+    int i = (static_cast<int>(pa.integer.length()) - 1);
+    int j = (static_cast<int>(pb.integer.length()) - 1);
 
     while (i >= 0) {
         int diff = ((pa.integer[i] - '0') - borrow);
@@ -479,7 +489,7 @@ std::string subtract_positive_numbers(const std::string& a, const std::string& b
             borrow = 0;
         }
 
-        result_int = char('0' + diff) + result_int;
+        result_int.insert(result_int.begin(), char('0' + diff));
         i--;
     }
 
@@ -501,13 +511,13 @@ std::string subtract_positive_numbers(const std::string& a, const std::string& b
 // Multiply two positive number strings (supports decimals)
 std::string multiply_positive_numbers(const std::string& a, const std::string& b)
 {
-    NumberParts pa(a);
-    NumberParts pb(b);
+    const number_parts pa(a);
+    const number_parts pb(b);
 
     // Convert to pure integers by combining integer and fractional parts
     std::string num_a = pa.integer + pa.fractional;
     std::string num_b = pb.integer + pb.fractional;
-    int total_decimal_places = (pa.fractional.length() + pb.fractional.length());
+    const int total_decimal_places = static_cast<int>(pa.fractional.length() + pb.fractional.length());
 
     // Multiply as integers
     if (num_a == "0" || num_b == "0") {
@@ -516,14 +526,15 @@ std::string multiply_positive_numbers(const std::string& a, const std::string& b
 
     std::string result(num_a.length() + num_b.length(), '0');
 
-    for (int i = (num_a.length() - 1); i >= 0; i--) {
-        for (int j = (num_b.length() - 1); j >= 0; j--) {
-            int mul = ((num_a[i] - '0') * (num_b[j] - '0'));
-            int p1 = (i + j), p2 = (i + j + 1);
-            int sum = (mul + (result[p2] - '0'));
+    for (int i = (static_cast<int>(num_a.length()) - 1); i >= 0; i--) {
+        for (int j = (static_cast<int>(num_b.length()) - 1); j >= 0; j--) {
+            const int mul = ((num_a[i] - '0') * (num_b[j] - '0'));
+            const int p1 = (i + j);
+            const int p2 = (i + j + 1);
+            const int sum = (mul + (result[p2] - '0'));
 
             result[p2] = char('0' + sum % 10);
-            result[p1] += sum / 10;
+            result[p1] = static_cast<char>(result[p1] + (sum / 10));
         }
     }
 
@@ -538,12 +549,12 @@ std::string multiply_positive_numbers(const std::string& a, const std::string& b
     if (total_decimal_places > 0) {
         if (result.length() <= static_cast<size_t>(total_decimal_places)) {
             // Need to pad with leading zeros
-            result = std::string(static_cast<size_t>(total_decimal_places) - result.length() + 1, '0') + result;
+            result.insert(0, static_cast<size_t>(total_decimal_places) - result.length() + 1, '0');
         }
 
-        size_t decimal_pos = (result.length() - static_cast<size_t>(total_decimal_places));
+        const size_t decimal_pos = (result.length() - static_cast<size_t>(total_decimal_places));
         if (decimal_pos == 0) {
-            result = "0." + result;
+            result.insert(0, "0.");
         } else {
             result = result.substr(0, decimal_pos) + "." + result.substr(decimal_pos);
         }
@@ -557,7 +568,7 @@ std::string divide_exactly(const std::string& digits, int divisor)
 {
     std::string result;
     int carry = 0;
-    for (char c : digits) {
+    for (const char c : digits) {
         const int current = (carry * 10) + (c - '0');
         result += static_cast<char>('0' + (current / divisor));
         carry = current % divisor;
@@ -570,8 +581,12 @@ std::string divide_exactly(const std::string& digits, int divisor)
 bool is_multiple_of(const std::string& digits, const std::string& divisor)
 {
     std::string remainder = "0";
-    for (char digit : digits) {
-        remainder = (remainder == "0") ? std::string(1, digit) : (remainder + digit);
+    for (const char digit : digits) {
+        if (remainder == "0") {
+            remainder.assign(1, digit);
+        } else {
+            remainder += digit;
+        }
         while (compare_numbers(remainder, divisor) >= 0) {
             remainder = subtract_positive_numbers(remainder, divisor);
         }
@@ -580,21 +595,21 @@ bool is_multiple_of(const std::string& digits, const std::string& divisor)
 }
 
 // Significant digits a quotient that does not terminate, or whose exact form
-// exceeds max_expanded_digits, keeps, as IEEE decimal128 does; the digits
+// exceeds kMaxExpandedDigits, keeps, as IEEE decimal128 does; the digits
 // after them are truncated.
-constexpr std::size_t quotient_significant_digits = 34;
+constexpr std::size_t kQuotientSignificantDigits = 34;
 
 // Divide two positive number strings (supports decimals). A quotient that
-// terminates within max_expanded_digits digits is exact. Any other keeps
+// terminates within kMaxExpandedDigits digits is exact. Any other keeps
 // significant_digits significant digits, and 0 gives integer division.
-std::string divide_positive_numbers(const std::string& a, const std::string& b, std::size_t significant_digits = quotient_significant_digits)
+std::string divide_positive_numbers(const std::string& a, const std::string& b, std::size_t significant_digits = kQuotientSignificantDigits)
 {
     if (b == "0") {
-        return NAN_VALUE;
+        return kNanValue;
     }
 
-    NumberParts pa(a);
-    NumberParts pb(b);
+    number_parts pa(a);
+    number_parts pb(b);
 
     // Scaling both operands by the same power of ten leaves the quotient
     // unchanged, so padding the shorter fraction removes the need to move
@@ -604,7 +619,7 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     pb.fractional.resize(scale, '0');
 
     // Convert to pure integers for division algorithm
-    std::string dividend = pa.integer + pa.fractional;
+    const std::string dividend = pa.integer + pa.fractional;
     std::string divisor = pb.integer + pb.fractional;
 
     // Remove leading zeros from divisor
@@ -613,7 +628,7 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     }
 
     if (divisor == "0") {
-        return NAN_VALUE;
+        return kNanValue;
     }
 
     // Perform long division
@@ -621,8 +636,8 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     std::string remainder = "0";
 
     // Integer division first
-    for (char digit : dividend) {
-        remainder = remainder + digit;
+    for (const char digit : dividend) {
+        remainder += digit;
 
         // Remove leading zeros from remainder
         while ((remainder.length() > 1) && (remainder[0] == '0')) {
@@ -638,7 +653,7 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
             count++;
         }
 
-        quotient = quotient + std::to_string(count);
+        quotient += std::to_string(count);
         remainder = temp_remainder;
     }
 
@@ -650,7 +665,7 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     // The quotient terminates when the divisor without its factors 2 and 5
     // divides the dividend, and then needs as many fraction digits as the
     // larger of their exponents. An exact quotient longer than
-    // max_expanded_digits is treated as one that does not terminate.
+    // kMaxExpandedDigits is treated as one that does not terminate.
     bool terminates = (remainder == "0");
     std::size_t fraction_digits = 0;
     if ((! terminates) && (significant_digits > 0)) {
@@ -666,14 +681,14 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
             ++fives;
         }
         fraction_digits = std::max(twos, fives);
-        terminates = ((quotient.length() + fraction_digits) <= max_expanded_digits) && is_multiple_of(dividend, rest);
+        terminates = ((quotient.length() + fraction_digits) <= kMaxExpandedDigits) && is_multiple_of(dividend, rest);
     }
 
     // Zeros before the first non-zero digit are not significant.
-    std::string decimal_part = "";
+    std::string decimal_part;
     std::size_t significant = (quotient == "0") ? 0 : quotient.length();
     while ((remainder != "0") && (terminates ? (decimal_part.length() < fraction_digits) : (significant < significant_digits))) {
-        remainder = remainder + "0";  // Add a zero for next decimal place
+        remainder += "0";  // Add a zero for next decimal place
 
         int count = 0;
         std::string temp_remainder = remainder;
@@ -683,7 +698,7 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
             count++;
         }
 
-        decimal_part = decimal_part + std::to_string(count);
+        decimal_part += std::to_string(count);
         remainder = temp_remainder;
         if ((significant > 0) || (count != 0)) {
             significant++;
@@ -706,7 +721,8 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
             decimal_part.pop_back();
         }
         if (! decimal_part.empty()) {
-            result = result + "." + decimal_part;
+            result += '.';
+            result += decimal_part;
         }
     }
 
@@ -717,85 +733,81 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
 std::string modulo_positive_numbers(const std::string& a, const std::string& b)
 {
     if (b == "0") {
-        return NAN_VALUE;
+        return kNanValue;
     }
 
     // For modulo, we need integer division (floor division)
     std::string quotient = divide_positive_numbers(a, b, 0);  // Integer division
 
     // Handle case where quotient might have decimal (shouldn't happen with precision 0, but safety check)
-    size_t dot_pos = quotient.find('.');
+    const size_t dot_pos = quotient.find('.');
     if (dot_pos != std::string::npos) {
         quotient = quotient.substr(0, dot_pos);  // Take only integer part
     }
 
     // Calculate b * quotient
-    std::string product = multiply_positive_numbers(b, quotient);
+    const std::string product = multiply_positive_numbers(b, quotient);
 
     // Calculate a - (b * quotient)
-    std::string result = subtract_positive_numbers(a, product);
+    const std::string result = subtract_positive_numbers(a, product);
 
     return canonical_text(result);
 }
 
-// Perform string-based arithmetic on stored text (canonical or NAN_VALUE)
+// Perform string-based arithmetic on stored text (canonical or kNanValue)
 std::string perform_arithmetic(const std::string& na, const std::string& nb, char operation)
 {
-    if ((na == NAN_VALUE) || (nb == NAN_VALUE)) {
-        return NAN_VALUE;
+    if ((na == kNanValue) || (nb == kNanValue)) {
+        return kNanValue;
     }
 
-    bool a_neg = (na[0] == '-');
-    bool b_neg = (nb[0] == '-');
+    const bool a_neg = (na[0] == '-');
+    const bool b_neg = (nb[0] == '-');
 
-    std::string a_abs = a_neg ? na.substr(1) : na;
-    std::string b_abs = b_neg ? nb.substr(1) : nb;
+    const std::string a_abs = a_neg ? na.substr(1) : na;
+    const std::string b_abs = b_neg ? nb.substr(1) : nb;
 
     switch (operation) {
     case '+': {
         if (a_neg == b_neg) {
             // Same sign: add absolute values
-            std::string result = add_positive_numbers(a_abs, b_abs);
+            const std::string result = add_positive_numbers(a_abs, b_abs);
             return a_neg ? "-" + result : result;
-        } else {
-            // Different signs: subtract smaller from larger
-            int cmp = compare_numbers(a_abs, b_abs);
-            if (cmp == 0) {
-                return "0";
-            }
-
-            if (cmp > 0) {
-                std::string result = subtract_positive_numbers(a_abs, b_abs);
-                return a_neg ? "-" + result : result;
-            } else {
-                std::string result = subtract_positive_numbers(b_abs, a_abs);
-                return b_neg ? "-" + result : result;
-            }
         }
+        // Different signs: subtract smaller from larger
+        const int cmp = compare_numbers(a_abs, b_abs);
+        if (cmp == 0) {
+            return "0";
+        }
+
+        if (cmp > 0) {
+            const std::string result = subtract_positive_numbers(a_abs, b_abs);
+            return a_neg ? "-" + result : result;
+        }
+        const std::string result = subtract_positive_numbers(b_abs, a_abs);
+        return b_neg ? "-" + result : result;
     }
     case '-': {
         if (a_neg != b_neg) {
             // Different signs: add absolute values
-            std::string result = add_positive_numbers(a_abs, b_abs);
+            const std::string result = add_positive_numbers(a_abs, b_abs);
             return a_neg ? "-" + result : result;
-        } else {
-            // Same signs: subtract
-            int cmp = compare_numbers(a_abs, b_abs);
-            if (cmp == 0) {
-                return "0";
-            }
-
-            if (cmp > 0) {
-                std::string result = subtract_positive_numbers(a_abs, b_abs);
-                return a_neg ? "-" + result : result;
-            } else {
-                std::string result = subtract_positive_numbers(b_abs, a_abs);
-                return a_neg ? result : "-" + result;
-            }
         }
+        // Same signs: subtract
+        const int cmp = compare_numbers(a_abs, b_abs);
+        if (cmp == 0) {
+            return "0";
+        }
+
+        if (cmp > 0) {
+            const std::string result = subtract_positive_numbers(a_abs, b_abs);
+            return a_neg ? "-" + result : result;
+        }
+        const std::string result = subtract_positive_numbers(b_abs, a_abs);
+        return a_neg ? result : "-" + result;
     }
     case '*': {
-        std::string result = multiply_positive_numbers(a_abs, b_abs);
+        const std::string result = multiply_positive_numbers(a_abs, b_abs);
         if (result == "0") {
             return "0";
         }
@@ -803,40 +815,40 @@ std::string perform_arithmetic(const std::string& na, const std::string& nb, cha
     }
     case '/': {
         if (nb == "0") {
-            return NAN_VALUE;
+            return kNanValue;
         }
-        std::string result = divide_positive_numbers(a_abs, b_abs);
-        if (result == NAN_VALUE) {
-            return NAN_VALUE;
+        const std::string result = divide_positive_numbers(a_abs, b_abs);
+        if (result == kNanValue) {
+            return kNanValue;
         }
         return (a_neg != b_neg) ? "-" + result : result;
     }
     case '%': {
         // Both are in canonical form, so a decimal point means a fraction.
         if ((nb == "0") || (na.find('.') != std::string::npos) || (nb.find('.') != std::string::npos)) {
-            return NAN_VALUE;
+            return kNanValue;
         }
-        std::string result = modulo_positive_numbers(a_abs, b_abs);
-        if (result == NAN_VALUE) {
-            return NAN_VALUE;
+        const std::string result = modulo_positive_numbers(a_abs, b_abs);
+        if (result == kNanValue) {
+            return kNanValue;
         }
         // For modulo, result has same sign as dividend (a)
         return a_neg ? "-" + result : result;
     }
     default:
-        return NAN_VALUE;
+        return kNanValue;
     }
 }
 }  // namespace
 
 class number::storage {
 public:
-    // Holds only the canonical form or NAN_VALUE.
+    // Holds only the canonical form or kNanValue.
     std::string number{ "0" };
     bool floating_point = false;
 
     storage() = default;
-    storage(const std::string& s)
+    explicit storage(const std::string& s)
         : number(canonical_text(s))
         , floating_point(is_written_as_floating_point(s))
     {
@@ -865,17 +877,17 @@ number::number()
 {
 }
 
-number::number(const number& n)
-    : _store(std::make_unique<storage>(*(n._store)))
+number::number(const number& other)
+    : _store(std::make_unique<storage>(*(other._store)))
 {
 }
 
 // The accessors dereference _store without checking, so a moved-from number
 // keeps an empty storage rather than a null one.
-number::number(number&& n) noexcept
-    : _store(std::move(n._store))
+number::number(number&& other) noexcept
+    : _store(std::move(other._store))
 {
-    n._store = std::make_unique<storage>();
+    other._store = std::make_unique<storage>();
 }
 
 number::number(const char* s)
@@ -897,7 +909,7 @@ number::~number() = default;
 
 bool number::is_nan() const
 {
-    return (_store->number == NAN_VALUE);
+    return (_store->number == kNanValue);
 }
 
 bool number::is_integer() const
@@ -910,16 +922,16 @@ bool number::is_floating_point() const
     return (! is_nan()) && _store->floating_point;
 }
 
-bool number::equals(const number& n) const
+bool number::equals(const number& other) const
 {
-    return (compare(n) == std::weak_ordering::equivalent);
+    return (compare(other) == std::weak_ordering::equivalent);
 }
 
-std::weak_ordering number::compare(const number& n) const noexcept
+std::weak_ordering number::compare(const number& other) const noexcept
 {
     // Handle invalid numbers
     const bool valid1 = is_valid_number(_store->number);
-    const bool valid2 = is_valid_number(n._store->number);
+    const bool valid2 = is_valid_number(other._store->number);
 
     // NaN is one value, below every number.
     if ((! valid1) || (! valid2)) {
@@ -930,7 +942,7 @@ std::weak_ordering number::compare(const number& n) const noexcept
     }
 
     // Both are valid numbers
-    int cmp = compare_numbers(_store->number, n._store->number);
+    const int cmp = compare_numbers(_store->number, other._store->number);
     if (cmp < 0) {
         return std::weak_ordering::less;
     }
@@ -940,38 +952,38 @@ std::weak_ordering number::compare(const number& n) const noexcept
     return std::weak_ordering::equivalent;
 }
 
-bool number::operator==(const number& n) const
+bool number::operator==(const number& other) const
 {
-    return equals(n);
+    return equals(other);
 }
 
-bool number::operator!=(const number& n) const
+bool number::operator!=(const number& other) const
 {
-    return (! equals(n));
+    return (! equals(other));
 }
 
-std::weak_ordering number::operator<=>(const number& n) const noexcept
+std::weak_ordering number::operator<=>(const number& other) const noexcept
 {
-    return compare(n);
+    return compare(other);
 }
 
-number& number::operator=(const number& n)
+number& number::operator=(const number& other)
 {
-    _store->number = n._store->number;
-    _store->floating_point = n._store->floating_point;
+    _store->number = other._store->number;
+    _store->floating_point = other._store->floating_point;
     return *this;
 }
 
-number& number::operator=(number&& n) noexcept
+number& number::operator=(number&& other) noexcept
 {
-    if (this != &n) {
+    if (this != &other) {
         // Handing our storage to the source keeps both usable without
         // allocating. Swapping with a new zero releases the digits that
         // storage was carrying, which assigning would leave held.
-        _store.swap(n._store);
+        _store.swap(other._store);
         storage zero;
-        n._store->number.swap(zero.number);
-        n._store->floating_point = false;
+        other._store->number.swap(zero.number);
+        other._store->floating_point = false;
     }
     return *this;
 }
@@ -1080,7 +1092,7 @@ number& number::operator%=(const number& other)
 // Static NaN accessor
 number number::nan()
 {
-    return number{ NAN_VALUE };
+    return number{ kNanValue };
 }
 
 // Stream output operator

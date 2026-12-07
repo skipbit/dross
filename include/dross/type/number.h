@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <charconv>
 #include <compare>
 #include <iostream>
@@ -146,7 +147,7 @@ public:
      * NaN results from invalid operations like division by zero,
      * invalid string parsing, or arithmetic errors.
      */
-    bool is_nan() const;
+    [[nodiscard]] bool is_nan() const;
 
     /**
      * @brief Check if this number represents an integer value.
@@ -154,7 +155,7 @@ public:
      *
      * Returns false for NaN values.
      */
-    bool is_integer() const;
+    [[nodiscard]] bool is_integer() const;
 
     /**
      * @brief Check if this number was made as a floating-point number.
@@ -167,7 +168,7 @@ public:
      * 1.0 is both. Comparisons ignore it.
      * Returns false for NaN values.
      */
-    bool is_floating_point() const;
+    [[nodiscard]] bool is_floating_point() const;
 
     /**
      * @brief Test equality with another number.
@@ -176,7 +177,7 @@ public:
      *
      * NaN is one value: every NaN equals every other NaN and no number.
      */
-    bool equals(const number& other) const;
+    [[nodiscard]] bool equals(const number& other) const;
 
     /**
      * @brief Test equality with an arithmetic value.
@@ -184,7 +185,7 @@ public:
      * @return true if this number equals the arithmetic value, false otherwise
      */
     template <number_type T>
-    bool equals(const T n) const
+    [[nodiscard]] bool equals(const T n) const
     {
         return equals(number(n));
     }
@@ -198,7 +199,7 @@ public:
      * can be sorted and used as keys. Numbers of the same value are
      * equivalent whether or not they are floating point.
      */
-    std::weak_ordering compare(const number& other) const noexcept;
+    [[nodiscard]] std::weak_ordering compare(const number& other) const noexcept;
 
     /**
      * @brief Three-way comparison with an arithmetic value.
@@ -206,7 +207,7 @@ public:
      * @return std::weak_ordering result (less, equivalent or greater)
      */
     template <number_type T>
-    std::weak_ordering compare(const T n) const noexcept
+    [[nodiscard]] std::weak_ordering compare(const T n) const noexcept
     {
         return compare(number(n));
     }
@@ -307,7 +308,8 @@ public:
     template <number_type T>
     number& operator=(const T n)
     {
-        return operator=(number(n));
+        operator=(number(n));
+        return *this;
     }
 
     /**
@@ -445,15 +447,15 @@ public:
 private:
     number(const std::string& text, bool floating_point);
 
-    number calculate(const number& other, char op) const;
+    [[nodiscard]] number calculate(const number& other, char op) const;
 
     template <number_type T>
     static std::string arithmetic_text(const T n)
     {
         if constexpr (std::is_floating_point_v<T>) {
-            char buffer[64];
-            const auto written = std::to_chars(buffer, buffer + sizeof(buffer), n);
-            return (written.ec == std::errc{}) ? std::string(buffer, written.ptr) : std::string();
+            std::array<char, 64> buffer{};
+            const auto written = std::to_chars(buffer.data(), buffer.data() + buffer.size(), n);
+            return (written.ec == std::errc{}) ? std::string(buffer.data(), written.ptr) : std::string();
         } else {
             return std::to_string(n);
         }

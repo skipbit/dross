@@ -109,19 +109,19 @@ public:
          * @brief Get the year component.
          * @return Year (e.g., 2024)
          */
-        int year() const noexcept;
+        [[nodiscard]] int year() const noexcept;
 
         /**
          * @brief Get the month component.
          * @return Month (1-12)
          */
-        int month() const noexcept;
+        [[nodiscard]] int month() const noexcept;
 
         /**
          * @brief Get the day component.
          * @return Day of month (1-31)
          */
-        int day() const noexcept;
+        [[nodiscard]] int day() const noexcept;
 
         /**
          * @brief Implicit conversion to std::string in ISO 8601 format.
@@ -177,25 +177,25 @@ public:
          * @brief Get the hour component.
          * @return Hour (0-23)
          */
-        int hour() const noexcept;
+        [[nodiscard]] int hour() const noexcept;
 
         /**
          * @brief Get the minute component.
          * @return Minute (0-59)
          */
-        int minute() const noexcept;
+        [[nodiscard]] int minute() const noexcept;
 
         /**
          * @brief Get the second component.
          * @return Second (0-59)
          */
-        int second() const noexcept;
+        [[nodiscard]] int second() const noexcept;
 
         /**
          * @brief Get the total seconds since midnight.
          * @return Seconds since 00:00:00
          */
-        int total_seconds() const noexcept;
+        [[nodiscard]] int total_seconds() const noexcept;
 
         /**
          * @brief Implicit conversion to std::string in ISO 8601 format.
@@ -207,7 +207,7 @@ public:
          * @brief Conversion to std::chrono::hh_mm_ss.
          * @return The hh_mm_ss representation
          */
-        std::chrono::hh_mm_ss<std::chrono::nanoseconds> to_hh_mm_ss() const noexcept;
+        [[nodiscard]] std::chrono::hh_mm_ss<std::chrono::nanoseconds> to_hh_mm_ss() const noexcept;
 
         /**
          * @brief Three-way comparison operator.
@@ -346,7 +346,7 @@ public:
      * side of 1970 where its duration counts nanoseconds, and so does a
      * difference between two timestamps: see duration_since().
      */
-    std::optional<std::chrono::system_clock::time_point> to_time_point() const noexcept;
+    [[nodiscard]] std::optional<std::chrono::system_clock::time_point> to_time_point() const noexcept;
 
     /**
      * @brief Implicit conversion to std::chrono::system_clock::time_point.
@@ -446,7 +446,7 @@ public:
      * The years are those parsing accepts and the string writes, so the
      * result always reads back.
      */
-    std::optional<timestamp> add(std::chrono::seconds duration) const;
+    [[nodiscard]] std::optional<timestamp> add(std::chrono::seconds duration) const;
 
     /**
      * @brief Subtract a duration, reporting a result outside the years 0 to
@@ -456,7 +456,7 @@ public:
      * @return The timestamp with the duration subtracted, or nullopt if its
      *         year, in this timestamp's offset, is outside 0 to 9999
      */
-    std::optional<timestamp> subtract(std::chrono::seconds duration) const;
+    [[nodiscard]] std::optional<timestamp> subtract(std::chrono::seconds duration) const;
 
     /**
      * @brief Calculate the duration from another timestamp, reporting one
@@ -470,7 +470,7 @@ public:
      * nanoseconds. A conversion to time_point rounds down instead, so
      * subtracting the converted time points can differ by a tick.
      */
-    std::optional<std::chrono::system_clock::duration> duration_since(const timestamp& other) const noexcept;
+    [[nodiscard]] std::optional<std::chrono::system_clock::duration> duration_since(const timestamp& other) const noexcept;
 
     /**
      * @brief Calculate the duration between two timestamps.
@@ -490,7 +490,7 @@ public:
      * @param fmt The format to use
      * @return Formatted string representation
      */
-    std::string format(format_type fmt = format_type::iso8601) const;
+    [[nodiscard]] std::string format(format_type fmt = format_type::iso8601) const;
 
     /**
      * @brief Format the timestamp using custom format string.
@@ -500,25 +500,25 @@ public:
      * %Y and %F write the year as the ISO 8601 form does: in four digits, so
      * the year 999 is "0999". The other conversions are those of std::put_time.
      */
-    std::string format(const std::string& custom_format) const;
+    [[nodiscard]] std::string format(const std::string& custom_format) const;
 
     /**
      * @brief Get the date component.
      * @return Reference to the date part
      */
-    const date_part& date() const noexcept;
+    [[nodiscard]] const date_part& date() const noexcept;
 
     /**
      * @brief Get the time component.
      * @return Reference to the time part (always present, defaults to 00:00:00)
      */
-    const time_part& time() const noexcept;
+    [[nodiscard]] const time_part& time() const noexcept;
 
     /**
      * @brief Get the timezone information.
      * @return Reference to the timezone (always present, defaults to UTC)
      */
-    const dross::timezone& timezone() const noexcept;
+    [[nodiscard]] const dross::timezone& timezone() const noexcept;
 
 private:
     // The two 4-byte members side by side keep this to 16 bytes.
@@ -527,12 +527,12 @@ private:
     time_part _time;
 
     // Wall-clock seconds since the epoch, before the offset is applied.
-    std::chrono::sys_seconds local_seconds() const noexcept;
+    [[nodiscard]] std::chrono::sys_seconds local_seconds() const noexcept;
 
-    std::chrono::nanoseconds subseconds() const noexcept;
+    [[nodiscard]] std::chrono::nanoseconds subseconds() const noexcept;
 
     // The instant in UTC, kept in seconds so that no year from 0 to 9999 overflows.
-    std::pair<std::chrono::sys_seconds, std::chrono::nanoseconds> instant() const noexcept;
+    [[nodiscard]] std::pair<std::chrono::sys_seconds, std::chrono::nanoseconds> instant() const noexcept;
 
     // Splits wall-clock seconds and a fraction into the date and time parts.
     void set_local(std::chrono::sys_seconds local, std::chrono::nanoseconds subseconds);
@@ -540,7 +540,7 @@ private:
     /**
      * @brief Private helper method for ISO 8601 formatting.
      */
-    std::string format_iso8601() const;
+    [[nodiscard]] std::string format_iso8601() const;
 };
 
 /**
