@@ -99,16 +99,29 @@ public:
     /**
      * @brief Construct from native bool.
      * @param value The boolean value
+     *
+     * Only bool itself is accepted, so a C string or an integer is read
+     * only through the explicit constructors below.
      */
-    boolean(bool value);
+    template <std::same_as<bool> B>
+    boolean(const B value)
+        : boolean(value, from_bool{})
+    {
+    }
 
     /**
      * @brief Construct from integer.
      * @param value The integer value (0 = false, non-zero = true)
      *
      * Follows C++ convention where 0 is false and any non-zero value is true.
+     * Any integer type is read whole, and a floating-point number is refused.
      */
-    boolean(int value);
+    template <std::integral I>
+        requires(! std::same_as<I, bool>)
+    explicit boolean(const I value)
+        : boolean(value != 0, from_bool{})
+    {
+    }
 
     /**
      * @brief Construct from string.
@@ -118,7 +131,7 @@ public:
      * Also accepts "1" for true and "0" for false.
      * Any other string value results in false.
      */
-    boolean(const std::string& str);
+    explicit boolean(const std::string& str);
 
     /**
      * @brief Construct from C-style string.
@@ -126,7 +139,7 @@ public:
      *
      * Same parsing rules as std::string constructor.
      */
-    boolean(const char* str);
+    explicit boolean(const char* str);
 
     /**
      * @brief Refuses a pointer other than a C string.
@@ -291,7 +304,7 @@ public:
      *
      * Allows boolean to be used directly in conditional contexts.
      */
-    operator bool() const;
+    explicit operator bool() const;
 
     /**
      * @brief Convert to string.
@@ -301,23 +314,10 @@ public:
      */
     operator std::string() const;
 
-    /**
-     * @brief Create a true boolean value.
-     * @return A boolean representing true
-     *
-     * Factory method for creating true values.
-     */
-    static boolean T();
-
-    /**
-     * @brief Create a false boolean value.
-     * @return A boolean representing false
-     *
-     * Factory method for creating false values.
-     */
-    static boolean F();
-
 private:
+    struct from_bool { };
+    boolean(bool value, from_bool);
+
     class storage;
     std::unique_ptr<storage> _store;
 };

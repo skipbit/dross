@@ -451,6 +451,41 @@ TEST(dictionary_test, iterators_assign_and_post_increment)
     EXPECT_EQ(dross::dictionary::const_iterator(), dross::dictionary::const_iterator());
 }
 
+static_assert(std::is_nothrow_move_constructible_v<dross::dictionary::iterator>);
+static_assert(std::is_nothrow_move_assignable_v<dross::dictionary::iterator>);
+static_assert(std::is_nothrow_move_constructible_v<dross::dictionary::const_iterator>);
+static_assert(std::is_nothrow_move_assignable_v<dross::dictionary::const_iterator>);
+
+// A moved-from iterator stays usable: the move constructor leaves it
+// default-constructed, and the move assignment leaves the target's position.
+TEST(dictionary_test, moved_from_iterators_stay_usable)
+{
+    dross::dictionary d;
+    d["a"] = dross::value(1);
+    d["b"] = dross::value(2);
+
+    auto source = std::next(d.begin());
+    const auto moved(std::move(source));
+    EXPECT_EQ((*moved).first, "b");
+    EXPECT_EQ(source, dross::dictionary::iterator());
+    source = d.begin();
+    auto target = d.end();
+    target = std::move(source);
+    EXPECT_EQ(target, d.begin());
+    EXPECT_EQ(source, d.end());
+
+    const dross::dictionary& c = d;
+    auto csource = std::next(c.begin());
+    const auto cmoved(std::move(csource));
+    EXPECT_EQ(cmoved, std::next(c.begin()));
+    EXPECT_EQ(csource, dross::dictionary::const_iterator());
+    csource = c.begin();
+    auto ctarget = c.end();
+    ctarget = std::move(csource);
+    EXPECT_EQ(ctarget, c.begin());
+    EXPECT_EQ(csource, c.end());
+}
+
 TEST(dictionary_test, ranges_algorithms_accept_a_dictionary)
 {
     dross::dictionary d;

@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <compare>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -82,7 +83,7 @@ public:
     /**
      * @brief Format options for timestamp string representation.
      */
-    enum class format_type {
+    enum class format_type : std::uint8_t {
         iso8601,  // ISO 8601 format: 2024-01-21T15:30:00+09:00
         rfc3339   // RFC 3339 format (essentially same as ISO 8601)
     };
@@ -168,11 +169,6 @@ public:
         explicit time_part(std::chrono::nanoseconds since_midnight);
 
     public:
-        /**
-         * @brief Static midnight constant.
-         */
-        static const time_part midnight;
-
         /**
          * @brief Get the hour component.
          * @return Hour (0-23)
@@ -297,7 +293,7 @@ public:
      *
      * Input that from_string() rejects results in epoch time.
      */
-    timestamp(const std::string& iso8601_str);
+    explicit timestamp(const std::string& iso8601_str);
 
     /**
      * @brief Construct from const char*.
@@ -305,7 +301,7 @@ public:
      *
      * Input that from_string() rejects results in epoch time.
      */
-    timestamp(const char* iso8601_str);
+    explicit timestamp(const char* iso8601_str);
 
     /**
      * @brief Construct from individual date and time components.

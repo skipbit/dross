@@ -364,6 +364,39 @@ TEST(array_test, iterators_assign_and_post_increment)
     EXPECT_EQ(dross::array::const_iterator(), dross::array::const_iterator());
 }
 
+static_assert(std::is_nothrow_move_constructible_v<dross::array::iterator>);
+static_assert(std::is_nothrow_move_assignable_v<dross::array::iterator>);
+static_assert(std::is_nothrow_move_constructible_v<dross::array::const_iterator>);
+static_assert(std::is_nothrow_move_assignable_v<dross::array::const_iterator>);
+
+// A moved-from iterator stays usable: the move constructor leaves it
+// default-constructed, and the move assignment leaves the target's position.
+TEST(array_test, moved_from_iterators_stay_usable)
+{
+    dross::array a{ 1, 2, 3 };
+
+    auto source = std::next(a.begin());
+    const auto moved(std::move(source));
+    EXPECT_EQ(*moved, dross::value(2));
+    EXPECT_EQ(source, dross::array::iterator());
+    source = a.begin();
+    auto target = a.end();
+    target = std::move(source);
+    EXPECT_EQ(target, a.begin());
+    EXPECT_EQ(source, a.end());
+
+    const dross::array& c = a;
+    auto csource = std::next(c.begin());
+    const auto cmoved(std::move(csource));
+    EXPECT_EQ(cmoved, std::next(c.begin()));
+    EXPECT_EQ(csource, dross::array::const_iterator());
+    csource = c.begin();
+    auto ctarget = c.end();
+    ctarget = std::move(csource);
+    EXPECT_EQ(ctarget, c.begin());
+    EXPECT_EQ(csource, c.end());
+}
+
 // =============================================================================
 // Range-based for Loop Tests
 // =============================================================================

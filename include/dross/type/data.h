@@ -295,13 +295,13 @@ public:
     operator std::string() const;
 
     /**
-     * @brief Implicit conversion to const uint8_t pointer.
+     * @brief Conversion to const uint8_t pointer.
      * @return Pointer to the underlying byte data
      *
      * Provides direct access to the raw byte data for performance-critical operations.
      * Returns nullptr if the data is empty.
      */
-    operator const uint8_t*() const noexcept;
+    explicit operator const uint8_t*() const noexcept;
 
     /**
      * @brief Get iterator to beginning.

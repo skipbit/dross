@@ -286,6 +286,13 @@ TEST(value_traits_test, errors_name_their_category)
     EXPECT_EQ(&dross::value_category(), &dross::make_error_code(dross::value_errc::kind_mismatch).category());
 }
 
+TEST(value_traits_test, a_code_outside_the_enumeration_is_unknown)
+{
+    EXPECT_EQ(dross::value_category().message(0), "unknown value error");
+    EXPECT_EQ(dross::value_category().message(257), "unknown value error");
+    EXPECT_EQ(dross::value_category().message(-255), "unknown value error");
+}
+
 TEST(value_traits_test, a_vector_comes_back_as_an_array)
 {
     expect_round_trip(std::vector<int>{ 1, -2, 3 });

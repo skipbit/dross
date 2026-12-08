@@ -283,6 +283,23 @@ public:
     iterator& operator=(const iterator& other);
 
     /**
+     * @brief Move constructor.
+     * @param other The iterator to move from
+     *
+     * other is left equal to a default-constructed iterator.
+     */
+    iterator(iterator&& other) noexcept;
+
+    /**
+     * @brief Move assignment operator.
+     * @param other The iterator to move from
+     * @return Reference to this iterator
+     *
+     * other is left holding this iterator's former position.
+     */
+    iterator& operator=(iterator&& other) noexcept;
+
+    /**
      * @brief Destructor.
      */
     ~iterator();
@@ -359,6 +376,23 @@ public:
      * @return Reference to this iterator
      */
     const_iterator& operator=(const const_iterator& other);
+
+    /**
+     * @brief Move constructor.
+     * @param other The const_iterator to move from
+     *
+     * other is left equal to a default-constructed const_iterator.
+     */
+    const_iterator(const_iterator&& other) noexcept;
+
+    /**
+     * @brief Move assignment operator.
+     * @param other The const_iterator to move from
+     * @return Reference to this iterator
+     *
+     * other is left holding this iterator's former position.
+     */
+    const_iterator& operator=(const_iterator&& other) noexcept;
 
     /**
      * @brief Destructor.

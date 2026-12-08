@@ -6,6 +6,9 @@
 # Note: portability-avoid-pragma-once stays disabled - the project standard
 # is #pragma once (see CODINGSTYLE.md). The entry is kept for newer clang-tidy
 # versions that implement the check.
+# Note: hicpp-explicit-conversions is disabled - the value types convert
+# to and from each other implicitly by design. The conversions that parse
+# text or lose meaning are marked explicit by hand.
 # Careful: '#' inside the folded scalar below is literal text, not a comment.
 Checks: >
   -*,
@@ -39,6 +42,7 @@ Checks: >
   -hicpp-avoid-c-arrays,
   -hicpp-braces-around-statements,
   -hicpp-exception-baseclass,
+  -hicpp-explicit-conversions,
   -hicpp-member-init,
   -hicpp-multiway-paths-covered,
   -hicpp-named-parameter,

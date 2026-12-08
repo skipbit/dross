@@ -102,7 +102,7 @@ public:
      * number as written, results in NaN, as do invalid strings. A decimal
      * point or an exponent in the text makes a floating-point number.
      */
-    number(const char* str);
+    explicit number(const char* str);
 
     /**
      * @brief Construct from std::string.
@@ -114,7 +114,7 @@ public:
      * number as written, results in NaN, as do invalid strings. A decimal
      * point or an exponent in the text makes a floating-point number.
      */
-    number(const std::string& str);
+    explicit number(const std::string& str);
 
     /**
      * @brief Construct from any arithmetic type.

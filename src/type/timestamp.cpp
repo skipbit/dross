@@ -168,9 +168,6 @@ bool timestamp::date_part::operator==(const date_part& other) const noexcept
     return _ymd == other._ymd;
 }
 
-// Define static member
-const timestamp::time_part timestamp::time_part::midnight;
-
 timestamp::time_part::time_part()
     : _since_midnight(0)
 {

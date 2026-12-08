@@ -30,7 +30,7 @@ namespace dross {
 /**
  * @brief Why value_traits<T>::from_value() could not make a T.
  */
-enum class value_errc {
+enum class value_errc : std::uint8_t {
     kind_mismatch = 1,  ///< The value holds another kind, such as a string where a number is wanted
     out_of_range,       ///< The number does not fit the type, or has a fraction where an integer is wanted
 };

@@ -218,10 +218,13 @@ TEST(number_test, same_compare_string_and_raw_int)
     EXPECT_EQ(n1, 1234);
 }
 
-TEST(number_test, same_compare_int_and_raw_string)
+TEST(number_test, text_converts_only_explicitly)
 {
+    static_assert(! std::is_convertible_v<const char*, dross::number>);
+    static_assert(! std::is_convertible_v<std::string, dross::number>);
+
     const dross::number n1{ 1234 };
-    EXPECT_EQ(n1, "1234");
+    EXPECT_EQ(n1, dross::number{ "1234" });
 }
 
 // Tests for negative numbers

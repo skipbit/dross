@@ -106,6 +106,33 @@ concept checks_equality_with = requires(const dross::boolean b, const T t) { b.e
 
 }  // namespace
 
+// Text and integers are read only when named; bool alone converts implicitly,
+// so a C string cannot reach the bool constructor as "not null".
+TEST(boolean_test, only_bool_converts_implicitly)
+{
+    static_assert(std::is_convertible_v<bool, dross::boolean>);
+    static_assert(! std::is_convertible_v<const char*, dross::boolean>);
+    static_assert(! std::is_convertible_v<std::string, dross::boolean>);
+    static_assert(! std::is_convertible_v<int, dross::boolean>);
+    static_assert(! std::is_convertible_v<dross::boolean, bool>);
+
+    EXPECT_FALSE(dross::boolean{ "false" }.value());
+    EXPECT_TRUE(dross::boolean{ 2 }.value());
+}
+
+// An integer of any width is read whole, not cut to an int.
+TEST(boolean_test, integers_are_read_whole)
+{
+    static_assert(! std::is_constructible_v<dross::boolean, double>);
+
+    const long long wide = 1LL << 32;
+    const std::size_t size = std::size_t{ 1 } << 32;
+    EXPECT_TRUE(dross::boolean(wide).value());
+    EXPECT_TRUE(dross::boolean(size).value());
+    EXPECT_FALSE(dross::boolean(0L).value());
+    EXPECT_TRUE(static_cast<bool>(dross::boolean{ true }));
+}
+
 // A pointer would convert to bool and read as "not null". Construction refuses
 // any pointer but a C string, which it parses; assignment and comparison have
 // no string reading, so they refuse a C string as well.
@@ -200,21 +227,6 @@ TEST(boolean_test, moved_from_can_be_used_as_false)
     EXPECT_EQ(original, false);
     original = true;
     EXPECT_TRUE(original.value());
-}
-
-// =============================================================================
-// Factory Methods
-// =============================================================================
-
-TEST(boolean_test, factory_methods)
-{
-    dross::boolean t = dross::boolean::T();
-    dross::boolean f = dross::boolean::F();
-
-    EXPECT_TRUE(t.value());
-    EXPECT_FALSE(f.value());
-    EXPECT_EQ(t, true);
-    EXPECT_EQ(f, false);
 }
 
 // =============================================================================

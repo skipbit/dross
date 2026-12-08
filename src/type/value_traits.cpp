@@ -16,13 +16,15 @@ public:
 
     [[nodiscard]] std::string message(int value) const override
     {
-        switch (static_cast<value_errc>(value)) {
-        case value_errc::kind_mismatch:
+        // Converting first would cut value to the 8 bits of value_errc.
+        switch (value) {
+        case static_cast<int>(value_errc::kind_mismatch):
             return "value holds another kind";
-        case value_errc::out_of_range:
+        case static_cast<int>(value_errc::out_of_range):
             return "number is out of range for the type";
+        default:
+            return "unknown value error";
         }
-        return "unknown value error";
     }
 };
 

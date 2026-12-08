@@ -217,6 +217,17 @@ array::iterator& array::iterator::operator=(const iterator& other)
     return *this;
 }
 
+array::iterator::iterator(iterator&& other) noexcept
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::vector<value>::iterator{})))
+{
+}
+
+array::iterator& array::iterator::operator=(iterator&& other) noexcept
+{
+    _impl.swap(other._impl);
+    return *this;
+}
+
 array::iterator::~iterator() = default;
 
 array::iterator& array::iterator::operator++()
@@ -265,6 +276,17 @@ array::const_iterator::const_iterator(const iterator& other)
 array::const_iterator& array::const_iterator::operator=(const const_iterator& other)
 {
     *_impl = *(other._impl);
+    return *this;
+}
+
+array::const_iterator::const_iterator(const_iterator&& other) noexcept
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::vector<value>::const_iterator{})))
+{
+}
+
+array::const_iterator& array::const_iterator::operator=(const_iterator&& other) noexcept
+{
+    _impl.swap(other._impl);
     return *this;
 }
 

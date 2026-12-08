@@ -123,6 +123,17 @@ dictionary::iterator& dictionary::iterator::operator=(const iterator& other)
     return *this;
 }
 
+dictionary::iterator::iterator(iterator&& other) noexcept
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::map<std::string, dross::value>::iterator{})))
+{
+}
+
+dictionary::iterator& dictionary::iterator::operator=(iterator&& other) noexcept
+{
+    _impl.swap(other._impl);
+    return *this;
+}
+
 dictionary::iterator::~iterator() = default;
 
 dictionary::iterator& dictionary::iterator::operator++()
@@ -181,6 +192,17 @@ dictionary::const_iterator::const_iterator(const iterator& other)
 dictionary::const_iterator& dictionary::const_iterator::operator=(const const_iterator& other)
 {
     *_impl = *(other._impl);
+    return *this;
+}
+
+dictionary::const_iterator::const_iterator(const_iterator&& other) noexcept
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::map<std::string, dross::value>::const_iterator{})))
+{
+}
+
+dictionary::const_iterator& dictionary::const_iterator::operator=(const_iterator&& other) noexcept
+{
+    _impl.swap(other._impl);
     return *this;
 }
 

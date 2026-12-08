@@ -64,16 +64,10 @@ boolean::boolean(boolean&& other) noexcept
     other._store = std::make_unique<storage>();
 }
 
-boolean::boolean(bool value)
+boolean::boolean(bool value, from_bool /*unused*/)
     : _store(std::make_unique<storage>())
 {
     _store->value = value;
-}
-
-boolean::boolean(int value)
-    : _store(std::make_unique<storage>())
-{
-    _store->value = (value != 0);
 }
 
 boolean::boolean(const std::string& str)
@@ -181,16 +175,6 @@ boolean::operator bool() const
 boolean::operator std::string() const
 {
     return _store->value ? "true" : "false";
-}
-
-boolean boolean::T()
-{
-    return { true };
-}
-
-boolean boolean::F()
-{
-    return { false };
 }
 
 std::ostream& operator<<(std::ostream& os, const boolean& b)
