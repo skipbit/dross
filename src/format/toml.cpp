@@ -1267,7 +1267,7 @@ public:
         try {
             _output.clear();
 
-            serialize_dictionary(input, {});
+            serialize_dictionary(input, {}, 1);
 
             if (! is_valid_utf8(_output)) {
                 return std::unexpected(error{ std::errc::operation_not_supported, "A string or key is not valid UTF-8" });
@@ -1306,13 +1306,23 @@ private:
         return val.is<dictionary>() || is_array_of_tables(val);
     }
 
-    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
-    void serialize_dictionary(const dictionary& dict, const std::vector<std::string>& path)
+    // Refuses a table or an array this deep, which deserialize() would not read.
+    static void check_depth(const int depth)
     {
+        if (depth > kMaximumDepth) {
+            throw std::runtime_error("tables and arrays are nested deeper than " + std::to_string(kMaximumDepth));
+        }
+    }
+
+    // Writes a table at the given depth, the document's own table being 1.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_dictionary(const dictionary& dict, const std::vector<std::string>& path, const int depth)
+    {
+        check_depth(depth);
         // First, output simple key-value pairs
         for (const auto& [key, val] : dict) {
             if (! is_written_as_table(val)) {
-                serialize_key_value(key, val);
+                serialize_key_value(key, val, depth + 1);
             }
         }
 
@@ -1325,26 +1335,28 @@ private:
             nested_path.push_back(key);
             if (const auto* table = val.get_if<dictionary>()) {
                 _output += "\n[" + join_path(nested_path) + "]\n";
-                serialize_dictionary(*table, nested_path);
+                serialize_dictionary(*table, nested_path, depth + 1);
             } else {
                 const auto& arr = *val.get_if<array>();
                 for (size_t i = 0; i < arr.length(); ++i) {
+                    // Each table of an array of tables nests one deeper than the array.
                     _output += "\n[[" + join_path(nested_path) + "]]\n";
-                    serialize_dictionary(*arr[i].get_if<dictionary>(), nested_path);
+                    serialize_dictionary(*arr[i].get_if<dictionary>(), nested_path, depth + 2);
                 }
             }
         }
     }
 
-    void serialize_key_value(const std::string& key, const value& val)
+    void serialize_key_value(const std::string& key, const value& val, const int depth)
     {
         _output += escape_key(key) + " = ";
-        serialize_value(val);
+        serialize_value(val, depth);
         _output += "\n";
     }
 
-    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
-    void serialize_value(const value& val)
+    // Writes a value, which as a table or an array nests at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_value(const value& val, const int depth)
     {
         if (const auto* s = val.get_if<string>()) {
             _output += "\"" + escape_string(*s) + "\"";
@@ -1366,30 +1378,32 @@ private:
         } else if (const auto* ts = val.get_if<timestamp>()) {
             _output += std::string(*ts);
         } else if (const auto* arr = val.get_if<array>()) {
-            serialize_array(*arr);
+            serialize_array(*arr, depth);
         } else if (const auto* table = val.get_if<dictionary>()) {
-            serialize_inline_table(*table);
+            serialize_inline_table(*table, depth);
         } else {
             throw std::runtime_error("Unsupported value type for TOML serialization");
         }
     }
 
-    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
-    void serialize_array(const array& arr)
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_array(const array& arr, const int depth)
     {
+        check_depth(depth);
         _output += "[";
         for (size_t i = 0; i < arr.length(); ++i) {
             if (i > 0) {
                 _output += ", ";
             }
-            serialize_value(arr[i]);
+            serialize_value(arr[i], depth + 1);
         }
         _output += "]";
     }
 
-    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
-    void serialize_inline_table(const dictionary& dict)
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_inline_table(const dictionary& dict, const int depth)
     {
+        check_depth(depth);
         _output += "{";
         bool first = true;
         for (const auto& [key, val] : dict) {
@@ -1398,7 +1412,7 @@ private:
             }
             first = false;
             _output += escape_key(key) + " = ";
-            serialize_value(val);
+            serialize_value(val, depth + 1);
         }
         _output += "}";
     }

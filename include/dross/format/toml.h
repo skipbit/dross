@@ -126,6 +126,8 @@ std::expected<dictionary, error> deserialize(const data& input);
  * - Unsupported value types, such as data
  * - Values that cannot be represented in TOML format, such as a NaN number
  * - Strings or keys that are not valid UTF-8
+ * - Tables and arrays nested deeper than 128, which deserialize() does not
+ *   read, counted as deserialize() counts them
  *
  * Serialization rules:
  * - Dictionary keys are sorted alphabetically for consistent output
