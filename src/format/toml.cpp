@@ -376,6 +376,7 @@ private:
     }
 
     // Puts each table into the pairs of its parent, so node.pairs holds the whole tree.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     static void merge_tables(table_node& node)
     {
         for (auto& [key, table] : node.tables) {
@@ -530,6 +531,7 @@ private:
     }
 
     // Reads a key/value pair of the table at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<std::pair<std::vector<std::string>, value>, error> parse_key_value(const int depth)
     {
         std::vector<std::string> key_path;
@@ -814,6 +816,7 @@ private:
     }
 
     // Reads a value, which as a table or an array nests at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> parse_value(const int depth)
     {
         skip_whitespace();
@@ -855,6 +858,7 @@ private:
         return std::unexpected(create_error("Invalid value format"));
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> parse_array(const int depth)
     {
         if (current_char() != '[') {
@@ -898,6 +902,7 @@ private:
         return value(result);
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> parse_inline_table(const int depth)
     {
         if (current_char() != '{') {
@@ -1301,6 +1306,7 @@ private:
         return val.is<dictionary>() || is_array_of_tables(val);
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
     void serialize_dictionary(const dictionary& dict, const std::vector<std::string>& path)
     {
         // First, output simple key-value pairs
@@ -1337,6 +1343,7 @@ private:
         _output += "\n";
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
     void serialize_value(const value& val)
     {
         if (const auto* s = val.get_if<string>()) {
@@ -1367,6 +1374,7 @@ private:
         }
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
     void serialize_array(const array& arr)
     {
         _output += "[";
@@ -1379,6 +1387,7 @@ private:
         _output += "]";
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
     void serialize_inline_table(const dictionary& dict)
     {
         _output += "{";

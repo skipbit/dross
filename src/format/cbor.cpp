@@ -115,6 +115,7 @@ std::vector<std::uint8_t> decimal_to_bytes(const std::string& digits)
 
 class writer final {
 public:
+    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
     void write(const value& input)
     {
         if (! input) {
@@ -400,6 +401,7 @@ private:
         return std::string(what) + " has more than " + std::to_string(kMaximumDigits) + " digits";
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> read(const int depth)
     {
         const auto head = read_head();
@@ -439,6 +441,7 @@ private:
         return fail("unknown major type");
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> read_array(const std::uint64_t count, const int depth)
     {
         // Each item takes a byte at least, so a count beyond the bytes left
@@ -457,6 +460,7 @@ private:
         return items;
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> read_map(const std::uint64_t count, const int depth)
     {
         if (count > (remaining() / 2)) {
