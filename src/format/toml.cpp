@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,46 +31,57 @@ namespace {
 // How deep tables and arrays nest at most, the document's own table being 1.
 constexpr int kMaximumDepth = 128;
 
+// The length of a UTF-8 sequence, and the range its second byte is in; each
+// byte after the second is in 0x80 to 0xBF.
+struct utf8_sequence {
+    size_t length;
+    unsigned char low = 0x80;
+    unsigned char high = 0xBF;
+};
+
+// The sequence a lead byte starts, as Unicode Table 3-7 defines it, or none.
+std::optional<utf8_sequence> sequence_led_by(const unsigned char lead)
+{
+    if (lead <= 0x7F) {
+        return utf8_sequence{ .length = 1 };
+    }
+    if ((lead >= 0xC2) && (lead <= 0xDF)) {
+        return utf8_sequence{ .length = 2 };
+    }
+    if (lead == 0xE0) {
+        return utf8_sequence{ .length = 3, .low = 0xA0 };
+    }
+    if (lead == 0xED) {
+        return utf8_sequence{ .length = 3, .high = 0x9F };
+    }
+    if ((lead >= 0xE1) && (lead <= 0xEF)) {
+        return utf8_sequence{ .length = 3 };
+    }
+    if (lead == 0xF0) {
+        return utf8_sequence{ .length = 4, .low = 0x90 };
+    }
+    if (lead == 0xF4) {
+        return utf8_sequence{ .length = 4, .high = 0x8F };
+    }
+    if ((lead >= 0xF1) && (lead <= 0xF3)) {
+        return utf8_sequence{ .length = 4 };
+    }
+    return std::nullopt;
+}
+
 // Well-formed UTF-8 as defined by Unicode Table 3-7: no overlong forms,
 // no surrogates, nothing beyond U+10FFFF.
 bool is_valid_utf8(const std::string& text)
 {
     size_t i = 0;
     while (i < text.size()) {
-        const auto lead = static_cast<unsigned char>(text[i]);
-        size_t length = 0;
-        unsigned char low = 0x80;
-        unsigned char high = 0xBF;
-        if (lead <= 0x7F) {
-            ++i;
-            continue;
-        }
-        if ((lead >= 0xC2) && (lead <= 0xDF)) {
-            length = 2;
-        } else if (lead == 0xE0) {
-            length = 3;
-            low = 0xA0;
-        } else if (lead == 0xED) {
-            length = 3;
-            high = 0x9F;
-        } else if ((lead >= 0xE1) && (lead <= 0xEF)) {
-            length = 3;
-        } else if (lead == 0xF0) {
-            length = 4;
-            low = 0x90;
-        } else if (lead == 0xF4) {
-            length = 4;
-            high = 0x8F;
-        } else if ((lead >= 0xF1) && (lead <= 0xF3)) {
-            length = 4;
-        } else {
+        const auto sequence = sequence_led_by(static_cast<unsigned char>(text[i]));
+        if (! sequence || ((text.size() - i) < sequence->length)) {
             return false;
         }
-
-        if ((text.size() - i) < length) {
-            return false;
-        }
-        for (size_t k = 1; k < length; ++k) {
+        unsigned char low = sequence->low;
+        unsigned char high = sequence->high;
+        for (size_t k = 1; k < sequence->length; ++k) {
             const auto byte = static_cast<unsigned char>(text[i + k]);
             if ((byte < low) || (byte > high)) {
                 return false;
@@ -77,7 +89,7 @@ bool is_valid_utf8(const std::string& text)
             low = 0x80;
             high = 0xBF;
         }
-        i += length;
+        i += sequence->length;
     }
     return true;
 }
@@ -274,19 +286,25 @@ private:
         }
     }
 
+    // Skips a comment to the end of its line, leaving a control character
+    // other than the CR of a CRLF for the caller to reject.
+    void skip_comment()
+    {
+        while ((_pos < _input.size()) && (current_char() != '\n')) {
+            const bool crlf = (current_char() == '\r') && (peek_char() == '\n');
+            if (is_forbidden_control(current_char()) && ! crlf) {
+                return;
+            }
+            advance();
+        }
+    }
+
     void skip_whitespace_and_comments()
     {
         while (_pos < _input.size()) {
             skip_whitespace();
             if (current_char() == '#') {
-                // Skip comment to end of line
-                while ((_pos < _input.size()) && (current_char() != '\n')) {
-                    const bool crlf = (current_char() == '\r') && (peek_char() == '\n');
-                    if (is_forbidden_control(current_char()) && ! crlf) {
-                        break;  // left for the caller to reject
-                    }
-                    advance();
-                }
+                skip_comment();
             }
             if (current_char() == '\n') {
                 advance();
@@ -574,6 +592,26 @@ private:
         return parse_basic_string("quoted key");
     }
 
+    // Reads \uXXXX or \UXXXXXXXX, from its letter, naming a Unicode scalar value.
+    std::expected<void, error> append_unicode_escape(std::string& result)
+    {
+        const size_t digits = (current_char() == 'u') ? 4 : 8;
+        for (size_t k = 1; k <= digits; ++k) {
+            if (! is_ascii_xdigit(peek_char(k))) {
+                return std::unexpected(create_error("Invalid unicode escape"));
+            }
+        }
+        const auto code_point = static_cast<char32_t>(std::stoul(_input.substr(_pos + 1, digits), nullptr, 16));
+        if (((code_point >= 0xD800) && (code_point <= 0xDFFF)) || (code_point > 0x10FFFF)) {
+            return std::unexpected(create_error("Invalid unicode escape"));
+        }
+        append_utf8(result, code_point);
+        for (size_t k = 0; k < digits; ++k) {
+            advance();
+        }
+        return {};
+    }
+
     // Reads the escape whose letter is the current character, after a backslash.
     std::expected<void, error> append_escape(std::string& result)
     {
@@ -600,24 +638,8 @@ private:
             result += '\f';
             return {};
         case 'u':
-        case 'U': {
-            // \uXXXX or \UXXXXXXXX, naming a Unicode scalar value.
-            const size_t digits = (current_char() == 'u') ? 4 : 8;
-            for (size_t k = 1; k <= digits; ++k) {
-                if (! is_ascii_xdigit(peek_char(k))) {
-                    return std::unexpected(create_error("Invalid unicode escape"));
-                }
-            }
-            const auto code_point = static_cast<char32_t>(std::stoul(_input.substr(_pos + 1, digits), nullptr, 16));
-            if (((code_point >= 0xD800) && (code_point <= 0xDFFF)) || (code_point > 0x10FFFF)) {
-                return std::unexpected(create_error("Invalid unicode escape"));
-            }
-            append_utf8(result, code_point);
-            for (size_t k = 0; k < digits; ++k) {
-                advance();
-            }
-            return {};
-        }
+        case 'U':
+            return append_unicode_escape(result);
         default:
             return std::unexpected(create_error("Invalid escape sequence"));
         }
@@ -693,6 +715,42 @@ private:
         advance();
     }
 
+    // Reads the closing quotes of a multi-line string, after up to two quotes
+    // that belong to the string.
+    void append_closing_quotes(std::string& result, const char quote)
+    {
+        size_t extra = 0;
+        while ((extra < 2) && (peek_char(3 + extra) == quote)) {
+            ++extra;
+        }
+        result.append(extra, quote);
+        for (size_t k = 0; k < (3 + extra); ++k) {
+            advance();
+        }
+    }
+
+    // Skips a backslash that ends a line in a multi-line basic string, with
+    // the whitespace and newlines after it, and tells whether there was one.
+    bool skip_line_ending_backslash()
+    {
+        size_t k = 1;
+        while ((peek_char(k) == ' ') || (peek_char(k) == '\t')) {
+            ++k;
+        }
+        if (! at_line_end(k) && ((_pos + k) < _input.size())) {
+            return false;
+        }
+        advance();  // skip backslash
+        while ((current_char() == ' ') || (current_char() == '\t') || at_line_end()) {
+            if (at_line_end()) {
+                skip_line_end();
+            } else {
+                advance();
+            }
+        }
+        return true;
+    }
+
     // Reads a string between three quotes, which may span lines. A newline
     // right after the opening quotes is dropped, and up to two quotes may
     // come right before the closing ones. A basic string, between """, also
@@ -712,30 +770,11 @@ private:
         while (_pos < _input.size()) {
             const char ch = current_char();
             if ((ch == quote) && (peek_char(1) == quote) && (peek_char(2) == quote)) {
-                size_t extra = 0;
-                while ((extra < 2) && (peek_char(3 + extra) == quote)) {
-                    ++extra;
-                }
-                result.append(extra, quote);
-                for (size_t k = 0; k < (3 + extra); ++k) {
-                    advance();  // skip closing quotes
-                }
+                append_closing_quotes(result, quote);
                 return result;
             }
             if (basic && (ch == '\\')) {
-                size_t k = 1;
-                while ((peek_char(k) == ' ') || (peek_char(k) == '\t')) {
-                    ++k;
-                }
-                if (at_line_end(k) || ((_pos + k) >= _input.size())) {
-                    advance();  // skip backslash
-                    while ((current_char() == ' ') || (current_char() == '\t') || at_line_end()) {
-                        if (at_line_end()) {
-                            skip_line_end();
-                        } else {
-                            advance();
-                        }
-                    }
+                if (skip_line_ending_backslash()) {
                     continue;
                 }
                 advance();  // skip backslash
@@ -944,6 +983,56 @@ private:
         return digits_ahead(0, 2) && (peek_char(2) == ':');
     }
 
+    // Takes count digits into the text, if they come next.
+    bool take_digits(std::string& text, const size_t count)
+    {
+        if (! digits_ahead(0, count)) {
+            return false;
+        }
+        for (size_t k = 0; k < count; ++k) {
+            text += current_char();
+            advance();
+        }
+        return true;
+    }
+
+    // Takes the character into the text, if it comes next.
+    bool take_char(std::string& text, const char c)
+    {
+        if (current_char() != c) {
+            return false;
+        }
+        text += c;
+        advance();
+        return true;
+    }
+
+    // Takes a date, YYYY-MM-DD, into the text.
+    bool take_date(std::string& text)
+    {
+        return take_digits(text, 4) && take_char(text, '-') && take_digits(text, 2) && take_char(text, '-') && take_digits(text, 2);
+    }
+
+    // Takes a time, HH:MM:SS with an optional fraction of a second, into the text.
+    bool take_time(std::string& text)
+    {
+        if (! (take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2))) {
+            return false;
+        }
+        if (take_char(text, '.')) {
+            while (is_ascii_digit(current_char())) {
+                take_digits(text, 1);
+            }
+        }
+        return true;
+    }
+
+    // Takes an offset other than Z, a sign and HH:MM, into the text.
+    bool take_offset(std::string& text)
+    {
+        return take_char(text, current_char()) && take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2);
+    }
+
     // Reads a datetime with an offset, as RFC 3339 writes it, into a timestamp.
     // timestamp has an offset, so a local datetime, date or time fails.
     std::expected<value, error> parse_datetime()
@@ -960,26 +1049,7 @@ private:
         }
 
         std::string text;
-        const auto take_digits = [&](size_t count) {
-            if (! digits_ahead(0, count)) {
-                return false;
-            }
-            for (size_t k = 0; k < count; ++k) {
-                text += current_char();
-                advance();
-            }
-            return true;
-        };
-        const auto take = [&](char c) {
-            if (current_char() != c) {
-                return false;
-            }
-            text += c;
-            advance();
-            return true;
-        };
-
-        if (! (take_digits(4) && take('-') && take_digits(2) && take('-') && take_digits(2))) {
+        if (! take_date(text)) {
             return invalid();
         }
         const bool time_follows = (current_char() == 'T') || (current_char() == 't') || ((current_char() == ' ') && digits_ahead(1, 2) && (peek_char(3) == ':'));
@@ -988,20 +1058,15 @@ private:
         }
         text += 'T';
         advance();
-        if (! (take_digits(2) && take(':') && take_digits(2) && take(':') && take_digits(2))) {
+        if (! take_time(text)) {
             return invalid();
-        }
-        if (take('.')) {
-            while (is_ascii_digit(current_char())) {
-                take_digits(1);
-            }
         }
 
         if ((current_char() == 'Z') || (current_char() == 'z')) {
             text += 'Z';
             advance();
         } else if ((current_char() == '+') || (current_char() == '-')) {
-            if (! (take(current_char()) && take_digits(2) && take(':') && take_digits(2))) {
+            if (! take_offset(text)) {
                 return invalid();
             }
         } else {
@@ -1098,6 +1163,46 @@ private:
         }
     }
 
+    // Reads a decimal point and the digits after it, if a point comes next.
+    std::expected<void, error> read_fraction(std::string& text)
+    {
+        if (current_char() != '.') {
+            return {};
+        }
+        text += current_char();
+        advance();
+        const auto fraction_digits = read_digits(text, 10);
+        if (! fraction_digits) {
+            return std::unexpected(fraction_digits.error());
+        }
+        if (*fraction_digits == 0) {
+            return std::unexpected(create_error("Expected a digit after '.'"));
+        }
+        return {};
+    }
+
+    // Reads an exponent with an optional sign, if an e or E comes next.
+    std::expected<void, error> read_exponent(std::string& text)
+    {
+        if ((current_char() != 'e') && (current_char() != 'E')) {
+            return {};
+        }
+        text += current_char();
+        advance();
+        if ((current_char() == '+') || (current_char() == '-')) {
+            text += current_char();
+            advance();
+        }
+        const auto exponent_digits = read_digits(text, 10);
+        if (! exponent_digits) {
+            return std::unexpected(exponent_digits.error());
+        }
+        if (*exponent_digits == 0) {
+            return std::unexpected(create_error("Expected a digit in the exponent"));
+        }
+        return {};
+    }
+
     std::expected<value, error> parse_number()
     {
         if (at_integer_prefix()) {
@@ -1128,32 +1233,13 @@ private:
         if (leading_zero && (*integer_digits > 1)) {
             return std::unexpected(create_error("Leading zero in a number"));
         }
-        if (current_char() == '.') {
-            num_str += current_char();
-            advance();
-            const auto fraction_digits = read_digits(num_str, 10);
-            if (! fraction_digits) {
-                return std::unexpected(fraction_digits.error());
-            }
-            if (*fraction_digits == 0) {
-                return std::unexpected(create_error("Expected a digit after '.'"));
-            }
+        const auto fraction = read_fraction(num_str);
+        if (! fraction) {
+            return std::unexpected(fraction.error());
         }
-
-        if ((current_char() == 'e') || (current_char() == 'E')) {
-            num_str += current_char();
-            advance();
-            if ((current_char() == '+') || (current_char() == '-')) {
-                num_str += current_char();
-                advance();
-            }
-            const auto exponent_digits = read_digits(num_str, 10);
-            if (! exponent_digits) {
-                return std::unexpected(exponent_digits.error());
-            }
-            if (*exponent_digits == 0) {
-                return std::unexpected(create_error("Expected a digit in the exponent"));
-            }
+        const auto exponent = read_exponent(num_str);
+        if (! exponent) {
+            return std::unexpected(exponent.error());
         }
 
         const number n{ num_str };
