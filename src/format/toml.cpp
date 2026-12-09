@@ -18,6 +18,9 @@ namespace dross::toml {
 
 namespace {
 
+// How deep tables and arrays nest at most, the document's own table being 1.
+constexpr int kMaximumDepth = 128;
+
 // Well-formed UTF-8 as defined by Unicode Table 3-7: no overlong forms,
 // no surrogates, nothing beyond U+10FFFF.
 bool is_valid_utf8(const std::string& text)
@@ -194,6 +197,8 @@ private:
         // element takes the headers and pairs that follow
         bool array = false;
         std::vector<std::unique_ptr<table_node>> elements;
+        // How deep the table nests, the document's own table being 1
+        int depth = 1;
     };
 
     struct table_header {
@@ -219,6 +224,14 @@ private:
     error create_error(const std::string& message, const position& at) const
     {
         return error{ std::errc::invalid_argument, "line " + std::to_string(at.line) + ", column " + std::to_string(at.column) + ": " + message };
+    }
+
+    std::expected<void, error> check_depth(const int depth, const position& at) const
+    {
+        if (depth > kMaximumDepth) {
+            return std::unexpected(create_error("tables and arrays are nested deeper than " + std::to_string(kMaximumDepth), at));
+        }
+        return {};
     }
 
     char current_char() const
@@ -315,7 +328,7 @@ private:
                 current = table.value();
             } else {
                 const position pair_start = current_position();
-                auto kv_result = parse_key_value();
+                auto kv_result = parse_key_value(current->depth);
                 if (! kv_result) {
                     return std::unexpected(kv_result.error());
                 }
@@ -426,10 +439,15 @@ private:
             if (node->pairs.contains(key)) {
                 return std::unexpected(create_error("Key defined twice", at));
             }
+            const auto within_depth = check_depth(node->depth + 1, at);
+            if (! within_depth) {
+                return within_depth;
+            }
             auto& child = node->tables[key];
             if (! child) {
                 child = std::make_unique<table_node>();
                 child->dotted = true;
+                child->depth = node->depth + 1;
             } else if (! child->dotted) {
                 return std::unexpected(create_error("Key defined twice", at));
             }
@@ -449,10 +467,15 @@ private:
             if (table->pairs.contains(key)) {
                 return std::unexpected(create_error("Table header names a key that is not a table", header_start));
             }
+            const auto within_depth = check_depth(table->depth + 1, header_start);
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
             auto& child = table->tables[key];
             if (! child) {
                 child = std::make_unique<table_node>();
                 child->array = (header.array && last);
+                child->depth = table->depth + 1;
             }
             table = child.get();
             if (table->array && ! last) {
@@ -464,7 +487,13 @@ private:
             if (! table->array) {
                 return std::unexpected(create_error("Table defined twice", header_start));
             }
+            // Each table of an array of tables nests one deeper than the array.
+            const auto within_depth = check_depth(table->depth + 1, header_start);
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
             table->elements.push_back(std::make_unique<table_node>());
+            table->elements.back()->depth = table->depth + 1;
             return table->elements.back().get();
         }
         if (table->named || table->dotted || table->array) {
@@ -474,7 +503,8 @@ private:
         return table;
     }
 
-    std::expected<std::pair<std::vector<std::string>, value>, error> parse_key_value()
+    // Reads a key/value pair of the table at the given depth.
+    std::expected<std::pair<std::vector<std::string>, value>, error> parse_key_value(const int depth)
     {
         std::vector<std::string> key_path;
         while (true) {
@@ -498,7 +528,7 @@ private:
         advance();  // skip '='
 
         skip_whitespace();
-        auto value_result = parse_value();
+        auto value_result = parse_value(depth + static_cast<int>(key_path.size()));
         if (! value_result) {
             return std::unexpected(value_result.error());
         }
@@ -735,7 +765,8 @@ private:
         return is_word("inf") || is_word("nan");
     }
 
-    std::expected<value, error> parse_value()
+    // Reads a value, which as a table or an array nests at the given depth.
+    std::expected<value, error> parse_value(const int depth)
     {
         skip_whitespace();
 
@@ -754,10 +785,12 @@ private:
             return parse_basic_string("string").transform(to_value);
         } else if (ch == '\'') {
             return parse_literal_string("literal string").transform(to_value);
-        } else if (ch == '[') {
-            return parse_array();
-        } else if (ch == '{') {
-            return parse_inline_table();
+        } else if ((ch == '[') || (ch == '{')) {
+            const auto within_depth = check_depth(depth, current_position());
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
+            return (ch == '[') ? parse_array(depth) : parse_inline_table(depth);
         } else if ((ch == 't') || (ch == 'f')) {
             return parse_boolean();
         } else if (at_date() || at_time()) {
@@ -769,7 +802,7 @@ private:
         }
     }
 
-    std::expected<value, error> parse_array()
+    std::expected<value, error> parse_array(const int depth)
     {
         if (current_char() != '[') {
             return std::unexpected(create_error("Expected '['"));
@@ -785,7 +818,7 @@ private:
         }
 
         while (true) {
-            auto value_result = parse_value();
+            auto value_result = parse_value(depth + 1);
             if (! value_result) {
                 return std::unexpected(value_result.error());
             }
@@ -812,7 +845,7 @@ private:
         return value(result);
     }
 
-    std::expected<value, error> parse_inline_table()
+    std::expected<value, error> parse_inline_table(const int depth)
     {
         if (current_char() != '{') {
             return std::unexpected(create_error("Expected '{'"));
@@ -820,6 +853,7 @@ private:
         advance();  // skip '{'
 
         table_node result;
+        result.depth = depth;
 
         skip_whitespace();
         if (current_char() == '}') {
@@ -829,7 +863,7 @@ private:
 
         while (true) {
             const position pair_start = current_position();
-            auto kv_result = parse_key_value();
+            auto kv_result = parse_key_value(result.depth);
             if (! kv_result) {
                 return std::unexpected(kv_result.error());
             }

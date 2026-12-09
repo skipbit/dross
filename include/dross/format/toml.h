@@ -92,6 +92,9 @@ namespace dross::toml {
  *   decimal point, such as 01, 1. and -.5
  * - Datetimes that do not exist, such as February 30
  * - A newline or a comment inside an inline table, outside its values
+ * - Tables and arrays nested deeper than 128, the document's own table
+ *   being the first level; every table a header, a dotted key, an inline
+ *   table or an array of tables opens counts
  *
  * Valid TOML that fails to read:
  * - Local date-times, local dates and local times, which timestamp cannot

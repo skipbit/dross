@@ -695,6 +695,70 @@ TEST(toml_test, arrays_of_tables_do_not_mix_with_other_definitions)
     }
 }
 
+namespace {
+
+// The text repeated count times.
+std::string repeated(const std::string& text, const int count)
+{
+    std::string result;
+    for (int i = 0; i < count; ++i) {
+        result += text;
+    }
+    return result;
+}
+
+// A dotted key of count parts.
+std::string dotted_key(const int count)
+{
+    return "k" + repeated(".k", count - 1);
+}
+
+// What deserialize() refuses the content with, or "" when it reads it.
+std::string refusal(const std::string& content)
+{
+    const auto result = toml::deserialize(make_data(content));
+    return result ? "" : result.error().detail();
+}
+
+}  // namespace
+
+// The document's own table is the first level, and tables of every kind and
+// arrays nest 128 deep at most.
+TEST(toml_test, nesting_is_read_to_a_depth_of_128)
+{
+    const std::string too_deep = "tables and arrays are nested deeper than 128";
+
+    EXPECT_EQ(refusal("x = " + repeated("[", 127) + repeated("]", 127) + "\n"), "");
+    EXPECT_EQ(refusal("x = " + repeated("[", 128) + repeated("]", 128) + "\n"), "line 1, column 132: " + too_deep);
+
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 127) + "1" + repeated("}", 127) + "\n"), "");
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 128) + "1" + repeated("}", 128) + "\n"), "line 1, column 640: " + too_deep);
+
+    EXPECT_EQ(refusal(dotted_key(128) + " = 1\n"), "");
+    EXPECT_EQ(refusal(dotted_key(129) + " = 1\n"), "line 1, column 1: " + too_deep);
+
+    EXPECT_EQ(refusal("[" + dotted_key(127) + "]\n"), "");
+    EXPECT_EQ(refusal("[" + dotted_key(128) + "]\n"), "line 1, column 1: " + too_deep);
+
+    // Each table of an array of tables nests one deeper than the array.
+    EXPECT_EQ(refusal("[[" + dotted_key(126) + "]]\n"), "");
+    EXPECT_EQ(refusal("[[" + dotted_key(127) + "]]\n"), "line 1, column 1: " + too_deep);
+
+    // The levels a table header opens count toward the values under it.
+    EXPECT_EQ(refusal("[" + dotted_key(100) + "]\nx = " + repeated("[", 27) + repeated("]", 27) + "\n"), "");
+    EXPECT_EQ(refusal("[" + dotted_key(100) + "]\nx = " + repeated("[", 28) + repeated("]", 28) + "\n"), "line 2, column 32: " + too_deep);
+}
+
+TEST(toml_test, deep_nesting_is_refused_without_reading_it_through)
+{
+    const std::string too_deep = "tables and arrays are nested deeper than 128";
+
+    EXPECT_EQ(refusal("x = " + repeated("[", 100000) + repeated("]", 100000) + "\n"), "line 1, column 132: " + too_deep);
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 100000) + "1" + repeated("}", 100000) + "\n"), "line 1, column 640: " + too_deep);
+    EXPECT_EQ(refusal(dotted_key(100000) + " = 1\n"), "line 1, column 1: " + too_deep);
+    EXPECT_EQ(refusal("[" + dotted_key(100000) + "]\n"), "line 1, column 1: " + too_deep);
+}
+
 // Comments Tests
 TEST(toml_test, comments)
 {
