@@ -136,17 +136,17 @@ void append_utf8(std::string& text, char32_t code_point)
     if (code_point <= 0x7F) {
         text += static_cast<char>(code_point);
     } else if (code_point <= 0x7FF) {
-        text += static_cast<char>(0xC0 | (code_point >> 6));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xC0U | (code_point >> 6U));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     } else if (code_point <= 0xFFFF) {
-        text += static_cast<char>(0xE0 | (code_point >> 12));
-        text += static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xE0U | (code_point >> 12U));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     } else {
-        text += static_cast<char>(0xF0 | (code_point >> 18));
-        text += static_cast<char>(0x80 | ((code_point >> 12) & 0x3F));
-        text += static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xF0U | (code_point >> 18U));
+        text += static_cast<char>(0x80U | ((code_point >> 12U) & 0x3FU));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     }
 }
 
@@ -1034,7 +1034,7 @@ private:
     }
 
     // How many bits a digit of base 16, 8 or 2 holds.
-    static int bits_per_digit(const int base)
+    static unsigned bits_per_digit(const int base)
     {
         switch (base) {
         case 16:
@@ -1064,8 +1064,8 @@ private:
         }
 
         // A chunk of digits fits in 63 bits, so number multiplies once per chunk.
-        const int bits = bits_per_digit(base);
-        const size_t chunk = 63 / bits;
+        const unsigned bits = bits_per_digit(base);
+        const size_t chunk = 63U / bits;
         number result{ 0 };
         for (size_t start = 0; start < digits.size(); start += chunk) {
             const size_t length = std::min(chunk, digits.size() - start);
@@ -1357,8 +1357,8 @@ private:
                     static constexpr std::string_view kHex = "0123456789ABCDEF";
                     const auto byte = static_cast<unsigned char>(ch);
                     result += "\\u00";
-                    result += kHex[byte >> 4];
-                    result += kHex[byte & 0x0F];
+                    result += kHex[byte >> 4U];
+                    result += kHex[byte & 0x0FU];
                 } else {
                     result += ch;
                 }

@@ -156,27 +156,27 @@ private:
     // The initial byte and the argument that follows it, in the fewest bytes.
     void head(const major_type type, const std::uint64_t argument)
     {
-        const auto initial = static_cast<std::uint8_t>(static_cast<std::uint8_t>(type) << 5);
-        int length = 0;
+        const auto initial = static_cast<std::uint8_t>(static_cast<std::uint8_t>(type) << 5U);
+        unsigned length = 0;
         if (argument < 24) {
             _bytes.push_back(initial | static_cast<std::uint8_t>(argument));
             return;
         }
         if (argument <= 0xff) {
-            _bytes.push_back(initial | 24);
+            _bytes.push_back(initial | 24U);
             length = 1;
         } else if (argument <= 0xffff) {
-            _bytes.push_back(initial | 25);
+            _bytes.push_back(initial | 25U);
             length = 2;
         } else if (argument <= 0xffffffff) {
-            _bytes.push_back(initial | 26);
+            _bytes.push_back(initial | 26U);
             length = 4;
         } else {
-            _bytes.push_back(initial | 27);
+            _bytes.push_back(initial | 27U);
             length = 8;
         }
-        for (int shift = (length - 1) * 8; shift >= 0; shift -= 8) {
-            _bytes.push_back(static_cast<std::uint8_t>(argument >> shift));
+        for (unsigned byte = length; byte > 0; --byte) {
+            _bytes.push_back(static_cast<std::uint8_t>(argument >> ((byte - 1U) * 8U)));
         }
     }
 
@@ -293,8 +293,9 @@ std::string bytes_to_decimal(const std::uint8_t* bytes, const std::size_t size)
 // The value of a half-precision float, given as its 16 bits.
 double half_to_double(const std::uint16_t bits)
 {
-    const int exponent = (bits >> 10) & 0x1f;
-    const int fraction = bits & 0x3ff;
+    const unsigned wide = bits;
+    const auto exponent = static_cast<int>((wide >> 10U) & 0x1FU);
+    const auto fraction = static_cast<int>(wide & 0x3FFU);
     double magnitude = 0.0;
     if (exponent == 0) {
         magnitude = std::ldexp(fraction, -24);
@@ -303,7 +304,7 @@ double half_to_double(const std::uint16_t bits)
     } else {
         magnitude = std::ldexp(fraction + 1024, exponent - 25);
     }
-    return ((bits & 0x8000) != 0) ? -magnitude : magnitude;
+    return ((wide & 0x8000U) != 0) ? -magnitude : magnitude;
 }
 
 class reader final {
@@ -347,7 +348,7 @@ private:
             return fail("the input ends inside a data item");
         }
         const std::uint8_t initial = _bytes[_position++];
-        item_head head{ static_cast<major_type>(initial >> 5), static_cast<std::uint8_t>(initial & 0x1f), 0 };
+        item_head head{ static_cast<major_type>(initial >> 5U), static_cast<std::uint8_t>(initial & 0x1FU), 0 };
         if (head.additional < 24) {
             head.argument = head.additional;
             return head;
@@ -358,12 +359,12 @@ private:
         if (head.additional > 27) {
             return fail("the additional information is reserved");
         }
-        const std::size_t length = std::size_t{ 1 } << (head.additional - 24);
+        const std::size_t length = std::size_t{ 1 } << (head.additional - 24U);
         if (remaining() < length) {
             return fail("the input ends inside a data item");
         }
         for (std::size_t i = 0; i < length; ++i) {
-            head.argument = (head.argument << 8) | _bytes[_position++];
+            head.argument = (head.argument << 8U) | _bytes[_position++];
         }
         return head;
     }
