@@ -2,17 +2,26 @@
 
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
+#include "dross/type/data.h"
 #include "dross/type/dictionary.h"
+#include "dross/type/error.h"
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <map>
 #include <memory>
 #include <new>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace dross::toml {
 
@@ -34,7 +43,8 @@ bool is_valid_utf8(const std::string& text)
         if (lead <= 0x7F) {
             ++i;
             continue;
-        } else if ((lead >= 0xC2) && (lead <= 0xDF)) {
+        }
+        if ((lead >= 0xC2) && (lead <= 0xDF)) {
             length = 2;
         } else if (lead == 0xE0) {
             length = 3;
@@ -148,11 +158,8 @@ void append_utf8(std::string& text, char32_t code_point)
  */
 class parser {
 public:
-    explicit parser(const std::string& input)
-        : _input(input)
-        , _pos(0)
-        , _line(1)
-        , _column(1)
+    explicit parser(std::string input)
+        : _input(std::move(input))
     {
     }
 
@@ -178,9 +185,9 @@ public:
 
 private:
     std::string _input;
-    size_t _pos;
-    size_t _line;
-    size_t _column;
+    size_t _pos = 0;
+    size_t _line = 1;
+    size_t _column = 1;
 
     // The tables that headers create, either named or as the parent of a named
     // one, are kept apart from their key/value pairs so that a header and its
@@ -211,22 +218,22 @@ private:
         size_t column;
     };
 
-    position current_position() const
+    [[nodiscard]] position current_position() const
     {
         return { _line, _column };
     }
 
-    error create_error(const std::string& message) const
+    [[nodiscard]] error create_error(const std::string& message) const
     {
         return create_error(message, current_position());
     }
 
-    error create_error(const std::string& message, const position& at) const
+    [[nodiscard]] static error create_error(const std::string& message, const position& at)
     {
         return error{ std::errc::invalid_argument, "line " + std::to_string(at.line) + ", column " + std::to_string(at.column) + ": " + message };
     }
 
-    std::expected<void, error> check_depth(const int depth, const position& at) const
+    [[nodiscard]] static std::expected<void, error> check_depth(const int depth, const position& at)
     {
         if (depth > kMaximumDepth) {
             return std::unexpected(create_error("tables and arrays are nested deeper than " + std::to_string(kMaximumDepth), at));
@@ -234,14 +241,14 @@ private:
         return {};
     }
 
-    char current_char() const
+    [[nodiscard]] char current_char() const
     {
         return _pos < _input.size() ? _input[_pos] : '\0';
     }
 
-    char peek_char(size_t offset = 1) const
+    [[nodiscard]] char peek_char(size_t offset = 1) const
     {
-        size_t peek_pos = (_pos + offset);
+        const size_t peek_pos = (_pos + offset);
         return peek_pos < _input.size() ? _input[peek_pos] : '\0';
     }
 
@@ -274,7 +281,8 @@ private:
             if (current_char() == '#') {
                 // Skip comment to end of line
                 while ((_pos < _input.size()) && (current_char() != '\n')) {
-                    if (is_forbidden_control(current_char()) && ! ((current_char() == '\r') && (peek_char() == '\n'))) {
+                    const bool crlf = (current_char() == '\r') && (peek_char() == '\n');
+                    if (is_forbidden_control(current_char()) && ! crlf) {
                         break;  // left for the caller to reject
                     }
                     advance();
@@ -394,12 +402,12 @@ private:
             if (current_char() == '.') {
                 advance();
                 continue;
-            } else if (current_char() == ']') {
+            }
+            if (current_char() == ']') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected '.' or ']'"));
             }
+            return std::unexpected(create_error("Expected '.' or ']'"));
         }
 
         if (array) {
@@ -412,7 +420,7 @@ private:
         return table_header{ key_path, array };
     }
 
-    std::expected<void, error> add_key(dictionary& table, const std::string& key, const value& val, const position& at)
+    static std::expected<void, error> add_key(dictionary& table, const std::string& key, const value& val, const position& at)
     {
         if (table.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
@@ -421,7 +429,7 @@ private:
         return {};
     }
 
-    std::expected<void, error> add_key(table_node& table, const std::string& key, const value& val, const position& at)
+    static std::expected<void, error> add_key(table_node& table, const std::string& key, const value& val, const position& at)
     {
         if (table.tables.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
@@ -431,7 +439,7 @@ private:
 
     // A dotted key creates the tables before its last part, and can only pass
     // through a table that dotted keys created.
-    std::expected<void, error> add_pair(table_node& table, const std::vector<std::string>& key_path, const value& val, const position& at)
+    static std::expected<void, error> add_pair(table_node& table, const std::vector<std::string>& key_path, const value& val, const position& at)
     {
         table_node* node = &table;
         for (size_t i = 0; (i + 1) < key_path.size(); ++i) {
@@ -458,7 +466,7 @@ private:
 
     // Only a table that headers created can take a header, and only one header can name it.
     // An array of tables takes a new table for each [[name]] header and no [name] header.
-    std::expected<table_node*, error> open_table(table_node& root, const table_header& header, const position& header_start)
+    static std::expected<table_node*, error> open_table(table_node& root, const table_header& header, const position& header_start)
     {
         table_node* table = &root;
         for (size_t i = 0; i < header.key_path.size(); ++i) {
@@ -540,13 +548,14 @@ private:
     {
         if (current_char() == '"') {
             return parse_quoted_key();
-        } else if (current_char() == '\'') {
-            return parse_literal_string("literal key");
-        } else if (is_bare_key_char(current_char())) {
-            return parse_bare_key();
-        } else {
-            return std::unexpected(create_error("Invalid key format"));
         }
+        if (current_char() == '\'') {
+            return parse_literal_string("literal key");
+        }
+        if (is_bare_key_char(current_char())) {
+            return parse_bare_key();
+        }
+        return std::unexpected(create_error("Invalid key format"));
     }
 
     std::string parse_bare_key()
@@ -671,7 +680,7 @@ private:
         return result;
     }
 
-    bool at_line_end(size_t offset = 0) const
+    [[nodiscard]] bool at_line_end(size_t offset = 0) const
     {
         return (peek_char(offset) == '\n') || ((peek_char(offset) == '\r') && (peek_char(offset + 1) == '\n'));
     }
@@ -756,7 +765,7 @@ private:
     }
 
     // The floats inf and nan, with or without a sign, ending the word.
-    bool at_inf_or_nan() const
+    [[nodiscard]] bool at_inf_or_nan() const
     {
         const size_t start = ((current_char() == '+') || (current_char() == '-')) ? 1 : 0;
         const auto is_word = [&](const char* word) {
@@ -770,7 +779,7 @@ private:
     {
         skip_whitespace();
 
-        char ch = current_char();
+        const char ch = current_char();
 
         if (at_inf_or_nan()) {
             return std::unexpected(create_error("number has no infinity and keeps nan for errors"));
@@ -781,25 +790,30 @@ private:
         };
         if (((ch == '"') || (ch == '\'')) && (peek_char(1) == ch) && (peek_char(2) == ch)) {
             return parse_multi_line_string(ch, (ch == '"') ? "multi-line string" : "multi-line literal string").transform(to_value);
-        } else if (ch == '"') {
+        }
+        if (ch == '"') {
             return parse_basic_string("string").transform(to_value);
-        } else if (ch == '\'') {
+        }
+        if (ch == '\'') {
             return parse_literal_string("literal string").transform(to_value);
-        } else if ((ch == '[') || (ch == '{')) {
+        }
+        if ((ch == '[') || (ch == '{')) {
             const auto within_depth = check_depth(depth, current_position());
             if (! within_depth) {
                 return std::unexpected(within_depth.error());
             }
             return (ch == '[') ? parse_array(depth) : parse_inline_table(depth);
-        } else if ((ch == 't') || (ch == 'f')) {
-            return parse_boolean();
-        } else if (at_date() || at_time()) {
-            return parse_datetime();
-        } else if (is_ascii_digit(ch) || (ch == '-') || (ch == '+')) {
-            return parse_number();
-        } else {
-            return std::unexpected(create_error("Invalid value format"));
         }
+        if ((ch == 't') || (ch == 'f')) {
+            return parse_boolean();
+        }
+        if (at_date() || at_time()) {
+            return parse_datetime();
+        }
+        if (is_ascii_digit(ch) || (ch == '-') || (ch == '+')) {
+            return parse_number();
+        }
+        return std::unexpected(create_error("Invalid value format"));
     }
 
     std::expected<value, error> parse_array(const int depth)
@@ -834,12 +848,12 @@ private:
                     break;
                 }
                 continue;
-            } else if (current_char() == ']') {
+            }
+            if (current_char() == ']') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected ',' or ']'"));
             }
+            return std::unexpected(create_error("Expected ',' or ']'"));
         }
 
         return value(result);
@@ -883,12 +897,12 @@ private:
                 advance();
                 skip_whitespace();
                 continue;
-            } else if (current_char() == '}') {
+            }
+            if (current_char() == '}') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected ',' or '}'"));
             }
+            return std::unexpected(create_error("Expected ',' or '}'"));
         }
 
         merge_tables(result);
@@ -901,16 +915,16 @@ private:
             _pos += 4;
             _column += 4;
             return value(boolean{ true });
-        } else if (((_pos + 5) <= _input.size()) && _input.substr(_pos, 5) == "false") {
+        }
+        if (((_pos + 5) <= _input.size()) && _input.substr(_pos, 5) == "false") {
             _pos += 5;
             _column += 5;
             return value(boolean{ false });
-        } else {
-            return std::unexpected(create_error("Invalid boolean value"));
         }
+        return std::unexpected(create_error("Invalid boolean value"));
     }
 
-    bool digits_ahead(size_t offset, size_t count) const
+    [[nodiscard]] bool digits_ahead(size_t offset, size_t count) const
     {
         for (size_t k = 0; k < count; ++k) {
             if (! is_ascii_digit(peek_char(offset + k))) {
@@ -920,12 +934,12 @@ private:
         return true;
     }
 
-    bool at_date() const
+    [[nodiscard]] bool at_date() const
     {
         return digits_ahead(0, 4) && (peek_char(4) == '-');
     }
 
-    bool at_time() const
+    [[nodiscard]] bool at_time() const
     {
         return digits_ahead(0, 2) && (peek_char(2) == ':');
     }
@@ -1001,16 +1015,42 @@ private:
         return value(*parsed);
     }
 
-    bool at_integer_prefix() const
+    [[nodiscard]] bool at_integer_prefix() const
     {
         return (current_char() == '0') && ((peek_char() == 'x') || (peek_char() == 'o') || (peek_char() == 'b'));
+    }
+
+    // The base a 0x, 0o or 0b prefix names, given its letter.
+    static int prefix_base(const char letter)
+    {
+        switch (letter) {
+        case 'x':
+            return 16;
+        case 'o':
+            return 8;
+        default:
+            return 2;
+        }
+    }
+
+    // How many bits a digit of base 16, 8 or 2 holds.
+    static int bits_per_digit(const int base)
+    {
+        switch (base) {
+        case 16:
+            return 4;
+        case 8:
+            return 3;
+        default:
+            return 1;
+        }
     }
 
     // Reads an integer after a 0x, 0o or 0b prefix, which may start with zeros.
     std::expected<value, error> parse_prefixed_integer()
     {
         const char prefix = peek_char();
-        const int base = (prefix == 'x') ? 16 : ((prefix == 'o') ? 8 : 2);
+        const int base = prefix_base(prefix);
         advance();
         advance();
 
@@ -1024,7 +1064,7 @@ private:
         }
 
         // A chunk of digits fits in 63 bits, so number multiplies once per chunk.
-        const int bits = (base == 16) ? 4 : ((base == 8) ? 3 : 1);
+        const int bits = bits_per_digit(base);
         const size_t chunk = 63 / bits;
         number result{ 0 };
         for (size_t start = 0; start < digits.size(); start += chunk) {
@@ -1116,7 +1156,7 @@ private:
             }
         }
 
-        number n{ num_str };
+        const number n{ num_str };
         if (n.is_nan()) {
             return std::unexpected(create_error("Invalid number format"));
         }
@@ -1135,7 +1175,6 @@ public:
     {
         try {
             _output.clear();
-            _indent_level = 0;
 
             serialize_dictionary(input, {});
 
@@ -1154,13 +1193,12 @@ public:
 
 private:
     std::string _output;
-    size_t _indent_level;
 
     // An array whose elements are all dictionaries, written with [[name]] headers.
     static bool is_array_of_tables(const value& val)
     {
         const auto* arr = val.get_if<array>();
-        if (arr == nullptr || arr->length() == 0) {
+        if (arr == nullptr || arr->empty()) {
             return false;
         }
         for (size_t i = 0; i < arr->length(); ++i) {
@@ -1225,9 +1263,9 @@ private:
             _output += std::string(n);
             // A float keeps its fraction, and TOML integers are 64-bit, so a
             // larger integral value is written as a float.
-            static const number int64_max{ "9223372036854775807" };
-            static const number int64_min{ "-9223372036854775808" };
-            if (n.is_integer() && (n.is_floating_point() || n > int64_max || n < int64_min)) {
+            static const number kInt64Max{ "9223372036854775807" };
+            static const number kInt64Min{ "-9223372036854775808" };
+            if (n.is_integer() && (n.is_floating_point() || n > kInt64Max || n < kInt64Min)) {
                 _output += ".0";
             }
         } else if (const auto* b = val.get_if<boolean>()) {
@@ -1270,11 +1308,11 @@ private:
         _output += "}";
     }
 
-    std::string escape_key(const std::string& key) const
+    [[nodiscard]] static std::string escape_key(const std::string& key)
     {
         // An empty key has no bare form, so it is always quoted.
         bool needs_quotes = key.empty();
-        for (char ch : key) {
+        for (const char ch : key) {
             if (! is_bare_key_char(ch)) {
                 needs_quotes = true;
                 break;
@@ -1283,15 +1321,14 @@ private:
 
         if (needs_quotes) {
             return "\"" + escape_string(key) + "\"";
-        } else {
-            return key;
         }
+        return key;
     }
 
-    std::string escape_string(const std::string& str) const
+    [[nodiscard]] static std::string escape_string(const std::string& str)
     {
         std::string result;
-        for (char ch : str) {
+        for (const char ch : str) {
             switch (ch) {
             case '"':
                 result += "\\\"";
@@ -1317,11 +1354,11 @@ private:
             default:
                 if (is_forbidden_control(ch)) {
                     // These have no short escape, so they are written as \u00XX.
-                    static constexpr char hex[] = "0123456789ABCDEF";
+                    static constexpr std::string_view kHex = "0123456789ABCDEF";
                     const auto byte = static_cast<unsigned char>(ch);
                     result += "\\u00";
-                    result += hex[byte >> 4];
-                    result += hex[byte & 0x0F];
+                    result += kHex[byte >> 4];
+                    result += kHex[byte & 0x0F];
                 } else {
                     result += ch;
                 }
@@ -1331,7 +1368,7 @@ private:
         return result;
     }
 
-    std::string join_path(const std::vector<std::string>& path) const
+    [[nodiscard]] static std::string join_path(const std::vector<std::string>& path)
     {
         std::string result;
         for (size_t i = 0; i < path.size(); ++i) {
@@ -1343,14 +1380,11 @@ private:
         return result;
     }
 
-    bool has_non_dict_values(const dictionary& dict) const
+    [[nodiscard]] static bool has_non_dict_values(const dictionary& dict)
     {
-        for (const auto& [key, val] : dict) {
-            if (! val.is<dictionary>()) {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(dict, [](const dictionary::const_iterator::reference entry) {
+            return ! entry.second.is<dictionary>();
+        });
     }
 };
 
@@ -1369,7 +1403,7 @@ std::expected<dictionary, error> deserialize(const data& input)
         return std::unexpected(error{ std::errc::invalid_argument, "Input is not valid UTF-8" });
     }
 
-    parser p{ toml_string };
+    parser p{ std::move(toml_string) };
     return p.parse();
 }
 

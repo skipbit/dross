@@ -2,7 +2,9 @@
 
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
+#include "dross/type/data.h"
 #include "dross/type/dictionary.h"
+#include "dross/type/error.h"
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
@@ -14,9 +16,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
+#include <iterator>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -144,7 +147,7 @@ public:
         }
     }
 
-    data finish() const
+    [[nodiscard]] data finish() const
     {
         return data{ _bytes };
     }
@@ -305,16 +308,15 @@ double half_to_double(const std::uint16_t bits)
 
 class reader final {
 public:
-    reader(const std::uint8_t* bytes, const std::size_t size)
+    explicit reader(const std::span<const std::uint8_t> bytes)
         : _bytes{ bytes }
-        , _size{ size }
     {
     }
 
     std::expected<value, error> read_document()
     {
         auto result = read(1);
-        if (result && (_position != _size)) {
+        if (result && (_position != _bytes.size())) {
             _start = _position;
             return fail("bytes follow the data item");
         }
@@ -328,14 +330,14 @@ private:
         std::uint64_t argument;
     };
 
-    std::unexpected<error> fail(const std::string& message) const
+    [[nodiscard]] std::unexpected<error> fail(const std::string& message) const
     {
         return std::unexpected(error{ std::errc::invalid_argument, "byte " + std::to_string(_start) + ": " + message });
     }
 
-    std::size_t remaining() const noexcept
+    [[nodiscard]] std::size_t remaining() const noexcept
     {
-        return _size - _position;
+        return _bytes.size() - _position;
     }
 
     std::expected<item_head, error> read_head()
@@ -372,7 +374,7 @@ private:
         if (length > remaining()) {
             return fail("a length goes past the end of the input");
         }
-        const std::uint8_t* start = _bytes + _position;
+        const std::uint8_t* start = _bytes.data() + _position;
         _position += static_cast<std::size_t>(length);
         return start;
     }
@@ -422,7 +424,7 @@ private:
             if (! text) {
                 return std::unexpected(text.error());
             }
-            return string{ std::move(*text) };
+            return string{ *text };
         }
         case major_type::array:
             return read_array(head->argument, depth);
@@ -539,7 +541,7 @@ private:
     // The decimal text of an integer head, with a minus sign when negative.
     static std::string integer_text(const item_head& head)
     {
-        const std::string magnitude = std::to_string(head.argument);
+        std::string magnitude = std::to_string(head.argument);
         if (head.type == major_type::unsigned_integer) {
             return magnitude;
         }
@@ -623,11 +625,12 @@ private:
         }
         const double amount = float_value(head);
         // Also false for NaN.
-        if (! ((amount >= static_cast<double>(kFirstSecond)) && (amount < static_cast<double>(kEndSecond)))) {
+        const bool in_range = (amount >= static_cast<double>(kFirstSecond)) && (amount < static_cast<double>(kEndSecond));
+        if (! in_range) {
             return std::nullopt;
         }
         const double whole = std::floor(amount);
-        std::int64_t seconds = static_cast<std::int64_t>(whole);
+        auto seconds = static_cast<std::int64_t>(whole);
         std::int64_t nanoseconds = std::llround((amount - whole) * 1e9);
         if (nanoseconds == 1000000000) {
             ++seconds;
@@ -641,23 +644,23 @@ private:
 
     static std::optional<timestamp> timestamp_at(const std::int64_t seconds, const std::int64_t nanoseconds)
     {
-        const auto moment = timestamp::from_components(1970, 1, 1)->add(std::chrono::seconds{ seconds });
+        const auto epoch = timestamp::from_components(1970, 1, 1);
+        if (! epoch) {
+            return std::nullopt;
+        }
+        const auto moment = epoch->add(std::chrono::seconds{ seconds });
         if (! moment) {
             return std::nullopt;
         }
         if (nanoseconds == 0) {
-            return *moment;
+            return moment;
         }
         // A UTC timestamp formats as ...:SSZ; the fraction goes before the Z.
         std::string text = moment->format(timestamp::format_type::rfc3339);
         std::string fraction = std::to_string(nanoseconds);
         fraction.insert(0, 9 - fraction.size(), '0');
         text.insert(text.size() - 1, "." + fraction);
-        const auto precise = timestamp::from_string(text);
-        if (! precise) {
-            return std::nullopt;
-        }
-        return *precise;
+        return timestamp::from_string(text);
     }
 
     std::expected<value, error> read_epoch_time()
@@ -730,7 +733,7 @@ private:
             return fail(too_many_digits_message("a decimal fraction"));
         }
         const bool negative = mantissa->starts_with('-');
-        std::string digits = negative ? mantissa->substr(1) : *mantissa;
+        const std::string digits = negative ? mantissa->substr(1) : *mantissa;
         if (digits == "0") {
             return number{ "0.0" };
         }
@@ -756,8 +759,7 @@ private:
         return number{ text };
     }
 
-    const std::uint8_t* _bytes;
-    std::size_t _size;
+    std::span<const std::uint8_t> _bytes;
     std::size_t _position{ 0 };
     // Where the data item being read starts, for the error.
     std::size_t _start{ 0 };
@@ -775,7 +777,7 @@ data serialize(const value& input)
 std::expected<value, error> deserialize(const data& input)
 {
     const auto start = input.bytes();
-    reader source{ start ? *start : nullptr, input.size() };
+    reader source{ start ? std::span{ *start, input.size() } : std::span<const std::uint8_t>{} };
     return source.read_document();
 }
 
