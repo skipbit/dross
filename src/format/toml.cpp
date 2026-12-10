@@ -2,21 +2,72 @@
 
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
+#include "dross/type/data.h"
 #include "dross/type/dictionary.h"
+#include "dross/type/error.h"
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <map>
 #include <memory>
 #include <new>
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace dross::toml {
 
 namespace {
+
+// How deep tables and arrays nest at most, the document's own table being 1.
+constexpr int kMaximumDepth = 128;
+
+// The length of a UTF-8 sequence, and the range its second byte is in; each
+// byte after the second is in 0x80 to 0xBF.
+struct utf8_sequence {
+    size_t length;
+    unsigned char low = 0x80;
+    unsigned char high = 0xBF;
+};
+
+// The sequence a lead byte starts, as Unicode Table 3-7 defines it, or none.
+std::optional<utf8_sequence> sequence_led_by(const unsigned char lead)
+{
+    if (lead <= 0x7F) {
+        return utf8_sequence{ .length = 1 };
+    }
+    if ((lead >= 0xC2) && (lead <= 0xDF)) {
+        return utf8_sequence{ .length = 2 };
+    }
+    if (lead == 0xE0) {
+        return utf8_sequence{ .length = 3, .low = 0xA0 };
+    }
+    if (lead == 0xED) {
+        return utf8_sequence{ .length = 3, .high = 0x9F };
+    }
+    if ((lead >= 0xE1) && (lead <= 0xEF)) {
+        return utf8_sequence{ .length = 3 };
+    }
+    if (lead == 0xF0) {
+        return utf8_sequence{ .length = 4, .low = 0x90 };
+    }
+    if (lead == 0xF4) {
+        return utf8_sequence{ .length = 4, .high = 0x8F };
+    }
+    if ((lead >= 0xF1) && (lead <= 0xF3)) {
+        return utf8_sequence{ .length = 4 };
+    }
+    return std::nullopt;
+}
 
 // Well-formed UTF-8 as defined by Unicode Table 3-7: no overlong forms,
 // no surrogates, nothing beyond U+10FFFF.
@@ -24,39 +75,13 @@ bool is_valid_utf8(const std::string& text)
 {
     size_t i = 0;
     while (i < text.size()) {
-        const auto lead = static_cast<unsigned char>(text[i]);
-        size_t length = 0;
-        unsigned char low = 0x80;
-        unsigned char high = 0xBF;
-        if (lead <= 0x7F) {
-            ++i;
-            continue;
-        } else if ((lead >= 0xC2) && (lead <= 0xDF)) {
-            length = 2;
-        } else if (lead == 0xE0) {
-            length = 3;
-            low = 0xA0;
-        } else if (lead == 0xED) {
-            length = 3;
-            high = 0x9F;
-        } else if ((lead >= 0xE1) && (lead <= 0xEF)) {
-            length = 3;
-        } else if (lead == 0xF0) {
-            length = 4;
-            low = 0x90;
-        } else if (lead == 0xF4) {
-            length = 4;
-            high = 0x8F;
-        } else if ((lead >= 0xF1) && (lead <= 0xF3)) {
-            length = 4;
-        } else {
+        const auto sequence = sequence_led_by(static_cast<unsigned char>(text[i]));
+        if (! sequence || ((text.size() - i) < sequence->length)) {
             return false;
         }
-
-        if ((text.size() - i) < length) {
-            return false;
-        }
-        for (size_t k = 1; k < length; ++k) {
+        unsigned char low = sequence->low;
+        unsigned char high = sequence->high;
+        for (size_t k = 1; k < sequence->length; ++k) {
             const auto byte = static_cast<unsigned char>(text[i + k]);
             if ((byte < low) || (byte > high)) {
                 return false;
@@ -64,7 +89,7 @@ bool is_valid_utf8(const std::string& text)
             low = 0x80;
             high = 0xBF;
         }
-        i += length;
+        i += sequence->length;
     }
     return true;
 }
@@ -123,17 +148,17 @@ void append_utf8(std::string& text, char32_t code_point)
     if (code_point <= 0x7F) {
         text += static_cast<char>(code_point);
     } else if (code_point <= 0x7FF) {
-        text += static_cast<char>(0xC0 | (code_point >> 6));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xC0U | (code_point >> 6U));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     } else if (code_point <= 0xFFFF) {
-        text += static_cast<char>(0xE0 | (code_point >> 12));
-        text += static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xE0U | (code_point >> 12U));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     } else {
-        text += static_cast<char>(0xF0 | (code_point >> 18));
-        text += static_cast<char>(0x80 | ((code_point >> 12) & 0x3F));
-        text += static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
-        text += static_cast<char>(0x80 | (code_point & 0x3F));
+        text += static_cast<char>(0xF0U | (code_point >> 18U));
+        text += static_cast<char>(0x80U | ((code_point >> 12U) & 0x3FU));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
     }
 }
 
@@ -145,11 +170,8 @@ void append_utf8(std::string& text, char32_t code_point)
  */
 class parser {
 public:
-    explicit parser(const std::string& input)
-        : _input(input)
-        , _pos(0)
-        , _line(1)
-        , _column(1)
+    explicit parser(std::string input)
+        : _input(std::move(input))
     {
     }
 
@@ -175,9 +197,9 @@ public:
 
 private:
     std::string _input;
-    size_t _pos;
-    size_t _line;
-    size_t _column;
+    size_t _pos = 0;
+    size_t _line = 1;
+    size_t _column = 1;
 
     // The tables that headers create, either named or as the parent of a named
     // one, are kept apart from their key/value pairs so that a header and its
@@ -194,6 +216,8 @@ private:
         // element takes the headers and pairs that follow
         bool array = false;
         std::vector<std::unique_ptr<table_node>> elements;
+        // How deep the table nests, the document's own table being 1
+        int depth = 1;
     };
 
     struct table_header {
@@ -206,29 +230,37 @@ private:
         size_t column;
     };
 
-    position current_position() const
+    [[nodiscard]] position current_position() const
     {
         return { _line, _column };
     }
 
-    error create_error(const std::string& message) const
+    [[nodiscard]] error create_error(const std::string& message) const
     {
         return create_error(message, current_position());
     }
 
-    error create_error(const std::string& message, const position& at) const
+    [[nodiscard]] static error create_error(const std::string& message, const position& at)
     {
         return error{ std::errc::invalid_argument, "line " + std::to_string(at.line) + ", column " + std::to_string(at.column) + ": " + message };
     }
 
-    char current_char() const
+    [[nodiscard]] static std::expected<void, error> check_depth(const int depth, const position& at)
+    {
+        if (depth > kMaximumDepth) {
+            return std::unexpected(create_error("tables and arrays are nested deeper than " + std::to_string(kMaximumDepth), at));
+        }
+        return {};
+    }
+
+    [[nodiscard]] char current_char() const
     {
         return _pos < _input.size() ? _input[_pos] : '\0';
     }
 
-    char peek_char(size_t offset = 1) const
+    [[nodiscard]] char peek_char(size_t offset = 1) const
     {
-        size_t peek_pos = (_pos + offset);
+        const size_t peek_pos = (_pos + offset);
         return peek_pos < _input.size() ? _input[peek_pos] : '\0';
     }
 
@@ -254,18 +286,25 @@ private:
         }
     }
 
+    // Skips a comment to the end of its line, leaving a control character
+    // other than the CR of a CRLF for the caller to reject.
+    void skip_comment()
+    {
+        while ((_pos < _input.size()) && (current_char() != '\n')) {
+            const bool crlf = (current_char() == '\r') && (peek_char() == '\n');
+            if (is_forbidden_control(current_char()) && ! crlf) {
+                return;
+            }
+            advance();
+        }
+    }
+
     void skip_whitespace_and_comments()
     {
         while (_pos < _input.size()) {
             skip_whitespace();
             if (current_char() == '#') {
-                // Skip comment to end of line
-                while ((_pos < _input.size()) && (current_char() != '\n')) {
-                    if (is_forbidden_control(current_char()) && ! ((current_char() == '\r') && (peek_char() == '\n'))) {
-                        break;  // left for the caller to reject
-                    }
-                    advance();
-                }
+                skip_comment();
             }
             if (current_char() == '\n') {
                 advance();
@@ -315,7 +354,7 @@ private:
                 current = table.value();
             } else {
                 const position pair_start = current_position();
-                auto kv_result = parse_key_value();
+                auto kv_result = parse_key_value(current->depth);
                 if (! kv_result) {
                     return std::unexpected(kv_result.error());
                 }
@@ -337,6 +376,7 @@ private:
     }
 
     // Puts each table into the pairs of its parent, so node.pairs holds the whole tree.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     static void merge_tables(table_node& node)
     {
         for (auto& [key, table] : node.tables) {
@@ -381,12 +421,12 @@ private:
             if (current_char() == '.') {
                 advance();
                 continue;
-            } else if (current_char() == ']') {
+            }
+            if (current_char() == ']') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected '.' or ']'"));
             }
+            return std::unexpected(create_error("Expected '.' or ']'"));
         }
 
         if (array) {
@@ -399,7 +439,7 @@ private:
         return table_header{ key_path, array };
     }
 
-    std::expected<void, error> add_key(dictionary& table, const std::string& key, const value& val, const position& at)
+    static std::expected<void, error> add_key(dictionary& table, const std::string& key, const value& val, const position& at)
     {
         if (table.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
@@ -408,7 +448,7 @@ private:
         return {};
     }
 
-    std::expected<void, error> add_key(table_node& table, const std::string& key, const value& val, const position& at)
+    static std::expected<void, error> add_key(table_node& table, const std::string& key, const value& val, const position& at)
     {
         if (table.tables.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
@@ -418,7 +458,7 @@ private:
 
     // A dotted key creates the tables before its last part, and can only pass
     // through a table that dotted keys created.
-    std::expected<void, error> add_pair(table_node& table, const std::vector<std::string>& key_path, const value& val, const position& at)
+    static std::expected<void, error> add_pair(table_node& table, const std::vector<std::string>& key_path, const value& val, const position& at)
     {
         table_node* node = &table;
         for (size_t i = 0; (i + 1) < key_path.size(); ++i) {
@@ -426,10 +466,15 @@ private:
             if (node->pairs.contains(key)) {
                 return std::unexpected(create_error("Key defined twice", at));
             }
+            const auto within_depth = check_depth(node->depth + 1, at);
+            if (! within_depth) {
+                return within_depth;
+            }
             auto& child = node->tables[key];
             if (! child) {
                 child = std::make_unique<table_node>();
                 child->dotted = true;
+                child->depth = node->depth + 1;
             } else if (! child->dotted) {
                 return std::unexpected(create_error("Key defined twice", at));
             }
@@ -440,7 +485,7 @@ private:
 
     // Only a table that headers created can take a header, and only one header can name it.
     // An array of tables takes a new table for each [[name]] header and no [name] header.
-    std::expected<table_node*, error> open_table(table_node& root, const table_header& header, const position& header_start)
+    static std::expected<table_node*, error> open_table(table_node& root, const table_header& header, const position& header_start)
     {
         table_node* table = &root;
         for (size_t i = 0; i < header.key_path.size(); ++i) {
@@ -449,10 +494,15 @@ private:
             if (table->pairs.contains(key)) {
                 return std::unexpected(create_error("Table header names a key that is not a table", header_start));
             }
+            const auto within_depth = check_depth(table->depth + 1, header_start);
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
             auto& child = table->tables[key];
             if (! child) {
                 child = std::make_unique<table_node>();
                 child->array = (header.array && last);
+                child->depth = table->depth + 1;
             }
             table = child.get();
             if (table->array && ! last) {
@@ -464,7 +514,13 @@ private:
             if (! table->array) {
                 return std::unexpected(create_error("Table defined twice", header_start));
             }
+            // Each table of an array of tables nests one deeper than the array.
+            const auto within_depth = check_depth(table->depth + 1, header_start);
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
             table->elements.push_back(std::make_unique<table_node>());
+            table->elements.back()->depth = table->depth + 1;
             return table->elements.back().get();
         }
         if (table->named || table->dotted || table->array) {
@@ -474,7 +530,9 @@ private:
         return table;
     }
 
-    std::expected<std::pair<std::vector<std::string>, value>, error> parse_key_value()
+    // Reads a key/value pair of the table at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    std::expected<std::pair<std::vector<std::string>, value>, error> parse_key_value(const int depth)
     {
         std::vector<std::string> key_path;
         while (true) {
@@ -498,7 +556,7 @@ private:
         advance();  // skip '='
 
         skip_whitespace();
-        auto value_result = parse_value();
+        auto value_result = parse_value(depth + static_cast<int>(key_path.size()));
         if (! value_result) {
             return std::unexpected(value_result.error());
         }
@@ -510,13 +568,14 @@ private:
     {
         if (current_char() == '"') {
             return parse_quoted_key();
-        } else if (current_char() == '\'') {
-            return parse_literal_string("literal key");
-        } else if (is_bare_key_char(current_char())) {
-            return parse_bare_key();
-        } else {
-            return std::unexpected(create_error("Invalid key format"));
         }
+        if (current_char() == '\'') {
+            return parse_literal_string("literal key");
+        }
+        if (is_bare_key_char(current_char())) {
+            return parse_bare_key();
+        }
+        return std::unexpected(create_error("Invalid key format"));
     }
 
     std::string parse_bare_key()
@@ -533,6 +592,26 @@ private:
     std::expected<std::string, error> parse_quoted_key()
     {
         return parse_basic_string("quoted key");
+    }
+
+    // Reads \uXXXX or \UXXXXXXXX, from its letter, naming a Unicode scalar value.
+    std::expected<void, error> append_unicode_escape(std::string& result)
+    {
+        const size_t digits = (current_char() == 'u') ? 4 : 8;
+        for (size_t k = 1; k <= digits; ++k) {
+            if (! is_ascii_xdigit(peek_char(k))) {
+                return std::unexpected(create_error("Invalid unicode escape"));
+            }
+        }
+        const auto code_point = static_cast<char32_t>(std::stoul(_input.substr(_pos + 1, digits), nullptr, 16));
+        if (((code_point >= 0xD800) && (code_point <= 0xDFFF)) || (code_point > 0x10FFFF)) {
+            return std::unexpected(create_error("Invalid unicode escape"));
+        }
+        append_utf8(result, code_point);
+        for (size_t k = 0; k < digits; ++k) {
+            advance();
+        }
+        return {};
     }
 
     // Reads the escape whose letter is the current character, after a backslash.
@@ -561,24 +640,8 @@ private:
             result += '\f';
             return {};
         case 'u':
-        case 'U': {
-            // \uXXXX or \UXXXXXXXX, naming a Unicode scalar value.
-            const size_t digits = (current_char() == 'u') ? 4 : 8;
-            for (size_t k = 1; k <= digits; ++k) {
-                if (! is_ascii_xdigit(peek_char(k))) {
-                    return std::unexpected(create_error("Invalid unicode escape"));
-                }
-            }
-            const auto code_point = static_cast<char32_t>(std::stoul(_input.substr(_pos + 1, digits), nullptr, 16));
-            if (((code_point >= 0xD800) && (code_point <= 0xDFFF)) || (code_point > 0x10FFFF)) {
-                return std::unexpected(create_error("Invalid unicode escape"));
-            }
-            append_utf8(result, code_point);
-            for (size_t k = 0; k < digits; ++k) {
-                advance();
-            }
-            return {};
-        }
+        case 'U':
+            return append_unicode_escape(result);
         default:
             return std::unexpected(create_error("Invalid escape sequence"));
         }
@@ -641,7 +704,7 @@ private:
         return result;
     }
 
-    bool at_line_end(size_t offset = 0) const
+    [[nodiscard]] bool at_line_end(size_t offset = 0) const
     {
         return (peek_char(offset) == '\n') || ((peek_char(offset) == '\r') && (peek_char(offset + 1) == '\n'));
     }
@@ -652,6 +715,42 @@ private:
             advance();
         }
         advance();
+    }
+
+    // Reads the closing quotes of a multi-line string, after up to two quotes
+    // that belong to the string.
+    void append_closing_quotes(std::string& result, const char quote)
+    {
+        size_t extra = 0;
+        while ((extra < 2) && (peek_char(3 + extra) == quote)) {
+            ++extra;
+        }
+        result.append(extra, quote);
+        for (size_t k = 0; k < (3 + extra); ++k) {
+            advance();
+        }
+    }
+
+    // Skips a backslash that ends a line in a multi-line basic string, with
+    // the whitespace and newlines after it, and tells whether there was one.
+    bool skip_line_ending_backslash()
+    {
+        size_t k = 1;
+        while ((peek_char(k) == ' ') || (peek_char(k) == '\t')) {
+            ++k;
+        }
+        if (! at_line_end(k) && ((_pos + k) < _input.size())) {
+            return false;
+        }
+        advance();  // skip backslash
+        while ((current_char() == ' ') || (current_char() == '\t') || at_line_end()) {
+            if (at_line_end()) {
+                skip_line_end();
+            } else {
+                advance();
+            }
+        }
+        return true;
     }
 
     // Reads a string between three quotes, which may span lines. A newline
@@ -673,30 +772,11 @@ private:
         while (_pos < _input.size()) {
             const char ch = current_char();
             if ((ch == quote) && (peek_char(1) == quote) && (peek_char(2) == quote)) {
-                size_t extra = 0;
-                while ((extra < 2) && (peek_char(3 + extra) == quote)) {
-                    ++extra;
-                }
-                result.append(extra, quote);
-                for (size_t k = 0; k < (3 + extra); ++k) {
-                    advance();  // skip closing quotes
-                }
+                append_closing_quotes(result, quote);
                 return result;
             }
             if (basic && (ch == '\\')) {
-                size_t k = 1;
-                while ((peek_char(k) == ' ') || (peek_char(k) == '\t')) {
-                    ++k;
-                }
-                if (at_line_end(k) || ((_pos + k) >= _input.size())) {
-                    advance();  // skip backslash
-                    while ((current_char() == ' ') || (current_char() == '\t') || at_line_end()) {
-                        if (at_line_end()) {
-                            skip_line_end();
-                        } else {
-                            advance();
-                        }
-                    }
+                if (skip_line_ending_backslash()) {
                     continue;
                 }
                 advance();  // skip backslash
@@ -726,7 +806,7 @@ private:
     }
 
     // The floats inf and nan, with or without a sign, ending the word.
-    bool at_inf_or_nan() const
+    [[nodiscard]] bool at_inf_or_nan() const
     {
         const size_t start = ((current_char() == '+') || (current_char() == '-')) ? 1 : 0;
         const auto is_word = [&](const char* word) {
@@ -735,11 +815,13 @@ private:
         return is_word("inf") || is_word("nan");
     }
 
-    std::expected<value, error> parse_value()
+    // Reads a value, which as a table or an array nests at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    std::expected<value, error> parse_value(const int depth)
     {
         skip_whitespace();
 
-        char ch = current_char();
+        const char ch = current_char();
 
         if (at_inf_or_nan()) {
             return std::unexpected(create_error("number has no infinity and keeps nan for errors"));
@@ -750,26 +832,34 @@ private:
         };
         if (((ch == '"') || (ch == '\'')) && (peek_char(1) == ch) && (peek_char(2) == ch)) {
             return parse_multi_line_string(ch, (ch == '"') ? "multi-line string" : "multi-line literal string").transform(to_value);
-        } else if (ch == '"') {
-            return parse_basic_string("string").transform(to_value);
-        } else if (ch == '\'') {
-            return parse_literal_string("literal string").transform(to_value);
-        } else if (ch == '[') {
-            return parse_array();
-        } else if (ch == '{') {
-            return parse_inline_table();
-        } else if ((ch == 't') || (ch == 'f')) {
-            return parse_boolean();
-        } else if (at_date() || at_time()) {
-            return parse_datetime();
-        } else if (is_ascii_digit(ch) || (ch == '-') || (ch == '+')) {
-            return parse_number();
-        } else {
-            return std::unexpected(create_error("Invalid value format"));
         }
+        if (ch == '"') {
+            return parse_basic_string("string").transform(to_value);
+        }
+        if (ch == '\'') {
+            return parse_literal_string("literal string").transform(to_value);
+        }
+        if ((ch == '[') || (ch == '{')) {
+            const auto within_depth = check_depth(depth, current_position());
+            if (! within_depth) {
+                return std::unexpected(within_depth.error());
+            }
+            return (ch == '[') ? parse_array(depth) : parse_inline_table(depth);
+        }
+        if ((ch == 't') || (ch == 'f')) {
+            return parse_boolean();
+        }
+        if (at_date() || at_time()) {
+            return parse_datetime();
+        }
+        if (is_ascii_digit(ch) || (ch == '-') || (ch == '+')) {
+            return parse_number();
+        }
+        return std::unexpected(create_error("Invalid value format"));
     }
 
-    std::expected<value, error> parse_array()
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    std::expected<value, error> parse_array(const int depth)
     {
         if (current_char() != '[') {
             return std::unexpected(create_error("Expected '['"));
@@ -785,7 +875,7 @@ private:
         }
 
         while (true) {
-            auto value_result = parse_value();
+            auto value_result = parse_value(depth + 1);
             if (! value_result) {
                 return std::unexpected(value_result.error());
             }
@@ -801,18 +891,19 @@ private:
                     break;
                 }
                 continue;
-            } else if (current_char() == ']') {
+            }
+            if (current_char() == ']') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected ',' or ']'"));
             }
+            return std::unexpected(create_error("Expected ',' or ']'"));
         }
 
         return value(result);
     }
 
-    std::expected<value, error> parse_inline_table()
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    std::expected<value, error> parse_inline_table(const int depth)
     {
         if (current_char() != '{') {
             return std::unexpected(create_error("Expected '{'"));
@@ -820,6 +911,7 @@ private:
         advance();  // skip '{'
 
         table_node result;
+        result.depth = depth;
 
         skip_whitespace();
         if (current_char() == '}') {
@@ -829,7 +921,7 @@ private:
 
         while (true) {
             const position pair_start = current_position();
-            auto kv_result = parse_key_value();
+            auto kv_result = parse_key_value(result.depth);
             if (! kv_result) {
                 return std::unexpected(kv_result.error());
             }
@@ -849,12 +941,12 @@ private:
                 advance();
                 skip_whitespace();
                 continue;
-            } else if (current_char() == '}') {
+            }
+            if (current_char() == '}') {
                 advance();
                 break;
-            } else {
-                return std::unexpected(create_error("Expected ',' or '}'"));
             }
+            return std::unexpected(create_error("Expected ',' or '}'"));
         }
 
         merge_tables(result);
@@ -867,16 +959,16 @@ private:
             _pos += 4;
             _column += 4;
             return value(boolean{ true });
-        } else if (((_pos + 5) <= _input.size()) && _input.substr(_pos, 5) == "false") {
+        }
+        if (((_pos + 5) <= _input.size()) && _input.substr(_pos, 5) == "false") {
             _pos += 5;
             _column += 5;
             return value(boolean{ false });
-        } else {
-            return std::unexpected(create_error("Invalid boolean value"));
         }
+        return std::unexpected(create_error("Invalid boolean value"));
     }
 
-    bool digits_ahead(size_t offset, size_t count) const
+    [[nodiscard]] bool digits_ahead(size_t offset, size_t count) const
     {
         for (size_t k = 0; k < count; ++k) {
             if (! is_ascii_digit(peek_char(offset + k))) {
@@ -886,14 +978,64 @@ private:
         return true;
     }
 
-    bool at_date() const
+    [[nodiscard]] bool at_date() const
     {
         return digits_ahead(0, 4) && (peek_char(4) == '-');
     }
 
-    bool at_time() const
+    [[nodiscard]] bool at_time() const
     {
         return digits_ahead(0, 2) && (peek_char(2) == ':');
+    }
+
+    // Takes count digits into the text, if they come next.
+    bool take_digits(std::string& text, const size_t count)
+    {
+        if (! digits_ahead(0, count)) {
+            return false;
+        }
+        for (size_t k = 0; k < count; ++k) {
+            text += current_char();
+            advance();
+        }
+        return true;
+    }
+
+    // Takes the character into the text, if it comes next.
+    bool take_char(std::string& text, const char c)
+    {
+        if (current_char() != c) {
+            return false;
+        }
+        text += c;
+        advance();
+        return true;
+    }
+
+    // Takes a date, YYYY-MM-DD, into the text.
+    bool take_date(std::string& text)
+    {
+        return take_digits(text, 4) && take_char(text, '-') && take_digits(text, 2) && take_char(text, '-') && take_digits(text, 2);
+    }
+
+    // Takes a time, HH:MM:SS with an optional fraction of a second, into the text.
+    bool take_time(std::string& text)
+    {
+        if (! (take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2))) {
+            return false;
+        }
+        if (take_char(text, '.')) {
+            while (is_ascii_digit(current_char())) {
+                take_digits(text, 1);
+            }
+        }
+        return true;
+    }
+
+    // Takes an offset other than Z, a sign and HH:MM, into the text.
+    bool take_offset(std::string& text)
+    {
+        return take_char(text, current_char()) && take_digits(text, 2) && take_char(text, ':') && take_digits(text, 2);
     }
 
     // Reads a datetime with an offset, as RFC 3339 writes it, into a timestamp.
@@ -912,26 +1054,7 @@ private:
         }
 
         std::string text;
-        const auto take_digits = [&](size_t count) {
-            if (! digits_ahead(0, count)) {
-                return false;
-            }
-            for (size_t k = 0; k < count; ++k) {
-                text += current_char();
-                advance();
-            }
-            return true;
-        };
-        const auto take = [&](char c) {
-            if (current_char() != c) {
-                return false;
-            }
-            text += c;
-            advance();
-            return true;
-        };
-
-        if (! (take_digits(4) && take('-') && take_digits(2) && take('-') && take_digits(2))) {
+        if (! take_date(text)) {
             return invalid();
         }
         const bool time_follows = (current_char() == 'T') || (current_char() == 't') || ((current_char() == ' ') && digits_ahead(1, 2) && (peek_char(3) == ':'));
@@ -940,20 +1063,15 @@ private:
         }
         text += 'T';
         advance();
-        if (! (take_digits(2) && take(':') && take_digits(2) && take(':') && take_digits(2))) {
+        if (! take_time(text)) {
             return invalid();
-        }
-        if (take('.')) {
-            while (is_ascii_digit(current_char())) {
-                take_digits(1);
-            }
         }
 
         if ((current_char() == 'Z') || (current_char() == 'z')) {
             text += 'Z';
             advance();
         } else if ((current_char() == '+') || (current_char() == '-')) {
-            if (! (take(current_char()) && take_digits(2) && take(':') && take_digits(2))) {
+            if (! take_offset(text)) {
                 return invalid();
             }
         } else {
@@ -967,16 +1085,42 @@ private:
         return value(*parsed);
     }
 
-    bool at_integer_prefix() const
+    [[nodiscard]] bool at_integer_prefix() const
     {
         return (current_char() == '0') && ((peek_char() == 'x') || (peek_char() == 'o') || (peek_char() == 'b'));
+    }
+
+    // The base a 0x, 0o or 0b prefix names, given its letter.
+    static int prefix_base(const char letter)
+    {
+        switch (letter) {
+        case 'x':
+            return 16;
+        case 'o':
+            return 8;
+        default:
+            return 2;
+        }
+    }
+
+    // How many bits a digit of base 16, 8 or 2 holds.
+    static unsigned bits_per_digit(const int base)
+    {
+        switch (base) {
+        case 16:
+            return 4;
+        case 8:
+            return 3;
+        default:
+            return 1;
+        }
     }
 
     // Reads an integer after a 0x, 0o or 0b prefix, which may start with zeros.
     std::expected<value, error> parse_prefixed_integer()
     {
         const char prefix = peek_char();
-        const int base = (prefix == 'x') ? 16 : ((prefix == 'o') ? 8 : 2);
+        const int base = prefix_base(prefix);
         advance();
         advance();
 
@@ -990,8 +1134,8 @@ private:
         }
 
         // A chunk of digits fits in 63 bits, so number multiplies once per chunk.
-        const int bits = (base == 16) ? 4 : ((base == 8) ? 3 : 1);
-        const size_t chunk = 63 / bits;
+        const unsigned bits = bits_per_digit(base);
+        const size_t chunk = 63U / bits;
         number result{ 0 };
         for (size_t start = 0; start < digits.size(); start += chunk) {
             const size_t length = std::min(chunk, digits.size() - start);
@@ -1024,6 +1168,46 @@ private:
         }
     }
 
+    // Reads a decimal point and the digits after it, if a point comes next.
+    std::expected<void, error> read_fraction(std::string& text)
+    {
+        if (current_char() != '.') {
+            return {};
+        }
+        text += current_char();
+        advance();
+        const auto fraction_digits = read_digits(text, 10);
+        if (! fraction_digits) {
+            return std::unexpected(fraction_digits.error());
+        }
+        if (*fraction_digits == 0) {
+            return std::unexpected(create_error("Expected a digit after '.'"));
+        }
+        return {};
+    }
+
+    // Reads an exponent with an optional sign, if an e or E comes next.
+    std::expected<void, error> read_exponent(std::string& text)
+    {
+        if ((current_char() != 'e') && (current_char() != 'E')) {
+            return {};
+        }
+        text += current_char();
+        advance();
+        if ((current_char() == '+') || (current_char() == '-')) {
+            text += current_char();
+            advance();
+        }
+        const auto exponent_digits = read_digits(text, 10);
+        if (! exponent_digits) {
+            return std::unexpected(exponent_digits.error());
+        }
+        if (*exponent_digits == 0) {
+            return std::unexpected(create_error("Expected a digit in the exponent"));
+        }
+        return {};
+    }
+
     std::expected<value, error> parse_number()
     {
         if (at_integer_prefix()) {
@@ -1054,35 +1238,16 @@ private:
         if (leading_zero && (*integer_digits > 1)) {
             return std::unexpected(create_error("Leading zero in a number"));
         }
-        if (current_char() == '.') {
-            num_str += current_char();
-            advance();
-            const auto fraction_digits = read_digits(num_str, 10);
-            if (! fraction_digits) {
-                return std::unexpected(fraction_digits.error());
-            }
-            if (*fraction_digits == 0) {
-                return std::unexpected(create_error("Expected a digit after '.'"));
-            }
+        const auto fraction = read_fraction(num_str);
+        if (! fraction) {
+            return std::unexpected(fraction.error());
+        }
+        const auto exponent = read_exponent(num_str);
+        if (! exponent) {
+            return std::unexpected(exponent.error());
         }
 
-        if ((current_char() == 'e') || (current_char() == 'E')) {
-            num_str += current_char();
-            advance();
-            if ((current_char() == '+') || (current_char() == '-')) {
-                num_str += current_char();
-                advance();
-            }
-            const auto exponent_digits = read_digits(num_str, 10);
-            if (! exponent_digits) {
-                return std::unexpected(exponent_digits.error());
-            }
-            if (*exponent_digits == 0) {
-                return std::unexpected(create_error("Expected a digit in the exponent"));
-            }
-        }
-
-        number n{ num_str };
+        const number n{ num_str };
         if (n.is_nan()) {
             return std::unexpected(create_error("Invalid number format"));
         }
@@ -1101,9 +1266,8 @@ public:
     {
         try {
             _output.clear();
-            _indent_level = 0;
 
-            serialize_dictionary(input, {});
+            serialize_dictionary(input, {}, 1);
 
             if (! is_valid_utf8(_output)) {
                 return std::unexpected(error{ std::errc::operation_not_supported, "A string or key is not valid UTF-8" });
@@ -1120,13 +1284,12 @@ public:
 
 private:
     std::string _output;
-    size_t _indent_level;
 
     // An array whose elements are all dictionaries, written with [[name]] headers.
     static bool is_array_of_tables(const value& val)
     {
         const auto* arr = val.get_if<array>();
-        if (arr == nullptr || arr->length() == 0) {
+        if (arr == nullptr || arr->empty()) {
             return false;
         }
         for (size_t i = 0; i < arr->length(); ++i) {
@@ -1143,12 +1306,23 @@ private:
         return val.is<dictionary>() || is_array_of_tables(val);
     }
 
-    void serialize_dictionary(const dictionary& dict, const std::vector<std::string>& path)
+    // Refuses a table or an array this deep, which deserialize() would not read.
+    static void check_depth(const int depth)
     {
+        if (depth > kMaximumDepth) {
+            throw std::runtime_error("tables and arrays are nested deeper than " + std::to_string(kMaximumDepth));
+        }
+    }
+
+    // Writes a table at the given depth, the document's own table being 1.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_dictionary(const dictionary& dict, const std::vector<std::string>& path, const int depth)
+    {
+        check_depth(depth);
         // First, output simple key-value pairs
         for (const auto& [key, val] : dict) {
             if (! is_written_as_table(val)) {
-                serialize_key_value(key, val);
+                serialize_key_value(key, val, depth + 1);
             }
         }
 
@@ -1161,25 +1335,28 @@ private:
             nested_path.push_back(key);
             if (const auto* table = val.get_if<dictionary>()) {
                 _output += "\n[" + join_path(nested_path) + "]\n";
-                serialize_dictionary(*table, nested_path);
+                serialize_dictionary(*table, nested_path, depth + 1);
             } else {
                 const auto& arr = *val.get_if<array>();
                 for (size_t i = 0; i < arr.length(); ++i) {
+                    // Each table of an array of tables nests one deeper than the array.
                     _output += "\n[[" + join_path(nested_path) + "]]\n";
-                    serialize_dictionary(*arr[i].get_if<dictionary>(), nested_path);
+                    serialize_dictionary(*arr[i].get_if<dictionary>(), nested_path, depth + 2);
                 }
             }
         }
     }
 
-    void serialize_key_value(const std::string& key, const value& val)
+    void serialize_key_value(const std::string& key, const value& val, const int depth)
     {
         _output += escape_key(key) + " = ";
-        serialize_value(val);
+        serialize_value(val, depth);
         _output += "\n";
     }
 
-    void serialize_value(const value& val)
+    // Writes a value, which as a table or an array nests at the given depth.
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_value(const value& val, const int depth)
     {
         if (const auto* s = val.get_if<string>()) {
             _output += "\"" + escape_string(*s) + "\"";
@@ -1191,9 +1368,9 @@ private:
             _output += std::string(n);
             // A float keeps its fraction, and TOML integers are 64-bit, so a
             // larger integral value is written as a float.
-            static const number int64_max{ "9223372036854775807" };
-            static const number int64_min{ "-9223372036854775808" };
-            if (n.is_integer() && (n.is_floating_point() || n > int64_max || n < int64_min)) {
+            static const number kInt64Max{ "9223372036854775807" };
+            static const number kInt64Min{ "-9223372036854775808" };
+            if (n.is_integer() && (n.is_floating_point() || n > kInt64Max || n < kInt64Min)) {
                 _output += ".0";
             }
         } else if (const auto* b = val.get_if<boolean>()) {
@@ -1201,28 +1378,32 @@ private:
         } else if (const auto* ts = val.get_if<timestamp>()) {
             _output += std::string(*ts);
         } else if (const auto* arr = val.get_if<array>()) {
-            serialize_array(*arr);
+            serialize_array(*arr, depth);
         } else if (const auto* table = val.get_if<dictionary>()) {
-            serialize_inline_table(*table);
+            serialize_inline_table(*table, depth);
         } else {
             throw std::runtime_error("Unsupported value type for TOML serialization");
         }
     }
 
-    void serialize_array(const array& arr)
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_array(const array& arr, const int depth)
     {
+        check_depth(depth);
         _output += "[";
         for (size_t i = 0; i < arr.length(); ++i) {
             if (i > 0) {
                 _output += ", ";
             }
-            serialize_value(arr[i]);
+            serialize_value(arr[i], depth + 1);
         }
         _output += "]";
     }
 
-    void serialize_inline_table(const dictionary& dict)
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    void serialize_inline_table(const dictionary& dict, const int depth)
     {
+        check_depth(depth);
         _output += "{";
         bool first = true;
         for (const auto& [key, val] : dict) {
@@ -1231,16 +1412,16 @@ private:
             }
             first = false;
             _output += escape_key(key) + " = ";
-            serialize_value(val);
+            serialize_value(val, depth + 1);
         }
         _output += "}";
     }
 
-    std::string escape_key(const std::string& key) const
+    [[nodiscard]] static std::string escape_key(const std::string& key)
     {
         // An empty key has no bare form, so it is always quoted.
         bool needs_quotes = key.empty();
-        for (char ch : key) {
+        for (const char ch : key) {
             if (! is_bare_key_char(ch)) {
                 needs_quotes = true;
                 break;
@@ -1249,15 +1430,14 @@ private:
 
         if (needs_quotes) {
             return "\"" + escape_string(key) + "\"";
-        } else {
-            return key;
         }
+        return key;
     }
 
-    std::string escape_string(const std::string& str) const
+    [[nodiscard]] static std::string escape_string(const std::string& str)
     {
         std::string result;
-        for (char ch : str) {
+        for (const char ch : str) {
             switch (ch) {
             case '"':
                 result += "\\\"";
@@ -1283,11 +1463,11 @@ private:
             default:
                 if (is_forbidden_control(ch)) {
                     // These have no short escape, so they are written as \u00XX.
-                    static constexpr char hex[] = "0123456789ABCDEF";
+                    static constexpr std::string_view kHex = "0123456789ABCDEF";
                     const auto byte = static_cast<unsigned char>(ch);
                     result += "\\u00";
-                    result += hex[byte >> 4];
-                    result += hex[byte & 0x0F];
+                    result += kHex[byte >> 4U];
+                    result += kHex[byte & 0x0FU];
                 } else {
                     result += ch;
                 }
@@ -1297,7 +1477,7 @@ private:
         return result;
     }
 
-    std::string join_path(const std::vector<std::string>& path) const
+    [[nodiscard]] static std::string join_path(const std::vector<std::string>& path)
     {
         std::string result;
         for (size_t i = 0; i < path.size(); ++i) {
@@ -1309,14 +1489,11 @@ private:
         return result;
     }
 
-    bool has_non_dict_values(const dictionary& dict) const
+    [[nodiscard]] static bool has_non_dict_values(const dictionary& dict)
     {
-        for (const auto& [key, val] : dict) {
-            if (! val.is<dictionary>()) {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(dict, [](const dictionary::const_iterator::reference entry) {
+            return ! entry.second.is<dictionary>();
+        });
     }
 };
 
@@ -1335,7 +1512,7 @@ std::expected<dictionary, error> deserialize(const data& input)
         return std::unexpected(error{ std::errc::invalid_argument, "Input is not valid UTF-8" });
     }
 
-    parser p{ toml_string };
+    parser p{ std::move(toml_string) };
     return p.parse();
 }
 

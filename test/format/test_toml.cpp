@@ -695,6 +695,70 @@ TEST(toml_test, arrays_of_tables_do_not_mix_with_other_definitions)
     }
 }
 
+namespace {
+
+// The text repeated count times.
+std::string repeated(const std::string& text, const int count)
+{
+    std::string result;
+    for (int i = 0; i < count; ++i) {
+        result += text;
+    }
+    return result;
+}
+
+// A dotted key of count parts.
+std::string dotted_key(const int count)
+{
+    return "k" + repeated(".k", count - 1);
+}
+
+// What deserialize() refuses the content with, or "" when it reads it.
+std::string refusal(const std::string& content)
+{
+    const auto result = toml::deserialize(make_data(content));
+    return result ? "" : result.error().detail();
+}
+
+}  // namespace
+
+// The document's own table is the first level, and tables of every kind and
+// arrays nest 128 deep at most.
+TEST(toml_test, nesting_is_read_to_a_depth_of_128)
+{
+    const std::string too_deep = "tables and arrays are nested deeper than 128";
+
+    EXPECT_EQ(refusal("x = " + repeated("[", 127) + repeated("]", 127) + "\n"), "");
+    EXPECT_EQ(refusal("x = " + repeated("[", 128) + repeated("]", 128) + "\n"), "line 1, column 132: " + too_deep);
+
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 127) + "1" + repeated("}", 127) + "\n"), "");
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 128) + "1" + repeated("}", 128) + "\n"), "line 1, column 640: " + too_deep);
+
+    EXPECT_EQ(refusal(dotted_key(128) + " = 1\n"), "");
+    EXPECT_EQ(refusal(dotted_key(129) + " = 1\n"), "line 1, column 1: " + too_deep);
+
+    EXPECT_EQ(refusal("[" + dotted_key(127) + "]\n"), "");
+    EXPECT_EQ(refusal("[" + dotted_key(128) + "]\n"), "line 1, column 1: " + too_deep);
+
+    // Each table of an array of tables nests one deeper than the array.
+    EXPECT_EQ(refusal("[[" + dotted_key(126) + "]]\n"), "");
+    EXPECT_EQ(refusal("[[" + dotted_key(127) + "]]\n"), "line 1, column 1: " + too_deep);
+
+    // The levels a table header opens count toward the values under it.
+    EXPECT_EQ(refusal("[" + dotted_key(100) + "]\nx = " + repeated("[", 27) + repeated("]", 27) + "\n"), "");
+    EXPECT_EQ(refusal("[" + dotted_key(100) + "]\nx = " + repeated("[", 28) + repeated("]", 28) + "\n"), "line 2, column 32: " + too_deep);
+}
+
+TEST(toml_test, deep_nesting_is_refused_without_reading_it_through)
+{
+    const std::string too_deep = "tables and arrays are nested deeper than 128";
+
+    EXPECT_EQ(refusal("x = " + repeated("[", 100000) + repeated("]", 100000) + "\n"), "line 1, column 132: " + too_deep);
+    EXPECT_EQ(refusal("x = " + repeated("{a = ", 100000) + "1" + repeated("}", 100000) + "\n"), "line 1, column 640: " + too_deep);
+    EXPECT_EQ(refusal(dotted_key(100000) + " = 1\n"), "line 1, column 1: " + too_deep);
+    EXPECT_EQ(refusal("[" + dotted_key(100000) + "]\n"), "line 1, column 1: " + too_deep);
+}
+
 // Comments Tests
 TEST(toml_test, comments)
 {
@@ -1428,6 +1492,94 @@ TEST(toml_test, serialize_failures_say_why)
     ASSERT_FALSE(utf8_result.has_value());
     EXPECT_EQ(utf8_result.error(), std::errc::operation_not_supported);
     EXPECT_FALSE(utf8_result.error().detail().empty());
+}
+
+namespace {
+
+// A document of the given number of tables nested in one another, the
+// document's own table counting as one.
+dictionary nested_tables(const int count)
+{
+    dictionary result;
+    result["x"] = value(number{ "1" });
+    for (int i = 1; i < count; ++i) {
+        dictionary outer;
+        outer["k"] = value(result);
+        result = outer;
+    }
+    return result;
+}
+
+// A document whose key x holds the given number of arrays nested in one another.
+dictionary nested_arrays_under_x(const int count)
+{
+    array inner;
+    for (int i = 1; i < count; ++i) {
+        array outer;
+        outer.append(value(inner));
+        inner = outer;
+    }
+    dictionary result;
+    result["x"] = value(inner);
+    return result;
+}
+
+// A document of the given number of arrays of tables nested in one another,
+// each array holding one table.
+dictionary nested_arrays_of_tables(const int count)
+{
+    dictionary result;
+    result["x"] = value(number{ "1" });
+    for (int i = 0; i < count; ++i) {
+        dictionary outer;
+        outer["k"] = value(array{ value(result) });
+        result = outer;
+    }
+    return result;
+}
+
+// What serialize() refuses the document with, or "" when it writes it.
+std::string write_refusal(const dictionary& document)
+{
+    const auto result = toml::serialize(document);
+    if (result) {
+        return "";
+    }
+    EXPECT_EQ(result.error(), std::errc::operation_not_supported);
+    return result.error().detail();
+}
+
+}  // namespace
+
+// serialize() writes only what deserialize() reads back, so it nests tables
+// and arrays 128 deep at most too.
+TEST(toml_test, serialize_nests_to_a_depth_of_128)
+{
+    const std::string too_deep = "tables and arrays are nested deeper than 128";
+
+    EXPECT_EQ(write_refusal(nested_tables(128)), "");
+    EXPECT_EQ(write_refusal(nested_tables(129)), too_deep);
+
+    // The document's own table and 127 arrays
+    EXPECT_EQ(write_refusal(nested_arrays_under_x(127)), "");
+    EXPECT_EQ(write_refusal(nested_arrays_under_x(128)), too_deep);
+
+    // Each array of tables and each table in it is a level: 1 + 2 * 63 = 127
+    EXPECT_EQ(write_refusal(nested_arrays_of_tables(63)), "");
+    EXPECT_EQ(write_refusal(nested_arrays_of_tables(64)), too_deep);
+
+    // A table in an array that also holds a number is written inline.
+    dictionary inline_tables;
+    inline_tables["x"] = value(array{ value(number{ "1" }), value(nested_tables(126)) });
+    EXPECT_EQ(write_refusal(inline_tables), "");
+    inline_tables["x"] = value(array{ value(number{ "1" }), value(nested_tables(127)) });
+    EXPECT_EQ(write_refusal(inline_tables), too_deep);
+
+    const auto deepest = toml::serialize(nested_tables(128));
+    ASSERT_TRUE(deepest.has_value());
+    const auto read_back = toml::deserialize(*deepest);
+    ASSERT_TRUE(read_back.has_value()) << read_back.error().detail();
+    EXPECT_EQ(*read_back, nested_tables(128));
 }
 
 TEST(toml_test, serialize_writes_integers_outside_64_bits_as_floats)

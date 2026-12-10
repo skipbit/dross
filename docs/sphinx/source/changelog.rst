@@ -285,6 +285,11 @@ Fixed
   remained, so a callback that captured a handle to its own timer was
   never released
 
+- ``toml::deserialize()`` refuses tables and arrays nested deeper than
+  128, as ``cbor::deserialize()`` does. Each level used to take more of
+  the stack, so a document nested some 100,000 deep stopped the program.
+  ``toml::serialize()`` refuses them too, so what it writes reads back
+
 0.2.0 - 2026-11-03
 ------------------
 
