@@ -11,7 +11,7 @@ namespace {
 
 class steady_source final : public time_source {
 public:
-    time_point now() const override
+    [[nodiscard]] time_point now() const override
     {
         return std::chrono::steady_clock::now();
     }

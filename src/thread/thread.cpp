@@ -87,7 +87,7 @@ private:
         current_holder& operator=(current_holder&& other) = delete;
 
         void install(std::shared_ptr<storage> store);
-        std::shared_ptr<storage> peek() const;
+        [[nodiscard]] std::shared_ptr<storage> peek() const;
 
     private:
         std::shared_ptr<storage> _store;

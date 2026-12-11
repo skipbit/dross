@@ -557,7 +557,7 @@ private:
 
         // Free to take a task at once: no sweep, and nothing else running
         // on its loop.
-        bool free() const
+        [[nodiscard]] bool free() const
         {
             return ((! sweeping) && (! runloop_access::running_work(loop)));
         }
@@ -873,13 +873,13 @@ public:
     bool cancel(const operation_id& id);
     void suspend();
     bool resume();
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
     bool wait_for(std::chrono::milliseconds timeout);
 
-    std::size_t max_concurrency() const noexcept;
+    [[nodiscard]] std::size_t max_concurrency() const noexcept;
 
     // See operation_queue_access::callback_sink().
-    std::function<void(std::function<void()>)> callback_sink() const;
+    [[nodiscard]] std::function<void(std::function<void()>)> callback_sink() const;
 
 private:
     std::shared_ptr<backlog> _backlog;

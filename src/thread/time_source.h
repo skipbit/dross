@@ -25,7 +25,7 @@ public:
     time_source& operator=(const time_source& other) = delete;
     time_source& operator=(time_source&& other) = delete;
 
-    virtual time_point now() const = 0;
+    [[nodiscard]] virtual time_point now() const = 0;
 
     // Waits on wake, with lock held, until it is notified. May return early,
     // as a condition variable may.

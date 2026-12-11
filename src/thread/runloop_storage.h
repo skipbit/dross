@@ -110,7 +110,7 @@ private:
         running_mark& operator=(const running_mark& other) = delete;
         running_mark& operator=(running_mark&& other) = delete;
 
-        bool outermost() const noexcept;
+        [[nodiscard]] bool outermost() const noexcept;
 
     private:
         // Counts one more running call; true when it is the outermost.

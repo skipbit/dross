@@ -26,12 +26,12 @@ namespace {
 
 class operation_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dross.operation";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         // Converting first would cut value to the 8 bits of operation_errc.
         switch (value) {
@@ -97,12 +97,12 @@ public:
     {
     }
 
-    std::uint64_t queue() const noexcept
+    [[nodiscard]] std::uint64_t queue() const noexcept
     {
         return _queue;
     }
 
-    operation_id id() const noexcept
+    [[nodiscard]] operation_id id() const noexcept
     {
         return _id;
     }
