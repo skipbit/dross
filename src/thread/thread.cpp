@@ -722,9 +722,9 @@ std::expected<thread, error> thread_access::start(std::function<void()> body, st
     });
 }
 
-runloop thread_access::loop(const thread& which)
+std::optional<runloop> thread_access::loop(const thread& which)
 {
-    return *which._store->loop();
+    return which._store->loop();
 }
 
 }  // namespace dross

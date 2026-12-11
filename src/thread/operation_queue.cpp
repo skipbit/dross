@@ -630,8 +630,11 @@ private:
         if (! started) {
             return false;
         }
-        runloop loop = thread_access::loop(*started);
-        _workers.emplace(id, worker{ std::move(*started), std::move(loop), false });
+        const std::optional<runloop> loop = thread_access::loop(*started);
+        if (! loop) {
+            return false;
+        }
+        _workers.emplace(id, worker{ *started, *loop, false });
         return true;
     }
 
