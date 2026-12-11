@@ -173,13 +173,13 @@ public:
      * @brief Get the id of the operation this is the result of.
      * @return The id
      */
-    operation_id id() const noexcept;
+    [[nodiscard]] operation_id id() const noexcept;
 
     /**
      * @brief Test whether the operation has finished.
      * @return true once the operation has returned or been cancelled
      */
-    bool is_finished() const;
+    [[nodiscard]] bool is_finished() const;
 
     /**
      * @brief Wait for the operation to finish, for at most timeout.
@@ -192,7 +192,7 @@ public:
      * main thread for a task of operation_queue::main(), it waits out
      * timeout, since nothing runs the task meanwhile.
      */
-    bool wait_for(std::chrono::milliseconds timeout) const;
+    [[nodiscard]] bool wait_for(std::chrono::milliseconds timeout) const;
 
     /**
      * @brief Get what the operation returned, as a T.
@@ -216,7 +216,7 @@ private:
 
     // What the operation returned, or not_finished or cancelled. Never
     // waits. The value lives as long as this result does and never changes.
-    std::expected<const std::any*, error> held() const;
+    [[nodiscard]] std::expected<const std::any*, error> held() const;
 
     std::shared_ptr<storage> _store;
 

@@ -292,7 +292,7 @@ public:
      * Delegates to the thread's run loop; see runloop::quit_requested().
      * A body polls this to return early, since quit() waits for it.
      */
-    bool quit_requested() const;
+    [[nodiscard]] bool quit_requested() const;
 
     /**
      * @brief Stop this thread running tasks and firing timers until
@@ -319,7 +319,7 @@ public:
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Sleep while this thread is suspended.
@@ -360,19 +360,19 @@ public:
      * @brief Test whether this thread has not yet ended.
      * @return true from the moment the thread starts until it ends
      */
-    bool running() const;
+    [[nodiscard]] bool running() const;
 
     /**
      * @brief Test whether this thread has ended.
      * @return The opposite of running()
      */
-    bool finished() const;
+    [[nodiscard]] bool finished() const;
 
     /**
      * @brief Test whether the caller is the thread this handle names.
      * @return true when called from that thread
      */
-    bool is_current() const;
+    [[nodiscard]] bool is_current() const;
 
     /**
      * @brief Get the operating system's identifier for this thread.
@@ -383,7 +383,7 @@ public:
      * main thread has used this module itself, directly or by starting a
      * thread.
      */
-    std::optional<std::uint64_t> native_id() const;
+    [[nodiscard]] std::optional<std::uint64_t> native_id() const;
 
     /**
      * @brief Test whether two handles name the same thread.

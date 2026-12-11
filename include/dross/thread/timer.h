@@ -154,20 +154,20 @@ public:
      * @return false once invalidate() has been called, or a one-shot timer
      * has already fired
      */
-    bool valid() const;
+    [[nodiscard]] bool valid() const;
 
     /**
      * @brief Test whether this timer fires more than once.
      * @return true for a timer made with repeating(), false for once()
      */
-    bool repeats() const;
+    [[nodiscard]] bool repeats() const;
 
     /**
      * @brief Get the spacing this timer was installed with.
      * @return The interval for a repeating timer, or the delay a once()
      * timer was given before it fired
      */
-    std::chrono::milliseconds interval() const;
+    [[nodiscard]] std::chrono::milliseconds interval() const;
 
     /**
      * @brief Test whether two handles name the same timer.

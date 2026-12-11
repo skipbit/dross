@@ -355,7 +355,7 @@ public:
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Wait for the tasks submitted so far to finish, for at most
@@ -376,7 +376,7 @@ public:
      * @return The count the queue was made with, not the number of workers
      * it has now
      */
-    std::size_t max_concurrency() const noexcept;
+    [[nodiscard]] std::size_t max_concurrency() const noexcept;
 
     /**
      * @brief Test whether two handles name the same queue.

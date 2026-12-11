@@ -283,7 +283,7 @@ public:
      * return early. Once the outermost running call has seen the request,
      * this is false again.
      */
-    bool quit_requested() const;
+    [[nodiscard]] bool quit_requested() const;
 
     /**
      * @brief Stop running tasks and firing timers until resume().
@@ -313,7 +313,7 @@ public:
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Sleep while this loop is suspended.
@@ -340,7 +340,7 @@ public:
      * @brief Count the queued tasks.
      * @return The number of tasks waiting to run
      */
-    std::size_t pending_count() const;
+    [[nodiscard]] std::size_t pending_count() const;
 
     /**
      * @brief Test whether any task is queued.
@@ -350,7 +350,7 @@ public:
      * have work ahead of it in the form of installed timers; see
      * timer_count().
      */
-    bool empty() const;
+    [[nodiscard]] bool empty() const;
 
     /**
      * @brief Count the timers currently installed on this loop.
@@ -362,13 +362,13 @@ public:
      * runs, while its valid() does not become false until after that
      * callback returns.
      */
-    std::size_t timer_count() const;
+    [[nodiscard]] std::size_t timer_count() const;
 
     /**
      * @brief Test whether a running call is active on this loop.
      * @return true from inside a task, and while run() waits for one
      */
-    bool is_running() const;
+    [[nodiscard]] bool is_running() const;
 
     /**
      * @brief Test whether two handles name the same loop.
