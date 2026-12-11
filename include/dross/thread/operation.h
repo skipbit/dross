@@ -20,7 +20,7 @@ namespace dross {
 /**
  * @brief Why an operation's result holds no value.
  */
-enum class operation_errc {
+enum class operation_errc : std::uint8_t {
     cancelled = 1,           ///< The operation was taken off its queue before it ran
     not_finished = 2,        ///< The operation has not finished yet
     type_mismatch = 3,       ///< The operation returned a different type from the one asked for
@@ -57,7 +57,7 @@ namespace dross {
  * and among those of one priority, the one it took first. A lower priority
  * operation waits for as long as higher ones keep coming.
  */
-enum class operation_priority {
+enum class operation_priority : std::uint8_t {
     low,     ///< Runs once nothing of a higher priority is waiting
     normal,  ///< The priority an operation has unless given another
     high,    ///< Runs ahead of every normal and low operation waiting

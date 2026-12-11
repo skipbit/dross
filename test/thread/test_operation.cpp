@@ -56,6 +56,13 @@ TEST(operation_errc_test, every_value_has_its_own_message)
     EXPECT_EQ(dross::operation_category().message(0), "unknown operation error");
 }
 
+TEST(operation_errc_test, a_code_outside_the_enumeration_is_unknown)
+{
+    EXPECT_EQ(dross::operation_category().message(8), "unknown operation error");
+    EXPECT_EQ(dross::operation_category().message(257), "unknown operation error");
+    EXPECT_EQ(dross::operation_category().message(-255), "unknown operation error");
+}
+
 TEST(operation_errc_test, category_is_one_object)
 {
     EXPECT_EQ(&dross::operation_category(), &dross::operation_category());

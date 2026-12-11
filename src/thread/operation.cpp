@@ -33,23 +33,25 @@ public:
 
     std::string message(int value) const override
     {
-        switch (static_cast<operation_errc>(value)) {
-        case operation_errc::cancelled:
+        // Converting first would cut value to the 8 bits of operation_errc.
+        switch (value) {
+        case static_cast<int>(operation_errc::cancelled):
             return "operation was cancelled";
-        case operation_errc::not_finished:
+        case static_cast<int>(operation_errc::not_finished):
             return "operation has not finished";
-        case operation_errc::type_mismatch:
+        case static_cast<int>(operation_errc::type_mismatch):
             return "operation result is not of the requested type";
-        case operation_errc::queue_stopped:
+        case static_cast<int>(operation_errc::queue_stopped):
             return "operation queue has stopped";
-        case operation_errc::invalid_priority:
+        case static_cast<int>(operation_errc::invalid_priority):
             return "operation priority is not one operation_priority names";
-        case operation_errc::foreign_dependency:
+        case static_cast<int>(operation_errc::foreign_dependency):
             return "operation is to run after a result from another queue";
-        case operation_errc::empty_task:
+        case static_cast<int>(operation_errc::empty_task):
             return "operation task is empty";
+        default:
+            return "unknown operation error";
         }
-        return "unknown operation error";
     }
 };
 
