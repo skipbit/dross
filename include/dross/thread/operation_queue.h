@@ -249,7 +249,7 @@ public:
      * "Exceptions" note says.
      */
     template <operation_task_type F>
-    std::expected<operation_result, error> enqueue(F&& task, operation_options options = {});
+    std::expected<operation_result, error> enqueue(F&& task, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, options), and call callback with what task
@@ -287,7 +287,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, operation_options options = {});
+    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, callback, options), with callback queued on
@@ -306,7 +306,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options = {});
+    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options = {});
 
     /**
      * @brief Take a task given to enqueue() off the queue before it starts.
@@ -417,10 +417,10 @@ private:
     // enqueue(task, callback, ...) with its checks, for a destination that
     // is null for the default one.
     template <typename F, typename C>
-    std::expected<operation_result, error> enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options);
+    std::expected<operation_result, error> enqueue_with(F&& task, C&& callback, const operation_queue* destination, const operation_options& options);
 
     // enqueue() without its type.
-    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
+    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, const operation_options& options);
 
     // enqueue(task, callback, ...) without its types. callback is called on
     // destination, or on the default one when it is null, with the task's
@@ -428,7 +428,7 @@ private:
     std::expected<operation_result, error> enqueue_ending(std::function<std::any()> task,
                                                           std::function<void(const operation_result&)> callback,
                                                           const operation_queue* destination,
-                                                          operation_options options);
+                                                          const operation_options& options);
 
     std::shared_ptr<storage> _store;
 
@@ -436,26 +436,26 @@ private:
 };
 
 template <operation_task_type F>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, const operation_options& options)
 {
     if (is_empty<std::decay_t<F>>(task)) {
         return std::unexpected(error{ operation_errc::empty_task });
     }
-    return enqueue_any(wrap(std::forward<F>(task)), std::move(options));
+    return enqueue_any(wrap(std::forward<F>(task)), options);
 }
 
 template <operation_task_type F, typename C>
     requires operation_callback_type<C, operation_task_result_t<F>>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_options& options)
 {
-    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), nullptr, std::move(options));
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), nullptr, options);
 }
 
 template <operation_task_type F, typename C>
     requires operation_callback_type<C, operation_task_result_t<F>>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options)
 {
-    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), &destination, std::move(options));
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), &destination, options);
 }
 
 template <typename F>
@@ -476,7 +476,7 @@ std::function<std::any()> operation_queue::wrap(F&& task)
 }
 
 template <typename F, typename C>
-std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C&& callback, const operation_queue* destination, const operation_options& options)
 {
     using value_type = operation_task_result_t<F>;
 
@@ -488,7 +488,7 @@ std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C
     }
     return enqueue_ending(wrap(std::forward<F>(task)), [back](const operation_result& result) {
         back(result.get_as<value_type>());
-    }, destination, std::move(options));
+    }, destination, options);
 }
 
 }  // namespace dross

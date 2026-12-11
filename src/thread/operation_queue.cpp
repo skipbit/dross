@@ -103,11 +103,10 @@ public:
     // Queues task for the workers, with a result its return value fills
     // in, and ended, unless it is empty, to call once that result is final.
     // The task is wrapped before _mutex is taken, and a task not accepted,
-    // or cancelled as it is accepted, is destroyed after it is released, as
-    // is what options holds. The result is made under _mutex, so within one
-    // queue ids follow the order tasks are accepted in, and a task not
-    // accepted takes none.
-    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options, ending ended)
+    // or cancelled as it is accepted, is destroyed after it is released.
+    // The result is made under _mutex, so within one queue ids follow the
+    // order tasks are accepted in, and a task not accepted takes none.
+    std::expected<operation_result, error> enqueue(std::function<std::any()> task, const operation_options& options, ending ended)
     {
         if (! names_a_priority(options.priority)) {
             return std::unexpected(error(operation_errc::invalid_priority));
@@ -865,7 +864,7 @@ public:
     storage& operator=(storage&& other) = delete;
 
     std::expected<operation_result, error> enqueue_any(std::function<std::any()> task,
-                                                       operation_options options,
+                                                       const operation_options& options,
                                                        std::function<void(const operation_result&)> ended);
     bool cancel(const operation_id& id);
     void suspend();
@@ -915,10 +914,10 @@ operation_queue::storage::~storage()
 }
 
 std::expected<operation_result, error> operation_queue::storage::enqueue_any(std::function<std::any()> task,
-                                                                             operation_options options,
+                                                                             const operation_options& options,
                                                                              std::function<void(const operation_result&)> ended)
 {
-    return _backlog->enqueue(std::move(task), std::move(options), std::move(ended));
+    return _backlog->enqueue(std::move(task), options, std::move(ended));
 }
 
 bool operation_queue::storage::cancel(const operation_id& id)
@@ -989,15 +988,15 @@ operation_queue::~operation_queue() = default;
 operation_queue& operation_queue::operator=(const operation_queue& other) = default;
 
 std::expected<operation_result, error> operation_queue::enqueue_any(std::function<std::any()> task,
-                                                                    operation_options options)
+                                                                    const operation_options& options)
 {
-    return _store->enqueue_any(std::move(task), std::move(options), nullptr);
+    return _store->enqueue_any(std::move(task), options, nullptr);
 }
 
 std::expected<operation_result, error> operation_queue::enqueue_ending(std::function<std::any()> task,
                                                                        std::function<void(const operation_result&)> callback,
                                                                        const operation_queue* destination,
-                                                                       operation_options options)
+                                                                       const operation_options& options)
 {
     callback_destination to = callback_destination::chosen(destination);
     auto ended = [callback = std::move(callback), to = std::move(to)](const operation_result& result) mutable {
@@ -1005,7 +1004,7 @@ std::expected<operation_result, error> operation_queue::enqueue_ending(std::func
             callback(result);
         });
     };
-    return _store->enqueue_any(std::move(task), std::move(options), std::move(ended));
+    return _store->enqueue_any(std::move(task), options, std::move(ended));
 }
 
 bool operation_queue::cancel(const operation_id& id)
