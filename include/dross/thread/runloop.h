@@ -64,6 +64,7 @@ class timer;
  *
  * @code
  * #include <thread>
+ * #include <tuple>
  *
  * int expensive_work();
  * void show(int answer);
@@ -73,7 +74,7 @@ class timer;
  *
  * std::thread worker{[main_loop]() mutable {
  *     auto answer = expensive_work();
- *     main_loop.perform([answer]() { show(answer); });
+ *     std::ignore = main_loop.perform([answer]() { show(answer); });
  * }};
  *
  * dross::runloop::main().run();  // runs show(answer) here, until quit()
@@ -135,7 +136,7 @@ public:
      * here fires such a timer either, since that still requires something to
      * run the loop.
      */
-    static runloop main();
+    [[nodiscard]] static runloop main();
 
     /**
      * @brief Get a handle to the calling thread's run loop.
@@ -152,7 +153,7 @@ public:
      * shared, already-finished loop, the same one every such call gets,
      * rather than reaching into the destroyed one.
      */
-    static runloop current();
+    [[nodiscard]] static runloop current();
 
     /**
      * @brief Copy constructor, giving another handle to the same loop.
@@ -189,7 +190,7 @@ public:
      * A loop that is merely not running at the moment still accepts tasks,
      * because it may run later.
      */
-    std::optional<task_id> perform(std::function<void()> task);
+    [[nodiscard]] std::optional<task_id> perform(std::function<void()> task);
 
     /**
      * @brief Take a task perform() queued off the loop before it starts.
@@ -202,7 +203,7 @@ public:
      *
      * What the task captured is released on the thread that calls this.
      */
-    bool cancel(const task_id& id);
+    [[nodiscard]] bool cancel(const task_id& id);
 
     /**
      * @brief Run tasks and due timers until quit() is requested.
@@ -307,7 +308,7 @@ public:
      *
      * The loop runs again once every suspend() has been undone.
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.

@@ -109,13 +109,13 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * @code
  * auto worker = dross::thread::create();
  * if (worker) {
- *     worker->perform([]() {
+ *     std::ignore = worker->perform([]() {
  *         while (! dross::thread::current().quit_requested()) {
  *             // one step of the work
  *         }
  *     });
  *     worker->quit();
- *     worker->join_for(std::chrono::seconds{1});
+ *     std::ignore = worker->join_for(std::chrono::seconds{1});
  * }
  * @endcode
  */
@@ -208,7 +208,7 @@ public:
      * thread::current() or thread::main() leaves this record never marked
      * finished, even after the process has exited.
      */
-    static thread main();
+    [[nodiscard]] static thread main();
 
     /**
      * @brief Get a handle to the calling thread.
@@ -225,7 +225,7 @@ public:
      * shared, already-finished record, the same one every such call gets,
      * rather than reaching into the destroyed one.
      */
-    static thread current();
+    [[nodiscard]] static thread current();
 
     /**
      * @brief Get handles to every thread that is alive right now.
@@ -235,7 +235,7 @@ public:
      * thread::current(), as well as every thread dross started. A thread
      * appears once it has been registered and disappears once it has ended.
      */
-    static std::vector<thread> all();
+    [[nodiscard]] static std::vector<thread> all();
 
     /**
      * @brief Copy constructor, giving another handle to the same thread.
@@ -265,7 +265,7 @@ public:
      * Delegates to the thread's run loop. Returns no id when the task is
      * empty, or once the thread's loop has stopped.
      */
-    std::optional<runloop::task_id> perform(std::function<void()> task);
+    [[nodiscard]] std::optional<runloop::task_id> perform(std::function<void()> task);
 
     /**
      * @brief Take a task perform() queued off this thread before it starts.
@@ -275,7 +275,7 @@ public:
      * Delegates to the thread's run loop; see runloop::cancel(). Tasks
      * dropped as the thread ended are no longer queued, so false.
      */
-    bool cancel(const runloop::task_id& id);
+    [[nodiscard]] bool cancel(const runloop::task_id& id);
 
     /**
      * @brief Stop this thread's run loop.
@@ -313,7 +313,7 @@ public:
      *
      * Delegates to the thread's run loop; see runloop::resume().
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.
@@ -354,7 +354,7 @@ public:
      * from the thread it names returns at once, for the same reason as
      * join().
      */
-    bool join_for(std::chrono::milliseconds timeout);
+    [[nodiscard]] bool join_for(std::chrono::milliseconds timeout);
 
     /**
      * @brief Test whether this thread has not yet ended.

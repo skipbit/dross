@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -98,7 +99,7 @@ using change = std::pair<int, int>;
 bool run_on(dross::thread& which, std::function<void()> task)
 {
     auto done = std::make_shared<event>();
-    which.perform([task = std::move(task), done]() {
+    std::ignore = which.perform([task = std::move(task), done]() {
         task();
         done->set();
     });
@@ -621,7 +622,7 @@ TEST(observable_death_test, get_from_a_thread_that_does_not_own_it_stops_the_pro
     const dross::observable<int> volume{ 1 };
 
     EXPECT_DEATH(run_elsewhere([&volume]() {
-        (void)volume.get();
+        std::ignore = volume.get();
     }),
                  "dross: observable::get: called from a thread that does not own the observable");
 }
@@ -639,7 +640,7 @@ TEST(observable_death_test, get_once_the_owners_thread_has_ended_stops_the_progr
         owner.join();
     }
 
-    EXPECT_DEATH((void)volume->get(), "does not own the observable");
+    EXPECT_DEATH(std::ignore = volume->get(), "does not own the observable");
 }
 
 TEST(observable_death_test, get_on_a_moved_from_observable_stops_the_program)
@@ -648,5 +649,5 @@ TEST(observable_death_test, get_on_a_moved_from_observable_stops_the_program)
     dross::observable<int> first{ 1 };
     const dross::observable<int> second{ std::move(first) };
 
-    EXPECT_DEATH((void)first.get(), "dross: observable::get: called on an observable that has been moved from");
+    EXPECT_DEATH(std::ignore = first.get(), "dross: observable::get: called on an observable that has been moved from");
 }

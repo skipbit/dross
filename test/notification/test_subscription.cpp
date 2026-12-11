@@ -17,6 +17,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -90,7 +91,7 @@ private:
 bool run_on(dross::thread& which, std::function<void()> task)
 {
     auto done = std::make_shared<event>();
-    which.perform([task = std::move(task), done]() {
+    std::ignore = which.perform([task = std::move(task), done]() {
         task();
         done->set();
     });

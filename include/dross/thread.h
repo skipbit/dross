@@ -24,6 +24,7 @@
  * @code
  * #include <dross/thread.h>
  * #include <thread>
+ * #include <tuple>
  *
  * int expensive_work();
  * void show(int answer);
@@ -34,7 +35,7 @@
  * std::thread worker{[main_loop]() mutable {
  *     auto answer = expensive_work();
  *     // Back on the main thread, not on this one.
- *     main_loop.perform([answer]() { show(answer); });
+ *     std::ignore = main_loop.perform([answer]() { show(answer); });
  * }};
  *
  * dross::runloop::main().run();  // until something calls quit()

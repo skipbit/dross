@@ -589,7 +589,7 @@ private:
         for (auto& [id, each] : _workers) {
             if (! each.sweeping) {
                 each.sweeping = true;
-                each.handle.perform(sweep(id));
+                std::ignore = each.handle.perform(sweep(id));
             }
         }
     }
@@ -601,7 +601,7 @@ private:
     void stopped() override
     {
         for (auto& [id, worker] : _workers) {
-            worker.handle.perform([]() {
+            std::ignore = worker.handle.perform([]() {
                 runloop::current().quit();
             });
         }

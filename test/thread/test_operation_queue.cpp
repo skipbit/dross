@@ -20,6 +20,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -456,7 +457,7 @@ TEST(operation_queue_test, a_worker_busy_with_its_own_loop_does_not_hold_up_a_ta
             ASSERT_TRUE(queue.enqueue([busy, gather, shared]() {
                 gather->arrive();
                 if (busy == dross::thread::current()) {
-                    dross::thread::current().perform([shared]() {
+                    std::ignore = dross::thread::current().perform([shared]() {
                         shared->release.wait();
                     });
                     shared->queued.set();
@@ -487,7 +488,7 @@ TEST(operation_queue_test, a_worker_busy_with_its_own_loop_starts_another_for_a_
     auto queue = dross::operation_queue_access::make(2, dross::time_source::steady(), kLongIdle).value();
 
     ASSERT_TRUE(queue.enqueue([shared]() {
-        dross::thread::current().perform([shared]() {
+        std::ignore = dross::thread::current().perform([shared]() {
             shared->busy.set();
             shared->release.wait();
         });
@@ -680,7 +681,7 @@ TEST(operation_queue_test, wait_for_waits_for_a_waiting_task_of_every_priority)
         // task from the queue, so the one task waiting is all there is to
         // wait for.
         ASSERT_TRUE(queue.enqueue([release, blocked]() {
-            dross::thread::current().perform([release, blocked]() {
+            std::ignore = dross::thread::current().perform([release, blocked]() {
                 blocked->set();
                 release->wait();
             });
@@ -704,7 +705,7 @@ TEST(operation_queue_test, cancel_takes_a_waiting_task_of_any_priority_off_the_q
     auto release = std::make_shared<event>();
     auto blocked = std::make_shared<event>();
     ASSERT_TRUE(queue.enqueue([release, blocked]() {
-        dross::thread::current().perform([release, blocked]() {
+        std::ignore = dross::thread::current().perform([release, blocked]() {
             blocked->set();
             release->wait();
         });
@@ -754,7 +755,7 @@ TEST(operation_queue_test, a_task_can_perform_on_its_worker_and_install_a_timer_
 
     ASSERT_TRUE(queue.enqueue([shared, kept]() {
         const dross::thread worker = dross::thread::current();
-        dross::thread::current().perform([shared, worker]() {
+        std::ignore = dross::thread::current().perform([shared, worker]() {
             shared->performed_on_the_worker.store(worker == dross::thread::current());
             shared->performed.set();
         });
@@ -839,7 +840,7 @@ TEST(operation_queue_test, a_worker_runs_what_it_queued_on_its_own_loop_before_i
 
         ASSERT_TRUE(queue.enqueue([shared]() {
             shared->release.wait();
-            dross::thread::current().perform([shared]() {
+            std::ignore = dross::thread::current().perform([shared]() {
                 shared->ran.store(true);
             });
         }));
@@ -1329,7 +1330,7 @@ TEST(operation_queue_test, wait_for_stops_waiting_for_a_task_once_it_is_cancelle
     // from the queue, so the next task waits with nothing else for the
     // waiter to wait for.
     const auto holder = queue.enqueue([release, blocked]() {
-        dross::thread::current().perform([release, blocked]() {
+        std::ignore = dross::thread::current().perform([release, blocked]() {
             blocked->set();
             release->wait();
         });
@@ -1372,7 +1373,7 @@ TEST(operation_queue_test, wait_for_settles_when_the_last_earlier_task_is_cancel
     // waiter to wait for. It is held for longer than the test waits for the
     // waiter, so the worker coming free cannot end the wait in its place.
     const auto holder = queue.enqueue([release, blocked]() {
-        dross::thread::current().perform([release, blocked]() {
+        std::ignore = dross::thread::current().perform([release, blocked]() {
             blocked->set();
             release->wait(kTimeout * 3);
         });
@@ -1504,7 +1505,7 @@ TEST(operation_queue_test, a_task_is_copied_and_destroyed_only_outside_the_queue
         release->wait();
     }));
     const lock_check check{ std::make_shared<lock_probe>([queue]() mutable {
-        queue.wait_for(std::chrono::milliseconds::zero());
+        std::ignore = queue.wait_for(std::chrono::milliseconds::zero());
     }) };
     ASSERT_TRUE(queue.enqueue([check]() {
     }));
@@ -1529,7 +1530,7 @@ TEST(operation_queue_test, a_result_named_in_after_is_let_go_only_outside_the_qu
 {
     auto queue = dross::operation_queue::create(1).value();
     auto probe = std::make_shared<lock_probe>([queue]() mutable {
-        queue.wait_for(std::chrono::milliseconds::zero());
+        std::ignore = queue.wait_for(std::chrono::milliseconds::zero());
     });
 
     dross::operation_options options;
@@ -1804,7 +1805,7 @@ TEST(operation_queue_test, a_task_to_run_after_a_cancelled_result_is_cancelled_a
     auto release = std::make_shared<event>();
     auto blocked = std::make_shared<event>();
     ASSERT_TRUE(queue.enqueue([release, blocked]() {
-        dross::thread::current().perform([release, blocked]() {
+        std::ignore = dross::thread::current().perform([release, blocked]() {
             blocked->set();
             release->wait();
         });
@@ -1840,7 +1841,7 @@ TEST(operation_queue_test, cancel_takes_off_every_task_that_runs_after_the_one_c
     auto release = std::make_shared<event>();
     auto blocked = std::make_shared<event>();
     ASSERT_TRUE(queue.enqueue([release, blocked]() {
-        dross::thread::current().perform([release, blocked]() {
+        std::ignore = dross::thread::current().perform([release, blocked]() {
             blocked->set();
             release->wait();
         });
@@ -2046,7 +2047,7 @@ TEST(operation_queue_test, a_task_that_lets_an_exception_out_stops_the_program)
             const auto result = queue->enqueue([]() {
                 throw std::runtime_error{ "from a task" };
             });
-            (void)result->wait_for(kTimeout);
+            std::ignore = result->wait_for(kTimeout);
         },
         "dross: operation_queue: a task let an exception out: from a task");
 }

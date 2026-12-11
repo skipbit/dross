@@ -207,7 +207,7 @@ public:
      *   type, including a value when T is void or nothing when it is not
      */
     template <operation_value_type T>
-    std::expected<T, error> get_as() const;
+    [[nodiscard]] std::expected<T, error> get_as() const;
 
 private:
     class storage;

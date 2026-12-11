@@ -11,6 +11,7 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -30,20 +31,20 @@ void subscription::storage::deliver(const std::shared_ptr<const void>& value, co
     }
     const auto on_direct = [this, &value, &sent, deferred](const direct_target&) {
         if (deferred) {
-            runloop::current().perform(make_task(value, sent));
+            std::ignore = runloop::current().perform(make_task(value, sent));
         } else {
             call(value.get(), *sent);
         }
     };
     const auto on_loop = [this, &value, &sent](const runloop& loop) {
         runloop target_loop = loop;
-        target_loop.perform(make_task(value, sent));
+        std::ignore = target_loop.perform(make_task(value, sent));
     };
     const auto on_queue = [this, &value, &sent](const operation_queue_access::weak_queue& weak) {
         if (auto queue = operation_queue_access::lock(weak)) {
             // A notification the queue refuses is not handed on, as the
             // delivery class says.
-            (void)queue->enqueue(make_task(value, sent));
+            std::ignore = queue->enqueue(make_task(value, sent));
         }
     };
     std::visit(overloaded{ on_direct, on_loop, on_queue }, _target);

@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -473,7 +474,7 @@ TEST(broadcaster_test, a_subscriber_on_another_thread_is_called_there)
     auto known = std::make_shared<event>();
     dross::runloop worker_loop = dross::runloop::current();
     std::thread::id worker_id;
-    worker.perform([&, known]() {
+    std::ignore = worker.perform([&, known]() {
         worker_loop = dross::runloop::current();
         worker_id = std::this_thread::get_id();
         known->set();

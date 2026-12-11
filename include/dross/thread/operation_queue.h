@@ -152,7 +152,7 @@ struct operation_options final {
  *     dross::runloop main_loop = dross::runloop::main();
  *     auto started = queue->enqueue([main_loop]() mutable {
  *         auto answer = expensive_work();
- *         main_loop.perform([answer]() { show(answer); });
+ *         std::ignore = main_loop.perform([answer]() { show(answer); });
  *     });
  *     if (!started) {
  *         show(expensive_work());
@@ -194,7 +194,7 @@ public:
      * tasks waiting, the loop holds the task that runs the next of them, so
      * it is not empty after a clear().
      */
-    static operation_queue main();
+    [[nodiscard]] static operation_queue main();
 
     /**
      * @brief Get a handle to the queue the calling thread runs tasks for.
@@ -208,7 +208,7 @@ public:
      * workers get std::nullopt for what they still run, as a queue that has
      * stopped can be given no new handle.
      */
-    static std::optional<operation_queue> current();
+    [[nodiscard]] static std::optional<operation_queue> current();
 
     /**
      * @brief Copy constructor, giving another handle to the same queue.
@@ -250,7 +250,7 @@ public:
      * "Exceptions" note says.
      */
     template <operation_task_type F>
-    std::expected<operation_result, error> enqueue(F&& task, const operation_options& options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, options), and call callback with what task
@@ -278,7 +278,7 @@ public:
      * // On the main thread, which runs its loop.
      * auto workers = dross::operation_queue::create(4);
      * if (workers) {
-     *     workers->enqueue(expensive_work, [](std::expected<int, dross::error> answer) {
+     *     std::ignore = workers->enqueue(expensive_work, [](std::expected<int, dross::error> answer) {
      *         if (answer) {
      *             show(*answer);  // back on the main thread
      *         }
@@ -288,7 +288,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_options& options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, callback, options), with callback queued on
@@ -307,7 +307,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options = {});
 
     /**
      * @brief Take a task given to enqueue() off the queue before it starts.
@@ -323,7 +323,7 @@ public:
      * for an id from another queue. A task that has started is never
      * stopped.
      */
-    bool cancel(const operation_id& id);
+    [[nodiscard]] bool cancel(const operation_id& id);
 
     /**
      * @brief Stop starting tasks until resume().
@@ -349,7 +349,7 @@ public:
      *
      * The queue starts tasks again once every suspend() has been undone.
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.
@@ -369,7 +369,7 @@ public:
      * or, for main(), the main thread, this does not wait either, for the
      * same reason as thread::join().
      */
-    bool wait_for(std::chrono::milliseconds timeout);
+    [[nodiscard]] bool wait_for(std::chrono::milliseconds timeout);
 
     /**
      * @brief Get the most workers the queue has at once.

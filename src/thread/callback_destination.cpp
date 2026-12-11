@@ -5,6 +5,7 @@
 #include "thread/operation_queue_access.h"
 
 #include <functional>
+#include <tuple>
 #include <utility>
 
 namespace dross {
@@ -35,7 +36,7 @@ callback_destination callback_destination::on(const operation_queue& queue)
 callback_destination callback_destination::on(const runloop& loop)
 {
     return callback_destination{ [loop = loop](std::function<void()> callback) mutable {
-        (void)loop.perform(std::move(callback));
+        std::ignore = loop.perform(std::move(callback));
     } };
 }
 
