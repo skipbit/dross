@@ -34,6 +34,7 @@
 #include <ranges>
 #include <set>
 #include <system_error>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -327,10 +328,10 @@ protected:
         try {
             value = (*task.call)();
         } catch (const std::exception& thrown) {
-            std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
+            std::ignore = std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
             std::abort();
         } catch (...) {
-            std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
+            std::ignore = std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
             std::abort();
         }
         operation_access::finish(task.result, std::move(value));

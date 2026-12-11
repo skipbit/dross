@@ -23,6 +23,7 @@
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -366,10 +367,10 @@ void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_tas
     try {
         (*work)();
     } catch (const std::exception& thrown) {
-        std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
+        std::ignore = std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
         std::abort();
     } catch (...) {
-        std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
+        std::ignore = std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
         std::abort();
     }
     work = nullptr;  // release the captures outside the lock
