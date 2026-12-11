@@ -60,7 +60,8 @@ concept operation_callback_type = std::copy_constructible<std::decay_t<C>> && st
  */
 struct operation_options final {
     operation_priority priority{ operation_priority::normal };  ///< How soon it runs, next to the others waiting
-    std::vector<operation_result> after{};                      ///< Results of tasks on the same queue to return before it runs
+    // NOLINTNEXTLINE(readability-redundant-member-init): keeps GCC quiet when a designated initializer leaves it out
+    std::vector<operation_result> after{};  ///< Results of tasks on the same queue to return before it runs
 };
 
 /**
