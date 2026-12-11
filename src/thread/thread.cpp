@@ -98,7 +98,7 @@ private:
                                                                 bool one_shot,
                                                                 std::shared_ptr<const time_source> source);
     static std::shared_ptr<storage> make_adopted();
-    static void run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot);
+    static void run_on_new_thread(const std::shared_ptr<storage>& self, const std::function<void()>& body, const std::function<void()>& after, bool one_shot);
 
     static current_holder& this_thread_holder();
     static std::mutex& registry_mutex();
@@ -244,8 +244,8 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
         // handle from thread::all() then never finds it unset.
         std::unique_lock<std::mutex> lock{ self->_mutex };
 
-        auto runner = start_thread([self, body = std::move(body), after = std::move(after), one_shot]() mutable {
-            run_on_new_thread(std::move(self), std::move(body), std::move(after), one_shot);
+        auto runner = start_thread([self, body = std::move(body), after = std::move(after), one_shot]() {
+            run_on_new_thread(self, body, after, one_shot);
         });
         if (! runner) {
             return std::unexpected(std::move(runner).error());
@@ -263,7 +263,7 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
     }
 }
 
-void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot)
+void thread::storage::run_on_new_thread(const std::shared_ptr<storage>& self, const std::function<void()>& body, const std::function<void()>& after, bool one_shot)
 {
     // Installed before anything else, so a call to thread::current() from
     // inside body or the loop returns this exact storage rather than

@@ -412,12 +412,12 @@ private:
     // list of its priority. Takes options by reference, so the results in
     // it, which may be the last handles to them, go only once the caller
     // has released _mutex. Called with _mutex held.
-    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call, ending ended)
+    void queue(const operation_options& options, const operation_result& result, std::unique_ptr<std::function<std::any()>> call, ending ended)
     {
         const std::uint64_t order = _accepted++;
         _unfinished.insert(order);
         _dependents.try_emplace(result.id());
-        entry accepted{ order, std::move(result), std::move(call), std::move(ended) };
+        entry accepted{ order, result, std::move(call), std::move(ended) };
 
         // A result still in _dependents has not finished; any other that
         // got past any_cancelled() has returned, and is already met. A
@@ -725,9 +725,9 @@ private:
 // another in its place.
 class single_loop final : public backlog {
 public:
-    single_loop(runloop loop, std::shared_ptr<const time_source> source)
+    single_loop(const runloop& loop, std::shared_ptr<const time_source> source)
         : backlog{ 1, std::move(source) }
-        , _loop{ std::move(loop) }
+        , _loop{ loop }
     {
     }
 
@@ -854,7 +854,7 @@ public:
                                                                std::chrono::milliseconds idle);
 
     // A queue that runs its tasks one at a time on loop.
-    static std::shared_ptr<storage> make_on(runloop loop, std::shared_ptr<const time_source> source);
+    static std::shared_ptr<storage> make_on(const runloop& loop, std::shared_ptr<const time_source> source);
 
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
@@ -899,9 +899,9 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
     }
 }
 
-std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(runloop loop, std::shared_ptr<const time_source> source)
+std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
 {
-    return std::make_shared<storage>(std::make_shared<single_loop>(std::move(loop), std::move(source)));
+    return std::make_shared<storage>(std::make_shared<single_loop>(loop, std::move(source)));
 }
 
 operation_queue::storage::storage(std::shared_ptr<backlog> work) noexcept
@@ -1057,9 +1057,9 @@ std::expected<operation_queue, error> operation_queue_access::make(std::size_t m
     });
 }
 
-operation_queue operation_queue_access::make_on(runloop loop, std::shared_ptr<const time_source> source)
+operation_queue operation_queue_access::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
 {
-    return operation_queue{ operation_queue::storage::make_on(std::move(loop), std::move(source)) };
+    return operation_queue{ operation_queue::storage::make_on(loop, std::move(source)) };
 }
 
 operation_queue_access::weak_queue operation_queue_access::weaken(const operation_queue& queue)

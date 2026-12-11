@@ -28,7 +28,7 @@ private:
     explicit callback_destination(std::function<void(std::function<void()>)> sink);
 
     static callback_destination on(const operation_queue& queue);
-    static callback_destination on(runloop loop);
+    static callback_destination on(const runloop& loop);
 
     std::function<void(std::function<void()>)> _sink;
 };

@@ -32,9 +32,9 @@ callback_destination callback_destination::on(const operation_queue& queue)
     return callback_destination{ operation_queue_access::callback_sink(queue) };
 }
 
-callback_destination callback_destination::on(runloop loop)
+callback_destination callback_destination::on(const runloop& loop)
 {
-    return callback_destination{ [loop = std::move(loop)](std::function<void()> callback) mutable {
+    return callback_destination{ [loop = loop](std::function<void()> callback) mutable {
         (void)loop.perform(std::move(callback));
     } };
 }

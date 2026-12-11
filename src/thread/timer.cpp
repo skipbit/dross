@@ -173,7 +173,7 @@ bool timer::operator==(const timer& other) const noexcept
     return _store == other._store;
 }
 
-timer timer::make(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, runloop loop)
+timer timer::make(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, const runloop& loop)
 {
     // Checked before the move below, the same as runloop::perform() checks
     // its own task: an empty callback is never installed, the same as one
@@ -201,9 +201,9 @@ timer timer::repeating(std::chrono::milliseconds interval, std::function<void(ti
     return repeating(interval, std::move(callback), runloop::current());
 }
 
-timer timer::repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, runloop loop)
+timer timer::repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, const runloop& loop)
 {
-    return make(interval, true, std::move(callback), std::move(loop));
+    return make(interval, true, std::move(callback), loop);
 }
 
 timer timer::once(std::chrono::milliseconds delay, std::function<void(timer)> callback)
@@ -211,9 +211,9 @@ timer timer::once(std::chrono::milliseconds delay, std::function<void(timer)> ca
     return once(delay, std::move(callback), runloop::current());
 }
 
-timer timer::once(std::chrono::milliseconds delay, std::function<void(timer)> callback, runloop loop)
+timer timer::once(std::chrono::milliseconds delay, std::function<void(timer)> callback, const runloop& loop)
 {
-    return make(delay, false, std::move(callback), std::move(loop));
+    return make(delay, false, std::move(callback), loop);
 }
 
 }  // namespace dross

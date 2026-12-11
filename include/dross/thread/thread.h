@@ -119,7 +119,7 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * }
  * @endcode
  */
-class thread final {
+class thread final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Start a thread that runs its own run loop.

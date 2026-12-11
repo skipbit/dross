@@ -80,7 +80,7 @@ class timer;
  * worker.join();
  * @endcode
  */
-class runloop final {
+class runloop final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Names one task perform() has queued, unique within the process.

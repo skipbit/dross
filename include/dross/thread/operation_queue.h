@@ -159,7 +159,7 @@ struct operation_options final {
  * }
  * @endcode
  */
-class operation_queue final {
+class operation_queue final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a queue that runs at most max_concurrency tasks at once.
