@@ -1,5 +1,6 @@
 #include "dross/thread/operation.h"
 
+#include "dross/type/error.h"
 #include "thread/deadline.h"
 #include "thread/operation_access.h"
 #include "thread/time_source.h"
@@ -11,7 +12,6 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -57,8 +57,8 @@ public:
 
 const std::error_category& operation_category() noexcept
 {
-    static const operation_category_type the_category;
-    return the_category;
+    static const operation_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(operation_errc e) noexcept
@@ -171,7 +171,7 @@ public:
 private:
     // Whether the operation is still waiting, has returned, or was
     // cancelled before it ran.
-    enum class state {
+    enum class state : std::uint8_t {
         pending,
         returned,
         cancelled

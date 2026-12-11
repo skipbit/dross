@@ -17,7 +17,13 @@ class time_source {
 public:
     using time_point = std::chrono::steady_clock::time_point;
 
+    time_source() = default;
     virtual ~time_source() = default;
+
+    time_source(const time_source& other) = delete;
+    time_source(time_source&& other) = delete;
+    time_source& operator=(const time_source& other) = delete;
+    time_source& operator=(time_source&& other) = delete;
 
     virtual time_point now() const = 0;
 

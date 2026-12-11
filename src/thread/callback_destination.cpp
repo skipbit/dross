@@ -1,7 +1,10 @@
 #include "thread/callback_destination.h"
 
+#include "dross/thread/operation_queue.h"
+#include "dross/thread/runloop.h"
 #include "thread/operation_queue_access.h"
 
+#include <functional>
 #include <utility>
 
 namespace dross {

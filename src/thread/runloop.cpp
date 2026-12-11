@@ -5,10 +5,12 @@
 #include "thread/runloop_access.h"
 #include "thread/runloop_storage.h"
 #include "thread/teardown.h"
+#include "thread/time_source.h"
 #include "thread/timer_storage.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <compare>
 #include <condition_variable>
 #include <cstdint>
@@ -16,11 +18,13 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <ostream>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -48,10 +52,16 @@ const runloop::storage*& runloop::storage::made_for_this_thread() noexcept
 
 runloop::storage::running_mark::running_mark(storage& owner)
     : _owner{ owner }
+    , _outermost{ enter(owner) }
 {
-    const std::lock_guard<std::mutex> guard{ _owner._mutex };
-    _outermost = (_owner._depth == 0);
-    ++_owner._depth;
+}
+
+bool runloop::storage::running_mark::enter(storage& owner)
+{
+    const std::lock_guard<std::mutex> guard{ owner._mutex };
+    const bool outermost = (owner._depth == 0);
+    ++owner._depth;
+    return outermost;
 }
 
 runloop::storage::running_mark::~running_mark()
@@ -89,8 +99,8 @@ std::shared_ptr<runloop::storage> runloop::storage::main_loop()
     //
     // Built on first use rather than at load time, so a program that links
     // this library without touching a run loop allocates nothing.
-    static const std::shared_ptr<storage>* const the_loop = new std::shared_ptr<storage>{ std::make_shared<storage>() };
-    return *the_loop;
+    static const std::shared_ptr<storage>* const kLoop = new std::shared_ptr<storage>{ std::make_shared<storage>() };
+    return *kLoop;
 }
 
 std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
@@ -106,6 +116,16 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
     // task of its will ever run again. This works for threads dross did not
     // start.
     struct holder final {
+        explicit holder(std::shared_ptr<storage> made) noexcept
+            : loop{ std::move(made) }
+        {
+        }
+
+        holder(const holder& other) = delete;
+        holder(holder&& other) = delete;
+        holder& operator=(const holder& other) = delete;
+        holder& operator=(holder&& other) = delete;
+
         std::shared_ptr<storage> loop;
 
         ~holder()
@@ -122,10 +142,10 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
         }
     };
 
-    static thread_local const holder current{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
-    made_for_this_thread() = current.loop.get();
+    static thread_local const holder kHolder{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
+    made_for_this_thread() = kHolder.loop.get();
 
-    return current.loop;
+    return kHolder.loop;
 }
 
 bool runloop::storage::is_current_thread_loop() const

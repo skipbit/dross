@@ -1,5 +1,6 @@
 #include "dross/thread/timer.h"
 
+#include "dross/thread/runloop.h"
 #include "thread/deadline.h"
 #include "thread/runloop_storage.h"
 #include "thread/timer_storage.h"
@@ -34,7 +35,9 @@ public:
     }
 
     handles(const handles& other) = delete;
+    handles(handles&& other) = delete;
     handles& operator=(const handles& other) = delete;
+    handles& operator=(handles&& other) = delete;
 
     ~handles()
     {

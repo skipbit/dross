@@ -2,6 +2,7 @@
 
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
+#include "dross/type/error.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -11,9 +12,9 @@
 #include "thread/thread_access.h"
 #include "thread/time_source.h"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,7 +33,9 @@ public:
     ~storage();
 
     storage(const storage& other) = delete;
+    storage(storage&& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     static std::expected<std::shared_ptr<storage>, error> start_loop_thread(std::shared_ptr<const time_source> source);
     // after runs on the new thread once its loop has ended, unless it is
@@ -75,7 +78,13 @@ private:
     // started the thread or only adopted it.
     class current_holder final {
     public:
+        current_holder() = default;
         ~current_holder();
+
+        current_holder(const current_holder& other) = delete;
+        current_holder(current_holder&& other) = delete;
+        current_holder& operator=(const current_holder& other) = delete;
+        current_holder& operator=(current_holder&& other) = delete;
 
         void install(std::shared_ptr<storage> store);
         std::shared_ptr<storage> peek() const;
@@ -180,8 +189,8 @@ thread::storage::current_holder& thread::storage::this_thread_holder()
 std::mutex& thread::storage::registry_mutex()
 {
     // Never destroyed, alongside the registry it guards; see registry().
-    static std::mutex* const the_mutex = new std::mutex();
-    return *the_mutex;
+    static auto* const kMutex = new std::mutex();
+    return *kMutex;
 }
 
 std::vector<std::shared_ptr<thread::storage>>& thread::storage::registry()
@@ -189,8 +198,8 @@ std::vector<std::shared_ptr<thread::storage>>& thread::storage::registry()
     // Never destroyed. A thread still registered when the program ends
     // would otherwise reach a destroyed container, and thread storage is
     // torn down before anything with static storage duration.
-    static std::vector<std::shared_ptr<storage>>* const the_registry = new std::vector<std::shared_ptr<storage>>();
-    return *the_registry;
+    static auto* const kRegistry = new std::vector<std::shared_ptr<storage>>();
+    return *kRegistry;
 }
 
 void thread::storage::register_self(const std::shared_ptr<storage>& self)
@@ -261,7 +270,8 @@ void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::func
     // adopting a fresh one.
     this_thread_holder().install(self);
     self->set_native_id(native::thread_id());
-    self->_loop = runloop::current();
+    runloop loop = runloop::current();
+    self->_loop = loop;
     register_self(self);
 
     {
@@ -280,9 +290,9 @@ void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::func
     // Once the loop stops it refuses tasks, so none is accepted that would
     // never run, and it drops what quit() left queued.
     if (one_shot) {
-        runloop_access::run_to_end_when_idle(*self->_loop);
+        runloop_access::run_to_end_when_idle(loop);
     } else {
-        runloop_access::run_to_end(*self->_loop);
+        runloop_access::run_to_end(loop);
     }
 
     if (after) {
@@ -327,7 +337,7 @@ std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
     // both defined to answer correctly regardless of the calling thread, the
     // former possibly empty (see native_id()'s doc comment), the latter
     // never.
-    static const std::shared_ptr<storage>* const the_main = new std::shared_ptr<storage>{ []() {
+    static const std::shared_ptr<storage>* const kMain = new std::shared_ptr<storage>{ []() {
         auto self = std::make_shared<storage>();
         self->_is_main = true;
         if (const auto id = native::main_thread_id()) {
@@ -337,7 +347,7 @@ std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
         register_self(self);
         return self;
     }() };
-    return *the_main;
+    return *kMain;
 }
 
 std::shared_ptr<thread::storage> thread::storage::current_thread_storage()

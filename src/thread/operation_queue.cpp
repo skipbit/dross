@@ -1,7 +1,9 @@
 #include "dross/thread/operation_queue.h"
 
+#include "dross/thread/operation.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "dross/type/error.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -23,13 +25,13 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
-#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <system_error>
 #include <unordered_map>
@@ -79,7 +81,9 @@ std::function<void(std::function<void()>)>& this_workers_callback_sink()
 class backlog : public std::enable_shared_from_this<backlog> {
 public:
     backlog(const backlog& other) = delete;
+    backlog(backlog&& other) = delete;
     backlog& operator=(const backlog& other) = delete;
+    backlog& operator=(backlog&& other) = delete;
 
     virtual ~backlog() = default;
 
@@ -126,15 +130,13 @@ public:
                 return std::unexpected(error(operation_errc::queue_stopped));
             }
             result = operation_access::make(_source, _number);
-            if (cancelled) {
-                operation_access::cancel(*result);
-            } else {
+            if (! cancelled) {
                 queue(options, *result, std::move(held), std::move(ended));
+                return *result;
             }
+            operation_access::cancel(*result);
         }
-        if (cancelled) {
-            report(ended, *result);
-        }
+        report(ended, *result);
         return *result;
     }
 
@@ -297,10 +299,10 @@ protected:
         if (_suspended > 0) {
             return std::nullopt;
         }
-        for (auto tasks = _tasks.rbegin(); tasks != _tasks.rend(); ++tasks) {
-            if (! tasks->empty()) {
-                entry next = std::move(tasks->front());
-                tasks->pop_front();
+        for (auto& tasks : std::views::reverse(_tasks)) {
+            if (! tasks.empty()) {
+                entry next = std::move(tasks.front());
+                tasks.pop_front();
                 return next;
             }
         }
@@ -763,7 +765,9 @@ private:
         }
 
         next_run(const next_run& other) = delete;
+        next_run(next_run&& other) = delete;
         next_run& operator=(const next_run& other) = delete;
+        next_run& operator=(next_run&& other) = delete;
 
         ~next_run()
         {
@@ -854,6 +858,11 @@ public:
 
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
+
+    storage(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     std::expected<operation_result, error> enqueue_any(std::function<std::any()> task,
                                                        operation_options options,
@@ -961,8 +970,8 @@ operation_queue operation_queue::main()
 {
     // Never destroyed, so it never stops, for the same reason as
     // runloop::main() and built on first use like it.
-    static const std::shared_ptr<storage>* const the_queue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
-    return operation_queue{ *the_queue };
+    static const std::shared_ptr<storage>* const kQueue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
+    return operation_queue{ *kQueue };
 }
 
 std::optional<operation_queue> operation_queue::current()

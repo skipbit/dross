@@ -25,7 +25,7 @@ class runloop::storage final {
 public:
     // What a running call does on finding no task queued and no timer
     // installed: wait for more work, or finish the loop. See next().
-    enum class when_idle {
+    enum class when_idle : std::uint8_t {
         wait,
         finish
     };
@@ -106,11 +106,16 @@ private:
         ~running_mark();
 
         running_mark(const running_mark& other) = delete;
+        running_mark(running_mark&& other) = delete;
         running_mark& operator=(const running_mark& other) = delete;
+        running_mark& operator=(running_mark&& other) = delete;
 
         bool outermost() const noexcept;
 
     private:
+        // Counts one more running call; true when it is the outermost.
+        static bool enter(storage& owner);
+
         storage& _owner;
         bool _outermost;
     };

@@ -28,12 +28,12 @@ bool& torn_down()
 template <typename Storage>
 std::shared_ptr<Storage> finished_placeholder(void (Storage::*finish)())
 {
-    static const std::shared_ptr<Storage>* const the_one = [finish]() {
+    static const std::shared_ptr<Storage>* const kPlaceholder = [finish]() {
         auto self = std::make_shared<Storage>();
         ((*self).*finish)();
         return new std::shared_ptr<Storage>{ std::move(self) };
     }();
-    return *the_one;
+    return *kPlaceholder;
 }
 
 }  // namespace dross::teardown
