@@ -92,24 +92,6 @@ public:
     class task_id final {
     public:
         /**
-         * @brief Copy constructor.
-         * @param other The id to copy
-         */
-        task_id(const task_id& other) noexcept;
-
-        /**
-         * @brief Destructor.
-         */
-        ~task_id();
-
-        /**
-         * @brief Copy assignment.
-         * @param other The id to copy
-         * @return Reference to this id
-         */
-        task_id& operator=(const task_id& other) noexcept;
-
-        /**
          * @brief Test whether two ids name the same task.
          * @param other The id to compare with
          * @return true when both name one task

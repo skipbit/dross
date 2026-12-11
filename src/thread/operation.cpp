@@ -71,12 +71,6 @@ operation_id::operation_id(std::uint64_t value) noexcept
 {
 }
 
-operation_id::operation_id(const operation_id& other) noexcept = default;
-
-operation_id::~operation_id() = default;
-
-operation_id& operation_id::operator=(const operation_id& other) noexcept = default;
-
 bool operation_id::operator==(const operation_id& other) const noexcept
 {
     return (_value == other._value);

@@ -614,12 +614,6 @@ runloop::task_id::task_id(std::uint64_t value) noexcept
 {
 }
 
-runloop::task_id::task_id(const task_id& other) noexcept = default;
-
-runloop::task_id::~task_id() = default;
-
-runloop::task_id& runloop::task_id::operator=(const task_id& other) noexcept = default;
-
 bool runloop::task_id::operator==(const task_id& other) const noexcept
 {
     return (_value == other._value);

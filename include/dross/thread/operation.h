@@ -73,24 +73,6 @@ enum class operation_priority {
 class operation_id final {
 public:
     /**
-     * @brief Copy constructor.
-     * @param other The id to copy
-     */
-    operation_id(const operation_id& other) noexcept;
-
-    /**
-     * @brief Destructor.
-     */
-    ~operation_id();
-
-    /**
-     * @brief Copy assignment.
-     * @param other The id to copy
-     * @return Reference to this id
-     */
-    operation_id& operator=(const operation_id& other) noexcept;
-
-    /**
      * @brief Test whether two ids name the same operation.
      * @param other The id to compare with
      * @return true when both name one operation
