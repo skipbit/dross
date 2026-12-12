@@ -1,7 +1,9 @@
 #include "dross/thread/operation_queue.h"
 
+#include "dross/thread/operation.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "dross/type/error.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -23,15 +25,16 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
-#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <system_error>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -79,7 +82,9 @@ std::function<void(std::function<void()>)>& this_workers_callback_sink()
 class backlog : public std::enable_shared_from_this<backlog> {
 public:
     backlog(const backlog& other) = delete;
+    backlog(backlog&& other) = delete;
     backlog& operator=(const backlog& other) = delete;
+    backlog& operator=(backlog&& other) = delete;
 
     virtual ~backlog() = default;
 
@@ -99,11 +104,10 @@ public:
     // Queues task for the workers, with a result its return value fills
     // in, and ended, unless it is empty, to call once that result is final.
     // The task is wrapped before _mutex is taken, and a task not accepted,
-    // or cancelled as it is accepted, is destroyed after it is released, as
-    // is what options holds. The result is made under _mutex, so within one
-    // queue ids follow the order tasks are accepted in, and a task not
-    // accepted takes none.
-    std::expected<operation_result, error> enqueue(std::function<std::any()> task, operation_options options, ending ended)
+    // or cancelled as it is accepted, is destroyed after it is released.
+    // The result is made under _mutex, so within one queue ids follow the
+    // order tasks are accepted in, and a task not accepted takes none.
+    std::expected<operation_result, error> enqueue(std::function<std::any()> task, const operation_options& options, ending ended)
     {
         if (! names_a_priority(options.priority)) {
             return std::unexpected(error(operation_errc::invalid_priority));
@@ -126,15 +130,13 @@ public:
                 return std::unexpected(error(operation_errc::queue_stopped));
             }
             result = operation_access::make(_source, _number);
-            if (cancelled) {
-                operation_access::cancel(*result);
-            } else {
+            if (! cancelled) {
                 queue(options, *result, std::move(held), std::move(ended));
+                return *result;
             }
+            operation_access::cancel(*result);
         }
-        if (cancelled) {
-            report(ended, *result);
-        }
+        report(ended, *result);
         return *result;
     }
 
@@ -297,10 +299,10 @@ protected:
         if (_suspended > 0) {
             return std::nullopt;
         }
-        for (auto tasks = _tasks.rbegin(); tasks != _tasks.rend(); ++tasks) {
-            if (! tasks->empty()) {
-                entry next = std::move(tasks->front());
-                tasks->pop_front();
+        for (auto& tasks : std::views::reverse(_tasks)) {
+            if (! tasks.empty()) {
+                entry next = std::move(tasks.front());
+                tasks.pop_front();
                 return next;
             }
         }
@@ -326,10 +328,10 @@ protected:
         try {
             value = (*task.call)();
         } catch (const std::exception& thrown) {
-            std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
+            std::ignore = std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
             std::abort();
         } catch (...) {
-            std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
+            std::ignore = std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
             std::abort();
         }
         operation_access::finish(task.result, std::move(value));
@@ -410,12 +412,12 @@ private:
     // list of its priority. Takes options by reference, so the results in
     // it, which may be the last handles to them, go only once the caller
     // has released _mutex. Called with _mutex held.
-    void queue(const operation_options& options, operation_result result, std::unique_ptr<std::function<std::any()>> call, ending ended)
+    void queue(const operation_options& options, const operation_result& result, std::unique_ptr<std::function<std::any()>> call, ending ended)
     {
         const std::uint64_t order = _accepted++;
         _unfinished.insert(order);
         _dependents.try_emplace(result.id());
-        entry accepted{ order, std::move(result), std::move(call), std::move(ended) };
+        entry accepted{ order, result, std::move(call), std::move(ended) };
 
         // A result still in _dependents has not finished; any other that
         // got past any_cancelled() has returned, and is already met. A
@@ -555,7 +557,7 @@ private:
 
         // Free to take a task at once: no sweep, and nothing else running
         // on its loop.
-        bool free() const
+        [[nodiscard]] bool free() const
         {
             return ((! sweeping) && (! runloop_access::running_work(loop)));
         }
@@ -587,7 +589,7 @@ private:
         for (auto& [id, each] : _workers) {
             if (! each.sweeping) {
                 each.sweeping = true;
-                each.handle.perform(sweep(id));
+                std::ignore = each.handle.perform(sweep(id));
             }
         }
     }
@@ -599,7 +601,7 @@ private:
     void stopped() override
     {
         for (auto& [id, worker] : _workers) {
-            worker.handle.perform([]() {
+            std::ignore = worker.handle.perform([]() {
                 runloop::current().quit();
             });
         }
@@ -629,8 +631,11 @@ private:
         if (! started) {
             return false;
         }
-        runloop loop = thread_access::loop(*started);
-        _workers.emplace(id, worker{ std::move(*started), std::move(loop), false });
+        const std::optional<runloop> loop = thread_access::loop(*started);
+        if (! loop) {
+            return false;
+        }
+        _workers.emplace(id, worker{ *started, *loop, false });
         return true;
     }
 
@@ -723,9 +728,9 @@ private:
 // another in its place.
 class single_loop final : public backlog {
 public:
-    single_loop(runloop loop, std::shared_ptr<const time_source> source)
+    single_loop(const runloop& loop, std::shared_ptr<const time_source> source)
         : backlog{ 1, std::move(source) }
-        , _loop{ std::move(loop) }
+        , _loop{ loop }
     {
     }
 
@@ -763,7 +768,9 @@ private:
         }
 
         next_run(const next_run& other) = delete;
+        next_run(next_run&& other) = delete;
         next_run& operator=(const next_run& other) = delete;
+        next_run& operator=(next_run&& other) = delete;
 
         ~next_run()
         {
@@ -850,24 +857,29 @@ public:
                                                                std::chrono::milliseconds idle);
 
     // A queue that runs its tasks one at a time on loop.
-    static std::shared_ptr<storage> make_on(runloop loop, std::shared_ptr<const time_source> source);
+    static std::shared_ptr<storage> make_on(const runloop& loop, std::shared_ptr<const time_source> source);
 
     explicit storage(std::shared_ptr<backlog> work) noexcept;
     ~storage();
 
+    storage(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage& operator=(storage&& other) = delete;
+
     std::expected<operation_result, error> enqueue_any(std::function<std::any()> task,
-                                                       operation_options options,
+                                                       const operation_options& options,
                                                        std::function<void(const operation_result&)> ended);
     bool cancel(const operation_id& id);
     void suspend();
     bool resume();
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
     bool wait_for(std::chrono::milliseconds timeout);
 
-    std::size_t max_concurrency() const noexcept;
+    [[nodiscard]] std::size_t max_concurrency() const noexcept;
 
     // See operation_queue_access::callback_sink().
-    std::function<void(std::function<void()>)> callback_sink() const;
+    [[nodiscard]] std::function<void(std::function<void()>)> callback_sink() const;
 
 private:
     std::shared_ptr<backlog> _backlog;
@@ -890,9 +902,9 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
     }
 }
 
-std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(runloop loop, std::shared_ptr<const time_source> source)
+std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
 {
-    return std::make_shared<storage>(std::make_shared<single_loop>(std::move(loop), std::move(source)));
+    return std::make_shared<storage>(std::make_shared<single_loop>(loop, std::move(source)));
 }
 
 operation_queue::storage::storage(std::shared_ptr<backlog> work) noexcept
@@ -906,10 +918,10 @@ operation_queue::storage::~storage()
 }
 
 std::expected<operation_result, error> operation_queue::storage::enqueue_any(std::function<std::any()> task,
-                                                                             operation_options options,
+                                                                             const operation_options& options,
                                                                              std::function<void(const operation_result&)> ended)
 {
-    return _backlog->enqueue(std::move(task), std::move(options), std::move(ended));
+    return _backlog->enqueue(std::move(task), options, std::move(ended));
 }
 
 bool operation_queue::storage::cancel(const operation_id& id)
@@ -961,8 +973,8 @@ operation_queue operation_queue::main()
 {
     // Never destroyed, so it never stops, for the same reason as
     // runloop::main() and built on first use like it.
-    static const std::shared_ptr<storage>* const the_queue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
-    return operation_queue{ *the_queue };
+    static const std::shared_ptr<storage>* const kQueue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
+    return operation_queue{ *kQueue };
 }
 
 std::optional<operation_queue> operation_queue::current()
@@ -980,15 +992,15 @@ operation_queue::~operation_queue() = default;
 operation_queue& operation_queue::operator=(const operation_queue& other) = default;
 
 std::expected<operation_result, error> operation_queue::enqueue_any(std::function<std::any()> task,
-                                                                    operation_options options)
+                                                                    const operation_options& options)
 {
-    return _store->enqueue_any(std::move(task), std::move(options), nullptr);
+    return _store->enqueue_any(std::move(task), options, nullptr);
 }
 
 std::expected<operation_result, error> operation_queue::enqueue_ending(std::function<std::any()> task,
                                                                        std::function<void(const operation_result&)> callback,
                                                                        const operation_queue* destination,
-                                                                       operation_options options)
+                                                                       const operation_options& options)
 {
     callback_destination to = callback_destination::chosen(destination);
     auto ended = [callback = std::move(callback), to = std::move(to)](const operation_result& result) mutable {
@@ -996,7 +1008,7 @@ std::expected<operation_result, error> operation_queue::enqueue_ending(std::func
             callback(result);
         });
     };
-    return _store->enqueue_any(std::move(task), std::move(options), std::move(ended));
+    return _store->enqueue_any(std::move(task), options, std::move(ended));
 }
 
 bool operation_queue::cancel(const operation_id& id)
@@ -1048,9 +1060,9 @@ std::expected<operation_queue, error> operation_queue_access::make(std::size_t m
     });
 }
 
-operation_queue operation_queue_access::make_on(runloop loop, std::shared_ptr<const time_source> source)
+operation_queue operation_queue_access::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
 {
-    return operation_queue{ operation_queue::storage::make_on(std::move(loop), std::move(source)) };
+    return operation_queue{ operation_queue::storage::make_on(loop, std::move(source)) };
 }
 
 operation_queue_access::weak_queue operation_queue_access::weaken(const operation_queue& queue)

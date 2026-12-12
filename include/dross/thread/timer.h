@@ -76,7 +76,7 @@ namespace dross {
  *     });
  * @endcode
  */
-class timer final {
+class timer final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Install a timer that fires every interval on runloop::current().
@@ -97,7 +97,7 @@ public:
      * @return A handle to the installed timer, or a handle that is already
      * invalid when callback is empty or loop has already finished
      */
-    [[nodiscard]] static timer repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, runloop loop);
+    [[nodiscard]] static timer repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, const runloop& loop);
 
     /**
      * @brief Install a timer that fires once on runloop::current().
@@ -116,7 +116,7 @@ public:
      * @return A handle to the installed timer, or a handle that is already
      * invalid when callback is empty or loop has already finished
      */
-    [[nodiscard]] static timer once(std::chrono::milliseconds delay, std::function<void(timer)> callback, runloop loop);
+    [[nodiscard]] static timer once(std::chrono::milliseconds delay, std::function<void(timer)> callback, const runloop& loop);
 
     /**
      * @brief Copy constructor, giving another handle to the same timer.
@@ -154,20 +154,20 @@ public:
      * @return false once invalidate() has been called, or a one-shot timer
      * has already fired
      */
-    bool valid() const;
+    [[nodiscard]] bool valid() const;
 
     /**
      * @brief Test whether this timer fires more than once.
      * @return true for a timer made with repeating(), false for once()
      */
-    bool repeats() const;
+    [[nodiscard]] bool repeats() const;
 
     /**
      * @brief Get the spacing this timer was installed with.
      * @return The interval for a repeating timer, or the delay a once()
      * timer was given before it fired
      */
-    std::chrono::milliseconds interval() const;
+    [[nodiscard]] std::chrono::milliseconds interval() const;
 
     /**
      * @brief Test whether two handles name the same timer.
@@ -181,7 +181,7 @@ private:
 
     explicit timer(std::shared_ptr<storage> store) noexcept;
 
-    static timer make(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, runloop loop);
+    static timer make(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, const runloop& loop);
 
     std::shared_ptr<storage> _store;
 

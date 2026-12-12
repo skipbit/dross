@@ -109,17 +109,17 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * @code
  * auto worker = dross::thread::create();
  * if (worker) {
- *     worker->perform([]() {
+ *     std::ignore = worker->perform([]() {
  *         while (! dross::thread::current().quit_requested()) {
  *             // one step of the work
  *         }
  *     });
  *     worker->quit();
- *     worker->join_for(std::chrono::seconds{1});
+ *     std::ignore = worker->join_for(std::chrono::seconds{1});
  * }
  * @endcode
  */
-class thread final {
+class thread final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Start a thread that runs its own run loop.
@@ -208,7 +208,7 @@ public:
      * thread::current() or thread::main() leaves this record never marked
      * finished, even after the process has exited.
      */
-    static thread main();
+    [[nodiscard]] static thread main();
 
     /**
      * @brief Get a handle to the calling thread.
@@ -225,7 +225,7 @@ public:
      * shared, already-finished record, the same one every such call gets,
      * rather than reaching into the destroyed one.
      */
-    static thread current();
+    [[nodiscard]] static thread current();
 
     /**
      * @brief Get handles to every thread that is alive right now.
@@ -235,7 +235,7 @@ public:
      * thread::current(), as well as every thread dross started. A thread
      * appears once it has been registered and disappears once it has ended.
      */
-    static std::vector<thread> all();
+    [[nodiscard]] static std::vector<thread> all();
 
     /**
      * @brief Copy constructor, giving another handle to the same thread.
@@ -265,7 +265,7 @@ public:
      * Delegates to the thread's run loop. Returns no id when the task is
      * empty, or once the thread's loop has stopped.
      */
-    std::optional<runloop::task_id> perform(std::function<void()> task);
+    [[nodiscard]] std::optional<runloop::task_id> perform(std::function<void()> task);
 
     /**
      * @brief Take a task perform() queued off this thread before it starts.
@@ -275,7 +275,7 @@ public:
      * Delegates to the thread's run loop; see runloop::cancel(). Tasks
      * dropped as the thread ended are no longer queued, so false.
      */
-    bool cancel(const runloop::task_id& id);
+    [[nodiscard]] bool cancel(const runloop::task_id& id);
 
     /**
      * @brief Stop this thread's run loop.
@@ -292,7 +292,7 @@ public:
      * Delegates to the thread's run loop; see runloop::quit_requested().
      * A body polls this to return early, since quit() waits for it.
      */
-    bool quit_requested() const;
+    [[nodiscard]] bool quit_requested() const;
 
     /**
      * @brief Stop this thread running tasks and firing timers until
@@ -313,13 +313,13 @@ public:
      *
      * Delegates to the thread's run loop; see runloop::resume().
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Sleep while this thread is suspended.
@@ -354,25 +354,25 @@ public:
      * from the thread it names returns at once, for the same reason as
      * join().
      */
-    bool join_for(std::chrono::milliseconds timeout);
+    [[nodiscard]] bool join_for(std::chrono::milliseconds timeout);
 
     /**
      * @brief Test whether this thread has not yet ended.
      * @return true from the moment the thread starts until it ends
      */
-    bool running() const;
+    [[nodiscard]] bool running() const;
 
     /**
      * @brief Test whether this thread has ended.
      * @return The opposite of running()
      */
-    bool finished() const;
+    [[nodiscard]] bool finished() const;
 
     /**
      * @brief Test whether the caller is the thread this handle names.
      * @return true when called from that thread
      */
-    bool is_current() const;
+    [[nodiscard]] bool is_current() const;
 
     /**
      * @brief Get the operating system's identifier for this thread.
@@ -383,7 +383,7 @@ public:
      * main thread has used this module itself, directly or by starting a
      * thread.
      */
-    std::optional<std::uint64_t> native_id() const;
+    [[nodiscard]] std::optional<std::uint64_t> native_id() const;
 
     /**
      * @brief Test whether two handles name the same thread.

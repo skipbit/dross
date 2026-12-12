@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 
 // Ways to start a thread that the public interface does not offer. Used by
 // the library's create() and its own tests.
@@ -20,8 +21,9 @@ public:
     static std::expected<thread, error> start(std::shared_ptr<const time_source> source);
     static std::expected<thread, error> start(std::function<void()> body, std::shared_ptr<const time_source> source);
 
-    // The run loop of a thread one of the above started.
-    static runloop loop(const thread& which);
+    // The run loop of a thread one of the above started; empty for a
+    // thread that has none.
+    static std::optional<runloop> loop(const thread& which);
 };
 
 }  // namespace dross

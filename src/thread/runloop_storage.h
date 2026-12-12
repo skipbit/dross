@@ -25,7 +25,7 @@ class runloop::storage final {
 public:
     // What a running call does on finding no task queued and no timer
     // installed: wait for more work, or finish the loop. See next().
-    enum class when_idle {
+    enum class when_idle : std::uint8_t {
         wait,
         finish
     };
@@ -106,11 +106,16 @@ private:
         ~running_mark();
 
         running_mark(const running_mark& other) = delete;
+        running_mark(running_mark&& other) = delete;
         running_mark& operator=(const running_mark& other) = delete;
+        running_mark& operator=(running_mark&& other) = delete;
 
-        bool outermost() const noexcept;
+        [[nodiscard]] bool outermost() const noexcept;
 
     private:
+        // Counts one more running call; true when it is the outermost.
+        static bool enter(storage& owner);
+
         storage& _owner;
         bool _outermost;
     };
@@ -153,6 +158,17 @@ private:
                    bool consume_quit,
                    when_idle idle,
                    pass& current_pass);
+
+    // While suspended: waits for resume(), quit() or the deadline. False
+    // when next() should return nothing: the deadline has passed, or, with
+    // when_idle::finish, no work is left and the loop is marked finished.
+    [[nodiscard]] bool wait_while_suspended(std::unique_lock<std::mutex>& lock,
+                                            std::chrono::steady_clock::time_point deadline,
+                                            when_idle idle);
+
+    // With nothing to take: waits until the earlier of deadline and the next
+    // timer due, or a wake. False when that time has already passed.
+    [[nodiscard]] bool wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
 
     // Runs one task or timer fire with the lock released, and takes the
     // lock back after. The captures go too, so their own code runs outside

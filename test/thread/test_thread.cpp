@@ -18,6 +18,7 @@
 #include <pthread.h>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -319,15 +320,15 @@ TEST(thread_test, a_run_inside_a_one_shot_threads_body_takes_its_quit)
     std::atomic<bool> second_run_ran{ false };
     auto worker = dross::thread::create([&second_run_ran]() {
         auto loop = dross::runloop::current();
-        loop.perform([loop]() mutable {
+        std::ignore = loop.perform([loop]() mutable {
             loop.quit();
         });
         loop.run();
 
-        loop.perform([&second_run_ran]() {
+        std::ignore = loop.perform([&second_run_ran]() {
             second_run_ran.store(true);
         });
-        loop.perform([loop]() mutable {
+        std::ignore = loop.perform([loop]() mutable {
             loop.quit();
         });
         loop.run();
@@ -568,7 +569,7 @@ TEST(thread_test, many_threads_drive_the_registry_and_the_loop_concurrently)
     for (auto& worker : workers) {
         posters.emplace_back([&worker, &ran]() {
             for (int n = 0; n < kTasksPerWorker; ++n) {
-                worker.perform([&ran]() {
+                std::ignore = worker.perform([&ran]() {
                     ran.fetch_add(1);
                 });
             }

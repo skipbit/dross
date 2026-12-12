@@ -60,7 +60,8 @@ concept operation_callback_type = std::copy_constructible<std::decay_t<C>> && st
  */
 struct operation_options final {
     operation_priority priority{ operation_priority::normal };  ///< How soon it runs, next to the others waiting
-    std::vector<operation_result> after{};                      ///< Results of tasks on the same queue to return before it runs
+    // NOLINTNEXTLINE(readability-redundant-member-init): keeps GCC quiet when a designated initializer leaves it out
+    std::vector<operation_result> after{};  ///< Results of tasks on the same queue to return before it runs
 };
 
 /**
@@ -151,7 +152,7 @@ struct operation_options final {
  *     dross::runloop main_loop = dross::runloop::main();
  *     auto started = queue->enqueue([main_loop]() mutable {
  *         auto answer = expensive_work();
- *         main_loop.perform([answer]() { show(answer); });
+ *         std::ignore = main_loop.perform([answer]() { show(answer); });
  *     });
  *     if (!started) {
  *         show(expensive_work());
@@ -159,7 +160,7 @@ struct operation_options final {
  * }
  * @endcode
  */
-class operation_queue final {
+class operation_queue final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a queue that runs at most max_concurrency tasks at once.
@@ -193,7 +194,7 @@ public:
      * tasks waiting, the loop holds the task that runs the next of them, so
      * it is not empty after a clear().
      */
-    static operation_queue main();
+    [[nodiscard]] static operation_queue main();
 
     /**
      * @brief Get a handle to the queue the calling thread runs tasks for.
@@ -207,7 +208,7 @@ public:
      * workers get std::nullopt for what they still run, as a queue that has
      * stopped can be given no new handle.
      */
-    static std::optional<operation_queue> current();
+    [[nodiscard]] static std::optional<operation_queue> current();
 
     /**
      * @brief Copy constructor, giving another handle to the same queue.
@@ -249,7 +250,7 @@ public:
      * "Exceptions" note says.
      */
     template <operation_task_type F>
-    std::expected<operation_result, error> enqueue(F&& task, operation_options options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, options), and call callback with what task
@@ -277,7 +278,7 @@ public:
      * // On the main thread, which runs its loop.
      * auto workers = dross::operation_queue::create(4);
      * if (workers) {
-     *     workers->enqueue(expensive_work, [](std::expected<int, dross::error> answer) {
+     *     std::ignore = workers->enqueue(expensive_work, [](std::expected<int, dross::error> answer) {
      *         if (answer) {
      *             show(*answer);  // back on the main thread
      *         }
@@ -287,7 +288,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, operation_options options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_options& options = {});
 
     /**
      * @brief As enqueue(task, callback, options), with callback queued on
@@ -306,7 +307,7 @@ public:
      */
     template <operation_task_type F, typename C>
         requires operation_callback_type<C, operation_task_result_t<F>>
-    std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options = {});
+    [[nodiscard]] std::expected<operation_result, error> enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options = {});
 
     /**
      * @brief Take a task given to enqueue() off the queue before it starts.
@@ -322,7 +323,7 @@ public:
      * for an id from another queue. A task that has started is never
      * stopped.
      */
-    bool cancel(const operation_id& id);
+    [[nodiscard]] bool cancel(const operation_id& id);
 
     /**
      * @brief Stop starting tasks until resume().
@@ -348,13 +349,13 @@ public:
      *
      * The queue starts tasks again once every suspend() has been undone.
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Wait for the tasks submitted so far to finish, for at most
@@ -368,14 +369,14 @@ public:
      * or, for main(), the main thread, this does not wait either, for the
      * same reason as thread::join().
      */
-    bool wait_for(std::chrono::milliseconds timeout);
+    [[nodiscard]] bool wait_for(std::chrono::milliseconds timeout);
 
     /**
      * @brief Get the most workers the queue has at once.
      * @return The count the queue was made with, not the number of workers
      * it has now
      */
-    std::size_t max_concurrency() const noexcept;
+    [[nodiscard]] std::size_t max_concurrency() const noexcept;
 
     /**
      * @brief Test whether two handles name the same queue.
@@ -417,10 +418,10 @@ private:
     // enqueue(task, callback, ...) with its checks, for a destination that
     // is null for the default one.
     template <typename F, typename C>
-    std::expected<operation_result, error> enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options);
+    std::expected<operation_result, error> enqueue_with(F&& task, C&& callback, const operation_queue* destination, const operation_options& options);
 
     // enqueue() without its type.
-    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, operation_options options);
+    std::expected<operation_result, error> enqueue_any(std::function<std::any()> task, const operation_options& options);
 
     // enqueue(task, callback, ...) without its types. callback is called on
     // destination, or on the default one when it is null, with the task's
@@ -428,7 +429,7 @@ private:
     std::expected<operation_result, error> enqueue_ending(std::function<std::any()> task,
                                                           std::function<void(const operation_result&)> callback,
                                                           const operation_queue* destination,
-                                                          operation_options options);
+                                                          const operation_options& options);
 
     std::shared_ptr<storage> _store;
 
@@ -436,26 +437,26 @@ private:
 };
 
 template <operation_task_type F>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, const operation_options& options)
 {
     if (is_empty<std::decay_t<F>>(task)) {
         return std::unexpected(error{ operation_errc::empty_task });
     }
-    return enqueue_any(wrap(std::forward<F>(task)), std::move(options));
+    return enqueue_any(wrap(std::forward<F>(task)), options);
 }
 
 template <operation_task_type F, typename C>
     requires operation_callback_type<C, operation_task_result_t<F>>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_options& options)
 {
-    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), nullptr, std::move(options));
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), nullptr, options);
 }
 
 template <operation_task_type F, typename C>
     requires operation_callback_type<C, operation_task_result_t<F>>
-std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_queue& destination, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue(F&& task, C&& callback, const operation_queue& destination, const operation_options& options)
 {
-    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), &destination, std::move(options));
+    return enqueue_with(std::forward<F>(task), std::forward<C>(callback), &destination, options);
 }
 
 template <typename F>
@@ -476,7 +477,7 @@ std::function<std::any()> operation_queue::wrap(F&& task)
 }
 
 template <typename F, typename C>
-std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C&& callback, const operation_queue* destination, operation_options options)
+std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C&& callback, const operation_queue* destination, const operation_options& options)
 {
     using value_type = operation_task_result_t<F>;
 
@@ -488,7 +489,7 @@ std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C
     }
     return enqueue_ending(wrap(std::forward<F>(task)), [back](const operation_result& result) {
         back(result.get_as<value_type>());
-    }, destination, std::move(options));
+    }, destination, options);
 }
 
 }  // namespace dross

@@ -64,6 +64,7 @@ class timer;
  *
  * @code
  * #include <thread>
+ * #include <tuple>
  *
  * int expensive_work();
  * void show(int answer);
@@ -73,14 +74,14 @@ class timer;
  *
  * std::thread worker{[main_loop]() mutable {
  *     auto answer = expensive_work();
- *     main_loop.perform([answer]() { show(answer); });
+ *     std::ignore = main_loop.perform([answer]() { show(answer); });
  * }};
  *
  * dross::runloop::main().run();  // runs show(answer) here, until quit()
  * worker.join();
  * @endcode
  */
-class runloop final {
+class runloop final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Names one task perform() has queued, unique within the process.
@@ -91,24 +92,6 @@ public:
      */
     class task_id final {
     public:
-        /**
-         * @brief Copy constructor.
-         * @param other The id to copy
-         */
-        task_id(const task_id& other) noexcept;
-
-        /**
-         * @brief Destructor.
-         */
-        ~task_id();
-
-        /**
-         * @brief Copy assignment.
-         * @param other The id to copy
-         * @return Reference to this id
-         */
-        task_id& operator=(const task_id& other) noexcept;
-
         /**
          * @brief Test whether two ids name the same task.
          * @param other The id to compare with
@@ -153,7 +136,7 @@ public:
      * here fires such a timer either, since that still requires something to
      * run the loop.
      */
-    static runloop main();
+    [[nodiscard]] static runloop main();
 
     /**
      * @brief Get a handle to the calling thread's run loop.
@@ -170,7 +153,7 @@ public:
      * shared, already-finished loop, the same one every such call gets,
      * rather than reaching into the destroyed one.
      */
-    static runloop current();
+    [[nodiscard]] static runloop current();
 
     /**
      * @brief Copy constructor, giving another handle to the same loop.
@@ -207,7 +190,7 @@ public:
      * A loop that is merely not running at the moment still accepts tasks,
      * because it may run later.
      */
-    std::optional<task_id> perform(std::function<void()> task);
+    [[nodiscard]] std::optional<task_id> perform(std::function<void()> task);
 
     /**
      * @brief Take a task perform() queued off the loop before it starts.
@@ -220,7 +203,7 @@ public:
      *
      * What the task captured is released on the thread that calls this.
      */
-    bool cancel(const task_id& id);
+    [[nodiscard]] bool cancel(const task_id& id);
 
     /**
      * @brief Run tasks and due timers until quit() is requested.
@@ -301,7 +284,7 @@ public:
      * return early. Once the outermost running call has seen the request,
      * this is false again.
      */
-    bool quit_requested() const;
+    [[nodiscard]] bool quit_requested() const;
 
     /**
      * @brief Stop running tasks and firing timers until resume().
@@ -325,13 +308,13 @@ public:
      *
      * The loop runs again once every suspend() has been undone.
      */
-    bool resume();
+    [[nodiscard]] bool resume();
 
     /**
      * @brief Test whether a suspend() is left to undo.
      * @return true while suspend() has been called more times than resume()
      */
-    bool is_suspended() const;
+    [[nodiscard]] bool is_suspended() const;
 
     /**
      * @brief Sleep while this loop is suspended.
@@ -358,7 +341,7 @@ public:
      * @brief Count the queued tasks.
      * @return The number of tasks waiting to run
      */
-    std::size_t pending_count() const;
+    [[nodiscard]] std::size_t pending_count() const;
 
     /**
      * @brief Test whether any task is queued.
@@ -368,7 +351,7 @@ public:
      * have work ahead of it in the form of installed timers; see
      * timer_count().
      */
-    bool empty() const;
+    [[nodiscard]] bool empty() const;
 
     /**
      * @brief Count the timers currently installed on this loop.
@@ -380,13 +363,13 @@ public:
      * runs, while its valid() does not become false until after that
      * callback returns.
      */
-    std::size_t timer_count() const;
+    [[nodiscard]] std::size_t timer_count() const;
 
     /**
      * @brief Test whether a running call is active on this loop.
      * @return true from inside a task, and while run() waits for one
      */
-    bool is_running() const;
+    [[nodiscard]] bool is_running() const;
 
     /**
      * @brief Test whether two handles name the same loop.

@@ -38,7 +38,7 @@ public:
 
     // The earliest deadline among the installed timers, or time_point::max()
     // when none are installed.
-    time_point earliest() const;
+    [[nodiscard]] time_point earliest() const;
 
     // Claims the earliest timer due at or before boundary whose id is not in
     // handled, and records its id there. A repeating timer is next due
@@ -46,8 +46,8 @@ public:
     // remains.
     Handle take_due(time_point boundary, time_point claimed_at, std::vector<std::uint64_t>& handled);
 
-    std::size_t size() const;
-    bool empty() const;
+    [[nodiscard]] std::size_t size() const;
+    [[nodiscard]] bool empty() const;
 
 private:
     struct slot {

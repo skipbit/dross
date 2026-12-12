@@ -20,7 +20,7 @@ namespace dross {
 /**
  * @brief Why an operation's result holds no value.
  */
-enum class operation_errc {
+enum class operation_errc : std::uint8_t {
     cancelled = 1,           ///< The operation was taken off its queue before it ran
     not_finished = 2,        ///< The operation has not finished yet
     type_mismatch = 3,       ///< The operation returned a different type from the one asked for
@@ -57,7 +57,7 @@ namespace dross {
  * and among those of one priority, the one it took first. A lower priority
  * operation waits for as long as higher ones keep coming.
  */
-enum class operation_priority {
+enum class operation_priority : std::uint8_t {
     low,     ///< Runs once nothing of a higher priority is waiting
     normal,  ///< The priority an operation has unless given another
     high,    ///< Runs ahead of every normal and low operation waiting
@@ -72,24 +72,6 @@ enum class operation_priority {
  */
 class operation_id final {
 public:
-    /**
-     * @brief Copy constructor.
-     * @param other The id to copy
-     */
-    operation_id(const operation_id& other) noexcept;
-
-    /**
-     * @brief Destructor.
-     */
-    ~operation_id();
-
-    /**
-     * @brief Copy assignment.
-     * @param other The id to copy
-     * @return Reference to this id
-     */
-    operation_id& operator=(const operation_id& other) noexcept;
-
     /**
      * @brief Test whether two ids name the same operation.
      * @param other The id to compare with
@@ -167,7 +149,7 @@ concept operation_value_type = std::is_void_v<T> || (std::is_object_v<T> && std:
  * }
  * @endcode
  */
-class operation_result final {
+class operation_result final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Copy constructor, giving another handle to the same result.
@@ -191,13 +173,13 @@ public:
      * @brief Get the id of the operation this is the result of.
      * @return The id
      */
-    operation_id id() const noexcept;
+    [[nodiscard]] operation_id id() const noexcept;
 
     /**
      * @brief Test whether the operation has finished.
      * @return true once the operation has returned or been cancelled
      */
-    bool is_finished() const;
+    [[nodiscard]] bool is_finished() const;
 
     /**
      * @brief Wait for the operation to finish, for at most timeout.
@@ -210,7 +192,7 @@ public:
      * main thread for a task of operation_queue::main(), it waits out
      * timeout, since nothing runs the task meanwhile.
      */
-    bool wait_for(std::chrono::milliseconds timeout) const;
+    [[nodiscard]] bool wait_for(std::chrono::milliseconds timeout) const;
 
     /**
      * @brief Get what the operation returned, as a T.
@@ -225,7 +207,7 @@ public:
      *   type, including a value when T is void or nothing when it is not
      */
     template <operation_value_type T>
-    std::expected<T, error> get_as() const;
+    [[nodiscard]] std::expected<T, error> get_as() const;
 
 private:
     class storage;
@@ -234,7 +216,7 @@ private:
 
     // What the operation returned, or not_finished or cancelled. Never
     // waits. The value lives as long as this result does and never changes.
-    std::expected<const std::any*, error> held() const;
+    [[nodiscard]] std::expected<const std::any*, error> held() const;
 
     std::shared_ptr<storage> _store;
 

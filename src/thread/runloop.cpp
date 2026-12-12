@@ -5,10 +5,12 @@
 #include "thread/runloop_access.h"
 #include "thread/runloop_storage.h"
 #include "thread/teardown.h"
+#include "thread/time_source.h"
 #include "thread/timer_storage.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <compare>
 #include <condition_variable>
 #include <cstdint>
@@ -16,11 +18,14 @@
 #include <cstdlib>
 #include <deque>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -48,10 +53,16 @@ const runloop::storage*& runloop::storage::made_for_this_thread() noexcept
 
 runloop::storage::running_mark::running_mark(storage& owner)
     : _owner{ owner }
+    , _outermost{ enter(owner) }
 {
-    const std::lock_guard<std::mutex> guard{ _owner._mutex };
-    _outermost = (_owner._depth == 0);
-    ++_owner._depth;
+}
+
+bool runloop::storage::running_mark::enter(storage& owner)
+{
+    const std::lock_guard<std::mutex> guard{ owner._mutex };
+    const bool outermost = (owner._depth == 0);
+    ++owner._depth;
+    return outermost;
 }
 
 runloop::storage::running_mark::~running_mark()
@@ -89,8 +100,8 @@ std::shared_ptr<runloop::storage> runloop::storage::main_loop()
     //
     // Built on first use rather than at load time, so a program that links
     // this library without touching a run loop allocates nothing.
-    static const std::shared_ptr<storage>* const the_loop = new std::shared_ptr<storage>{ std::make_shared<storage>() };
-    return *the_loop;
+    static const std::shared_ptr<storage>* const kLoop = new std::shared_ptr<storage>{ std::make_shared<storage>() };
+    return *kLoop;
 }
 
 std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
@@ -106,6 +117,16 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
     // task of its will ever run again. This works for threads dross did not
     // start.
     struct holder final {
+        explicit holder(std::shared_ptr<storage> made) noexcept
+            : loop{ std::move(made) }
+        {
+        }
+
+        holder(const holder& other) = delete;
+        holder(holder&& other) = delete;
+        holder& operator=(const holder& other) = delete;
+        holder& operator=(holder&& other) = delete;
+
         std::shared_ptr<storage> loop;
 
         ~holder()
@@ -122,10 +143,10 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
         }
     };
 
-    static thread_local const holder current{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
-    made_for_this_thread() = current.loop.get();
+    static thread_local const holder kHolder{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
+    made_for_this_thread() = kHolder.loop.get();
 
-    return current.loop;
+    return kHolder.loop;
 }
 
 bool runloop::storage::is_current_thread_loop() const
@@ -238,6 +259,48 @@ runloop::storage::held_task runloop::storage::take_due_timer(std::chrono::steady
     });
 }
 
+bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
+                                            std::chrono::steady_clock::time_point deadline,
+                                            when_idle idle)
+{
+    if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
+        _finished = true;
+        return false;
+    }
+    if (deadline == kNoDeadline) {
+        _source->wait(lock, _wake);
+    } else if (deadline <= now()) {
+        return false;
+    } else {
+        _source->wait_until(lock, _wake, deadline);
+    }
+    return true;
+}
+
+bool runloop::storage::wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline)
+{
+    const auto current = now();
+
+    // The earlier of the caller's own deadline and the next timer due,
+    // so a timer installed after this call started still wakes it: see
+    // install_timer()'s notify below.
+    const auto wait_deadline = std::min(deadline, _timers.earliest());
+    if (wait_deadline <= current) {
+        return false;
+    }
+
+    // No predicate here on purpose: recomputing wait_deadline from
+    // scratch on every wake, rather than trusting a single wait_until()
+    // call to keep re-checking a fixed one, is what lets a newly
+    // installed timer with an earlier deadline cut this wait short.
+    if (wait_deadline == kNoDeadline) {
+        _source->wait(lock, _wake);
+    } else {
+        _source->wait_until(lock, _wake, wait_deadline);
+    }
+    return true;
+}
+
 runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>& lock,
                                                    std::chrono::steady_clock::time_point deadline,
                                                    bool consume_quit,
@@ -260,16 +323,8 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
         }
 
         if (_suspended > 0) {
-            if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
-                _finished = true;
+            if (! wait_while_suspended(lock, deadline, idle)) {
                 return nullptr;
-            }
-            if (deadline == kNoDeadline) {
-                _source->wait(lock, _wake);
-            } else if (deadline <= now()) {
-                return nullptr;
-            } else {
-                _source->wait_until(lock, _wake, deadline);
             }
             // Timers that came due while suspended are taken in a pass
             // that starts now.
@@ -312,24 +367,8 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             return nullptr;
         }
 
-        const auto current = now();
-
-        // The earlier of the caller's own deadline and the next timer due,
-        // so a timer installed after this call started still wakes it: see
-        // install_timer()'s notify below.
-        const auto wait_deadline = std::min(deadline, _timers.earliest());
-        if (wait_deadline <= current) {
+        if (! wait_for_work(lock, deadline)) {
             return nullptr;
-        }
-
-        // No predicate here on purpose: recomputing wait_deadline from
-        // scratch on every wake, rather than trusting a single wait_until()
-        // call to keep re-checking a fixed one, is what lets a newly
-        // installed timer with an earlier deadline cut this wait short.
-        if (wait_deadline == kNoDeadline) {
-            _source->wait(lock, _wake);
-        } else {
-            _source->wait_until(lock, _wake, wait_deadline);
         }
 
         // Give the pass another chance to refresh against the time that
@@ -346,10 +385,10 @@ void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_tas
     try {
         (*work)();
     } catch (const std::exception& thrown) {
-        std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
+        std::ignore = std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
         std::abort();
     } catch (...) {
-        std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
+        std::ignore = std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
         std::abort();
     }
     work = nullptr;  // release the captures outside the lock
@@ -593,12 +632,6 @@ runloop::task_id::task_id(std::uint64_t value) noexcept
     : _value{ value }
 {
 }
-
-runloop::task_id::task_id(const task_id& other) noexcept = default;
-
-runloop::task_id::~task_id() = default;
-
-runloop::task_id& runloop::task_id::operator=(const task_id& other) noexcept = default;
 
 bool runloop::task_id::operator==(const task_id& other) const noexcept
 {

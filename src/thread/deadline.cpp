@@ -1,5 +1,7 @@
 #include "thread/deadline.h"
 
+#include <chrono>
+
 namespace dross::deadline {
 
 std::chrono::steady_clock::time_point after(std::chrono::steady_clock::time_point base, std::chrono::milliseconds timeout)

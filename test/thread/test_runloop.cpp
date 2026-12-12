@@ -19,6 +19,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -38,7 +39,7 @@ struct post_on_destroy final {
 
     ~post_on_destroy()
     {
-        loop->perform([]() {
+        std::ignore = loop->perform([]() {
         });
     }
 };
@@ -135,10 +136,10 @@ TEST(runloop_test, run_pending_runs_what_is_queued_in_order)
     dross::runloop loop = dross::runloop::main();
 
     std::vector<int> order;
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(1);
     });
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(2);
     });
 
@@ -152,8 +153,8 @@ TEST(runloop_test, run_pending_leaves_a_task_that_a_task_added)
     reset_main_loop();
     dross::runloop loop = dross::runloop::main();
 
-    loop.perform([loop]() mutable {
-        loop.perform([]() {
+    std::ignore = loop.perform([loop]() mutable {
+        std::ignore = loop.perform([]() {
         });
     });
 
@@ -169,13 +170,13 @@ TEST(runloop_test, run_pending_does_not_run_a_task_added_by_a_task_that_cleared)
     dross::runloop loop = dross::runloop::main();
 
     bool c_ran = false;
-    loop.perform([loop, &c_ran]() mutable {
+    std::ignore = loop.perform([loop, &c_ran]() mutable {
         loop.clear();
-        loop.perform([&c_ran]() {
+        std::ignore = loop.perform([&c_ran]() {
             c_ran = true;
         });
     });
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
 
     EXPECT_EQ(loop.run_pending(), 1U);
@@ -191,7 +192,7 @@ TEST(runloop_test, clear_discards_the_queue)
     dross::runloop loop = dross::runloop::main();
 
     bool ran = false;
-    loop.perform([&ran]() {
+    std::ignore = loop.perform([&ran]() {
         ran = true;
     });
     loop.clear();
@@ -262,13 +263,13 @@ TEST(runloop_test, cancel_takes_a_queued_task_off_and_leaves_the_others)
     dross::runloop loop = dross::runloop::main();
 
     std::vector<int> order;
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(1);
     });
     const auto second = loop.perform([&order]() {
         order.push_back(2);
     });
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(3);
     });
     ASSERT_TRUE(second.has_value());
@@ -384,7 +385,7 @@ TEST(runloop_test, quit_ends_run_and_keeps_the_queue)
     reset_main_loop();
     dross::runloop loop = dross::runloop::main();
 
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
     loop.quit();
 
@@ -434,7 +435,7 @@ TEST(runloop_test, a_running_task_sees_quit_requested)
     bool after = false;
     bool after_nested_run = false;
 
-    loop.perform([loop, &before, &after, &after_nested_run]() mutable {
+    std::ignore = loop.perform([loop, &before, &after, &after_nested_run]() mutable {
         before = loop.quit_requested();
         loop.quit();
         after = loop.quit_requested();
@@ -471,11 +472,11 @@ TEST(runloop_test, run_returns_the_number_of_tasks_it_ran)
     reset_main_loop();
     dross::runloop loop = dross::runloop::main();
 
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
-    loop.perform([loop]() mutable {
+    std::ignore = loop.perform([loop]() mutable {
         loop.quit();
     });
 
@@ -487,7 +488,7 @@ TEST(runloop_test, run_one_returns_false_when_quit_is_pending)
     reset_main_loop();
     dross::runloop loop = dross::runloop::main();
 
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
     loop.quit();
 
@@ -501,11 +502,11 @@ TEST(runloop_test, a_nested_run_one_does_not_consume_the_outer_quit)
     dross_test::manual_loop manual;
     dross::runloop& loop = manual.loop;
 
-    loop.perform([loop]() mutable {
+    std::ignore = loop.perform([loop]() mutable {
         loop.quit();
         // Queued so that a nested run_one() ignoring the quit runs this and
         // returns, instead of waiting with nothing to run.
-        loop.perform([]() {
+        std::ignore = loop.perform([]() {
         });
         loop.run_one();
     });
@@ -604,9 +605,9 @@ TEST(runloop_test, run_for_runs_what_is_queued)
     dross_test::manual_loop manual;
     dross::runloop& loop = manual.loop;
 
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
 
     EXPECT_EQ(loop.run_for(std::chrono::milliseconds{ 20 }), 2U);
@@ -617,7 +618,7 @@ TEST(runloop_test, run_for_zero_runs_nothing)
     reset_main_loop();
     dross::runloop loop = dross::runloop::main();
 
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
 
     EXPECT_EQ(loop.run_for(std::chrono::milliseconds{ 0 }), 0U);
@@ -631,7 +632,7 @@ TEST(runloop_test, run_for_with_a_huge_timeout_does_not_overflow)
     dross_test::manual_loop manual;
     dross::runloop& loop = manual.loop;
 
-    loop.perform([loop]() mutable {
+    std::ignore = loop.perform([loop]() mutable {
         loop.quit();
     });
 
@@ -679,7 +680,7 @@ TEST(runloop_test, running_work_is_true_only_while_a_task_runs)
     dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
 
     bool seen = false;
-    loop.perform([loop, &seen]() {
+    std::ignore = loop.perform([loop, &seen]() {
         seen = dross::runloop_access::running_work(loop);
     });
 
@@ -696,7 +697,7 @@ TEST(runloop_test, is_running_is_true_inside_a_task)
     dross::runloop loop = dross::runloop::main();
 
     bool seen = false;
-    loop.perform([loop, &seen]() mutable {
+    std::ignore = loop.perform([loop, &seen]() mutable {
         seen = loop.is_running();
     });
 
@@ -714,8 +715,8 @@ TEST(runloop_test, run_pending_from_inside_a_task_restores_the_outer_running_sta
 
     bool seen_inside_inner_task = false;
     bool seen_after_inner_run = false;
-    loop.perform([loop, &seen_inside_inner_task, &seen_after_inner_run]() mutable {
-        loop.perform([loop, &seen_inside_inner_task]() mutable {
+    std::ignore = loop.perform([loop, &seen_inside_inner_task, &seen_after_inner_run]() mutable {
+        std::ignore = loop.perform([loop, &seen_inside_inner_task]() mutable {
             seen_inside_inner_task = loop.is_running();
         });
         loop.run_pending();
@@ -735,7 +736,7 @@ TEST(runloop_test, a_task_that_lets_an_exception_out_stops_the_program)
     EXPECT_DEATH(
         {
             dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
-            loop.perform([]() {
+            std::ignore = loop.perform([]() {
                 throw std::runtime_error{ "from a task" };
             });
             loop.run_pending();
@@ -749,7 +750,7 @@ TEST(runloop_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the_pr
     EXPECT_DEATH(
         {
             dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
-            loop.perform([]() {
+            std::ignore = loop.perform([]() {
                 throw 1;
             });
             loop.run();
@@ -763,7 +764,7 @@ TEST(runloop_test, a_due_timer_fires_before_a_queued_task)
     dross::runloop loop = dross::runloop::main();
 
     std::vector<int> order;
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(2);
     });
     dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&order](dross::timer) {
@@ -784,7 +785,7 @@ TEST(runloop_test, run_pending_does_not_run_a_task_a_timer_posts_in_the_same_cal
     int task_ran = 0;
     dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&loop, &timer_fired, &task_ran](dross::timer) {
         ++timer_fired;
-        loop.perform([&task_ran]() {
+        std::ignore = loop.perform([&task_ran]() {
             ++task_ran;
         });
     }, loop);
@@ -837,7 +838,7 @@ TEST(runloop_test, ending_a_loop_releases_its_queued_tasks_and_timers_on_that_th
             });
         };
 
-        loop.perform([resource = make_resource()]() {
+        std::ignore = loop.perform([resource = make_resource()]() {
         });
         kept = dross::timer::once(std::chrono::hours{ 1 }, [resource = make_resource()](dross::timer) {
         }, loop);
@@ -949,7 +950,7 @@ TEST(runloop_test, a_suspended_loop_runs_nothing_until_resumed)
     int ran = 0;
 
     loop.suspend();
-    loop.perform([&ran]() {
+    std::ignore = loop.perform([&ran]() {
         ++ran;
     });
 
@@ -996,11 +997,11 @@ TEST(runloop_test, a_task_that_suspends_its_loop_finishes_and_the_next_waits)
     dross::runloop& loop = manual.loop;
     std::vector<int> order;
 
-    loop.perform([loop, &order]() mutable {
+    std::ignore = loop.perform([loop, &order]() mutable {
         loop.suspend();
         order.push_back(1);
     });
-    loop.perform([&order]() {
+    std::ignore = loop.perform([&order]() {
         order.push_back(2);
     });
 
@@ -1019,7 +1020,7 @@ TEST(runloop_test, a_suspended_run_for_waits_out_its_timeout)
     dross::runloop& loop = manual.loop;
 
     loop.suspend();
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
 
     const auto started = manual.clock->now();
@@ -1058,7 +1059,7 @@ TEST(runloop_test, resume_wakes_a_suspended_run)
     bool ran = false;
 
     loop.suspend();
-    loop.perform([&ran]() {
+    std::ignore = loop.perform([&ran]() {
         ran = true;
     });
 
@@ -1067,7 +1068,7 @@ TEST(runloop_test, resume_wakes_a_suspended_run)
     std::atomic<bool> saw_wait{ false };
     std::thread resumer{ [loop, source, &saw_wait]() mutable {
         saw_wait.store(source->await_untimed_waits(1));
-        loop.resume();
+        std::ignore = loop.resume();
     } };
 
     EXPECT_TRUE(loop.run_one());
@@ -1082,7 +1083,7 @@ TEST(runloop_test, quit_ends_a_suspended_run_and_leaves_it_suspended)
     dross::runloop loop = dross::runloop_access::standalone(source);
 
     loop.suspend();
-    loop.perform([]() {
+    std::ignore = loop.perform([]() {
     });
 
     std::atomic<bool> saw_wait{ false };

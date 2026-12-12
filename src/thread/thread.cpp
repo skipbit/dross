@@ -2,6 +2,7 @@
 
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
+#include "dross/type/error.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -11,9 +12,9 @@
 #include "thread/thread_access.h"
 #include "thread/time_source.h"
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,7 +33,9 @@ public:
     ~storage();
 
     storage(const storage& other) = delete;
+    storage(storage&& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     static std::expected<std::shared_ptr<storage>, error> start_loop_thread(std::shared_ptr<const time_source> source);
     // after runs on the new thread once its loop has ended, unless it is
@@ -75,10 +78,16 @@ private:
     // started the thread or only adopted it.
     class current_holder final {
     public:
+        current_holder() = default;
         ~current_holder();
 
+        current_holder(const current_holder& other) = delete;
+        current_holder(current_holder&& other) = delete;
+        current_holder& operator=(const current_holder& other) = delete;
+        current_holder& operator=(current_holder&& other) = delete;
+
         void install(std::shared_ptr<storage> store);
-        std::shared_ptr<storage> peek() const;
+        [[nodiscard]] std::shared_ptr<storage> peek() const;
 
     private:
         std::shared_ptr<storage> _store;
@@ -89,7 +98,7 @@ private:
                                                                 bool one_shot,
                                                                 std::shared_ptr<const time_source> source);
     static std::shared_ptr<storage> make_adopted();
-    static void run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot);
+    static void run_on_new_thread(const std::shared_ptr<storage>& self, const std::function<void()>& body, const std::function<void()>& after, bool one_shot);
 
     static current_holder& this_thread_holder();
     static std::mutex& registry_mutex();
@@ -180,8 +189,8 @@ thread::storage::current_holder& thread::storage::this_thread_holder()
 std::mutex& thread::storage::registry_mutex()
 {
     // Never destroyed, alongside the registry it guards; see registry().
-    static std::mutex* const the_mutex = new std::mutex();
-    return *the_mutex;
+    static auto* const kMutex = new std::mutex();
+    return *kMutex;
 }
 
 std::vector<std::shared_ptr<thread::storage>>& thread::storage::registry()
@@ -189,8 +198,8 @@ std::vector<std::shared_ptr<thread::storage>>& thread::storage::registry()
     // Never destroyed. A thread still registered when the program ends
     // would otherwise reach a destroyed container, and thread storage is
     // torn down before anything with static storage duration.
-    static std::vector<std::shared_ptr<storage>>* const the_registry = new std::vector<std::shared_ptr<storage>>();
-    return *the_registry;
+    static auto* const kRegistry = new std::vector<std::shared_ptr<storage>>();
+    return *kRegistry;
 }
 
 void thread::storage::register_self(const std::shared_ptr<storage>& self)
@@ -235,8 +244,8 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
         // handle from thread::all() then never finds it unset.
         std::unique_lock<std::mutex> lock{ self->_mutex };
 
-        auto runner = start_thread([self, body = std::move(body), after = std::move(after), one_shot]() mutable {
-            run_on_new_thread(std::move(self), std::move(body), std::move(after), one_shot);
+        auto runner = start_thread([self, body = std::move(body), after = std::move(after), one_shot]() {
+            run_on_new_thread(self, body, after, one_shot);
         });
         if (! runner) {
             return std::unexpected(std::move(runner).error());
@@ -254,14 +263,15 @@ std::expected<std::shared_ptr<thread::storage>, error> thread::storage::start(st
     }
 }
 
-void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::function<void()> body, std::function<void()> after, bool one_shot)
+void thread::storage::run_on_new_thread(const std::shared_ptr<storage>& self, const std::function<void()>& body, const std::function<void()>& after, bool one_shot)
 {
     // Installed before anything else, so a call to thread::current() from
     // inside body or the loop returns this exact storage rather than
     // adopting a fresh one.
     this_thread_holder().install(self);
     self->set_native_id(native::thread_id());
-    self->_loop = runloop::current();
+    runloop loop = runloop::current();
+    self->_loop = loop;
     register_self(self);
 
     {
@@ -280,9 +290,9 @@ void thread::storage::run_on_new_thread(std::shared_ptr<storage> self, std::func
     // Once the loop stops it refuses tasks, so none is accepted that would
     // never run, and it drops what quit() left queued.
     if (one_shot) {
-        runloop_access::run_to_end_when_idle(*self->_loop);
+        runloop_access::run_to_end_when_idle(loop);
     } else {
-        runloop_access::run_to_end(*self->_loop);
+        runloop_access::run_to_end(loop);
     }
 
     if (after) {
@@ -327,7 +337,7 @@ std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
     // both defined to answer correctly regardless of the calling thread, the
     // former possibly empty (see native_id()'s doc comment), the latter
     // never.
-    static const std::shared_ptr<storage>* const the_main = new std::shared_ptr<storage>{ []() {
+    static const std::shared_ptr<storage>* const kMain = new std::shared_ptr<storage>{ []() {
         auto self = std::make_shared<storage>();
         self->_is_main = true;
         if (const auto id = native::main_thread_id()) {
@@ -337,7 +347,7 @@ std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
         register_self(self);
         return self;
     }() };
-    return *the_main;
+    return *kMain;
 }
 
 std::shared_ptr<thread::storage> thread::storage::current_thread_storage()
@@ -712,9 +722,9 @@ std::expected<thread, error> thread_access::start(std::function<void()> body, st
     });
 }
 
-runloop thread_access::loop(const thread& which)
+std::optional<runloop> thread_access::loop(const thread& which)
 {
-    return *which._store->loop();
+    return which._store->loop();
 }
 
 }  // namespace dross

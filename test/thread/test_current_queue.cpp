@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#include <tuple>
 
 namespace {
 
@@ -56,7 +57,7 @@ TEST(current_queue_test, work_performed_on_a_worker_gets_its_queue)
     auto done = std::make_shared<event>();
 
     ASSERT_TRUE(queue->enqueue([mine = *queue, seen, done]() {
-        dross::thread::current().perform([mine, seen, done]() {
+        std::ignore = dross::thread::current().perform([mine, seen, done]() {
             *seen = current_is(mine);
             done->set();
         });
