@@ -276,8 +276,9 @@ Changed
   ``get_as()``. Code that drops such a result on purpose writes
   ``std::ignore = loop.perform(task);``. ``run()``, ``run_one()``,
   ``run_pending()`` and ``run_for()`` are not marked.
-  ``operation_queue::enqueue()`` takes its ``operation_options`` by const
-  reference. ``operation_id`` and ``runloop::task_id`` are trivially
+  ``operation_queue::enqueue()`` takes its ``operation_options``, and
+  ``timer::once()`` and ``timer::repeating()`` take their ``runloop``, by
+  const reference. ``operation_id`` and ``runloop::task_id`` are trivially
   copyable, and ``operation_errc`` and ``operation_priority`` are held in
   one byte
 
