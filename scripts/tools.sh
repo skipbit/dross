@@ -22,7 +22,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # starts: a submodule checkout keeps its git directory outside the tree the
 # container sees.
 linted_sources() {
-  git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp'
+  git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp'
 }
 
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
