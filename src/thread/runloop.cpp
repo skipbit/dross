@@ -259,6 +259,48 @@ runloop::storage::held_task runloop::storage::take_due_timer(std::chrono::steady
     });
 }
 
+bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
+                                            std::chrono::steady_clock::time_point deadline,
+                                            when_idle idle)
+{
+    if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
+        _finished = true;
+        return false;
+    }
+    if (deadline == kNoDeadline) {
+        _source->wait(lock, _wake);
+    } else if (deadline <= now()) {
+        return false;
+    } else {
+        _source->wait_until(lock, _wake, deadline);
+    }
+    return true;
+}
+
+bool runloop::storage::wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline)
+{
+    const auto current = now();
+
+    // The earlier of the caller's own deadline and the next timer due,
+    // so a timer installed after this call started still wakes it: see
+    // install_timer()'s notify below.
+    const auto wait_deadline = std::min(deadline, _timers.earliest());
+    if (wait_deadline <= current) {
+        return false;
+    }
+
+    // No predicate here on purpose: recomputing wait_deadline from
+    // scratch on every wake, rather than trusting a single wait_until()
+    // call to keep re-checking a fixed one, is what lets a newly
+    // installed timer with an earlier deadline cut this wait short.
+    if (wait_deadline == kNoDeadline) {
+        _source->wait(lock, _wake);
+    } else {
+        _source->wait_until(lock, _wake, wait_deadline);
+    }
+    return true;
+}
+
 runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>& lock,
                                                    std::chrono::steady_clock::time_point deadline,
                                                    bool consume_quit,
@@ -281,16 +323,8 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
         }
 
         if (_suspended > 0) {
-            if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
-                _finished = true;
+            if (! wait_while_suspended(lock, deadline, idle)) {
                 return nullptr;
-            }
-            if (deadline == kNoDeadline) {
-                _source->wait(lock, _wake);
-            } else if (deadline <= now()) {
-                return nullptr;
-            } else {
-                _source->wait_until(lock, _wake, deadline);
             }
             // Timers that came due while suspended are taken in a pass
             // that starts now.
@@ -333,24 +367,8 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             return nullptr;
         }
 
-        const auto current = now();
-
-        // The earlier of the caller's own deadline and the next timer due,
-        // so a timer installed after this call started still wakes it: see
-        // install_timer()'s notify below.
-        const auto wait_deadline = std::min(deadline, _timers.earliest());
-        if (wait_deadline <= current) {
+        if (! wait_for_work(lock, deadline)) {
             return nullptr;
-        }
-
-        // No predicate here on purpose: recomputing wait_deadline from
-        // scratch on every wake, rather than trusting a single wait_until()
-        // call to keep re-checking a fixed one, is what lets a newly
-        // installed timer with an earlier deadline cut this wait short.
-        if (wait_deadline == kNoDeadline) {
-            _source->wait(lock, _wake);
-        } else {
-            _source->wait_until(lock, _wake, wait_deadline);
         }
 
         // Give the pass another chance to refresh against the time that
