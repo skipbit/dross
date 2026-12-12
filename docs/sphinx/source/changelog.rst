@@ -267,6 +267,20 @@ Changed
   ``boolean{ false }`` and ``timestamp{}.time()`` give the same values.
   ``timestamp::format_type`` and ``value_errc`` are held in one byte
 
+- The member functions of ``operation_result``, ``operation_queue``,
+  ``runloop``, ``thread`` and ``timer`` that only read state, such as
+  ``is_suspended()`` and ``interval()``, are ``[[nodiscard]]``, and so are
+  those that tell whether they took effect or give what was asked for:
+  ``perform()``, ``cancel()``, ``resume()``, ``join_for()``,
+  ``wait_for()``, ``enqueue()``, ``main()``, ``current()``, ``all()`` and
+  ``get_as()``. Code that drops such a result on purpose writes
+  ``std::ignore = loop.perform(task);``. ``run()``, ``run_one()``,
+  ``run_pending()`` and ``run_for()`` are not marked.
+  ``operation_queue::enqueue()`` takes its ``operation_options`` by const
+  reference. ``operation_id`` and ``runloop::task_id`` are trivially
+  copyable, and ``operation_errc`` and ``operation_priority`` are held in
+  one byte
+
 Fixed
 ~~~~~
 
