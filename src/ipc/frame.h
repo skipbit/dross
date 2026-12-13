@@ -36,7 +36,7 @@ public:
     std::expected<std::vector<std::vector<std::byte>>, error> take(std::span<const std::byte> bytes);
 
     // Whether part of a message has arrived and the rest has not.
-    bool holds_partial() const noexcept;
+    [[nodiscard]] bool holds_partial() const noexcept;
 
 private:
     std::vector<std::byte> _pending;

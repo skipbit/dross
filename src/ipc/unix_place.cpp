@@ -185,7 +185,7 @@ private:
         }
     }
 
-    std::shared_ptr<message_channel_events> find(const connection_id id)
+    [[nodiscard]] std::shared_ptr<message_channel_events> find(const connection_id id)
     {
         const std::lock_guard guard{ _lock };
         const auto found = _channels.find(id);

@@ -29,7 +29,7 @@ public:
     }
 
     // How long the wait still lasts at now; none while not paused.
-    std::optional<std::chrono::milliseconds> remaining(const time_point now) const noexcept
+    [[nodiscard]] std::optional<std::chrono::milliseconds> remaining(const time_point now) const noexcept
     {
         if (! _until) {
             return std::nullopt;
@@ -38,7 +38,7 @@ public:
     }
 
     // Whether a wait is on and has run out at now.
-    bool due(const time_point now) const noexcept
+    [[nodiscard]] bool due(const time_point now) const noexcept
     {
         return _until && (now >= *_until);
     }

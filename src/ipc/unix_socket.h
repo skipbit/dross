@@ -34,7 +34,7 @@ public:
     socket_handle& operator=(const socket_handle& other) = delete;
 
     // -1 when there is none.
-    int get() const noexcept;
+    [[nodiscard]] int get() const noexcept;
 
 private:
     int _fd{ -1 };
@@ -73,7 +73,7 @@ public:
     unix_listener& operator=(const unix_listener& other) = delete;
     unix_listener& operator=(unix_listener&& other) = delete;
 
-    int fd() const noexcept;
+    [[nodiscard]] int fd() const noexcept;
 
     // A new connection, or nothing when none is waiting.
     std::expected<std::optional<socket_handle>, error> accept();

@@ -14,7 +14,7 @@ namespace dross {
 
 namespace {
 
-std::size_t length_at(const std::byte* head)
+[[nodiscard]] std::size_t length_at(const std::byte* head)
 {
     std::uint32_t length = 0;
     for (std::size_t i = 0; i < kFrameHeaderSize; ++i) {

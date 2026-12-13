@@ -29,10 +29,10 @@ public:
     // Sends what the socket takes now, and keeps the rest.
     std::expected<void, error> flush(int fd);
 
-    bool empty() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
 
     // The bytes waiting.
-    std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
 
 private:
     std::deque<std::vector<std::byte>> _queue;

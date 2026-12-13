@@ -250,7 +250,7 @@ private:
 
     // How long the wait may last before accepting resumes; none while
     // accepting.
-    std::optional<std::chrono::milliseconds> until_accepting() const
+    [[nodiscard]] std::optional<std::chrono::milliseconds> until_accepting() const
     {
         return _accept_pause.remaining(std::chrono::steady_clock::now());
     }

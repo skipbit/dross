@@ -9,12 +9,12 @@ namespace {
 
 class ipc_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dross.ipc";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         // Converting first would cut value to the 8 bits of ipc_errc.
         switch (value) {
