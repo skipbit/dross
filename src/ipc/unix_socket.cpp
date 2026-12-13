@@ -19,6 +19,7 @@
 #include <sys/types.h>
 #include <sys/un.h>
 #include <system_error>
+#include <tuple>
 #include <unistd.h>
 #include <utility>
 
@@ -234,7 +235,7 @@ unix_listener::~unix_listener()
     }
     struct stat found { };
     if ((::lstat(_name.c_str(), &found) == 0) && (found.st_dev == _device) && (found.st_ino == _inode)) {
-        (void)::unlink(_name.c_str());
+        std::ignore = ::unlink(_name.c_str());
     }
 }
 

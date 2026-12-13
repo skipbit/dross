@@ -11,6 +11,7 @@
 #include <optional>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <tuple>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -68,7 +69,7 @@ public:
     void forget(const int fd) const noexcept
     {
         epoll_event unused{};
-        (void)::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
+        std::ignore = ::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
     }
 
     std::expected<std::vector<event>, error> wait(const int timeout_ms) const
@@ -86,7 +87,7 @@ public:
             const epoll_event& each = ready[static_cast<std::size_t>(i)];
             if (each.data.fd == _waker) {
                 std::uint64_t drained = 0;
-                (void)! ::read(_waker, &drained, sizeof(drained));
+                std::ignore = ::read(_waker, &drained, sizeof(drained));
                 continue;
             }
             result.push_back(event{ each.data.fd, (each.events & EPOLLIN) != 0, (each.events & EPOLLOUT) != 0, (each.events & (EPOLLHUP | EPOLLERR)) != 0 });
@@ -97,7 +98,7 @@ public:
     void wake() const noexcept
     {
         const std::uint64_t one = 1;
-        (void)! ::write(_waker, &one, sizeof(one));
+        std::ignore = ::write(_waker, &one, sizeof(one));
     }
 
 private:

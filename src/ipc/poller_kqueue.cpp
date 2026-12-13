@@ -10,6 +10,7 @@
 #include <string>
 #include <sys/event.h>
 #include <sys/types.h>
+#include <tuple>
 #include <unistd.h>
 #include <utility>
 
@@ -61,7 +62,7 @@ public:
     {
         struct kevent change;
         EV_SET(&change, static_cast<std::uintptr_t>(fd), filter, EV_DELETE, 0, 0, nullptr);
-        (void)::kevent(_queue, &change, 1, nullptr, 0, nullptr);
+        std::ignore = ::kevent(_queue, &change, 1, nullptr, 0, nullptr);
     }
 
     std::expected<void, error> set(const int fd, const interest wanted)
@@ -127,7 +128,7 @@ public:
     {
         struct kevent trigger;
         EV_SET(&trigger, kWakeIdent, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
-        (void)::kevent(_queue, &trigger, 1, nullptr, 0, nullptr);
+        std::ignore = ::kevent(_queue, &trigger, 1, nullptr, 0, nullptr);
     }
 
 private:

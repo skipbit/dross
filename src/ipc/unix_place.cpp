@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -135,7 +136,7 @@ private:
         }
         auto events = above->accepted(std::make_shared<unix_channel>(self, id));
         if (! events) {
-            std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
+            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
             std::abort();
         }
         // An acceptor destroyed inside accepted() keeps nothing more, so the
