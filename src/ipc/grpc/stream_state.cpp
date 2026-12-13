@@ -20,10 +20,10 @@ std::expected<void, error> stream_state::send(const std::span<const std::byte> m
     if (! _open || (_gone && _gone->load())) {
         return std::unexpected(error{ std::errc::not_connected });
     }
-    if (message.size() > max_message_size) {
+    if (message.size() > kMaxMessageSize) {
         return std::unexpected(error{ ipc_errc::message_too_large });
     }
-    if (message.size() > (max_queued_bytes - _waiting_bytes)) {
+    if (message.size() > (kMaxQueuedBytes - _waiting_bytes)) {
         end_locked(error{ ipc_errc::queue_overflow });
         return std::unexpected(error{ ipc_errc::queue_overflow });
     }

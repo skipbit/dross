@@ -1,8 +1,13 @@
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 #include "ipc/unix_socket.h"
 
 #include <cerrno>
+#include <cstddef>
+#include <optional>
+#include <span>
 #include <sys/socket.h>
+#include <sys/types.h>
 
 namespace dross {
 

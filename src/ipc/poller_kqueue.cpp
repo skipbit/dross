@@ -43,6 +43,8 @@ public:
 
     storage(const storage& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
     {

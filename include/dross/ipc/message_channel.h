@@ -40,6 +40,8 @@ public:
 
     message_channel_events(const message_channel_events& other) = delete;
     message_channel_events& operator=(const message_channel_events& other) = delete;
+    message_channel_events(message_channel_events&& other) = delete;
+    message_channel_events& operator=(message_channel_events&& other) = delete;
 
     /**
      * @brief A message arrived, whole and in the order it was sent.
@@ -80,6 +82,8 @@ public:
 
     message_channel(const message_channel& other) = delete;
     message_channel& operator=(const message_channel& other) = delete;
+    message_channel(message_channel&& other) = delete;
+    message_channel& operator=(message_channel&& other) = delete;
 
     /**
      * @brief Queue a message to be sent.

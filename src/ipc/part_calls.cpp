@@ -1,5 +1,6 @@
 #include "ipc/part_calls.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 

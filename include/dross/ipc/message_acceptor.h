@@ -24,6 +24,8 @@ public:
 
     message_acceptor_events(const message_acceptor_events& other) = delete;
     message_acceptor_events& operator=(const message_acceptor_events& other) = delete;
+    message_acceptor_events(message_acceptor_events&& other) = delete;
+    message_acceptor_events& operator=(message_acceptor_events&& other) = delete;
 
     /**
      * @brief A peer connected.
@@ -73,6 +75,8 @@ public:
 
     message_acceptor(const message_acceptor& other) = delete;
     message_acceptor& operator=(const message_acceptor& other) = delete;
+    message_acceptor(message_acceptor&& other) = delete;
+    message_acceptor& operator=(message_acceptor&& other) = delete;
 
 protected:
     /**

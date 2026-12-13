@@ -17,13 +17,13 @@ namespace dross {
 // milliseconds at first, doubled after each try, up to 5 seconds.
 class DROSS_BACKOFF_HIDDEN backoff final {
 public:
-    static constexpr std::chrono::milliseconds first{ 100 };
-    static constexpr std::chrono::milliseconds longest{ 5000 };
+    static constexpr std::chrono::milliseconds kFirst{ 100 };
+    static constexpr std::chrono::milliseconds kLongest{ 5000 };
 
     // The wait before the next try.
     std::chrono::milliseconds next() noexcept
     {
-        _last = (_last == std::chrono::milliseconds::zero()) ? first : std::min(_last * 2, longest);
+        _last = (_last == std::chrono::milliseconds::zero()) ? kFirst : std::min(_last * 2, kLongest);
         return _last;
     }
 

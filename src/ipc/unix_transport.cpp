@@ -1,18 +1,28 @@
 #include "ipc/unix_transport.h"
 
 #include "dross/ipc/error.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/accept_pause.h"
 #include "ipc/frame.h"
+#include "ipc/limits.h"
 #include "ipc/outbox.h"
 #include "ipc/poller.h"
+#include "ipc/transport.h"
 #include "ipc/unix_socket.h"
 #include "thread/start_thread.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
+#include <sys/types.h>
+#include <system_error>
+#include <thread>
 #include <unistd.h>
 #include <unordered_map>
 #include <utility>
@@ -67,7 +77,7 @@ public:
         , _events{ events }
         , _poller{ std::move(watcher) }
         , _listening{ std::move(listening) }
-        , _buffer(max_message_size)
+        , _buffer(kMaxMessageSize)
     {
     }
 
@@ -300,14 +310,15 @@ private:
             end(from, got.error());
             return;
         }
-        if (! *got) {
+        const std::optional<std::size_t>& count = *got;
+        if (! count) {
             return;
         }
-        if (**got == 0) {
+        if (*count == 0) {
             end(from, from.reader.holds_partial() ? error{ ipc_errc::message_cut_short } : error{});
             return;
         }
-        auto messages = from.reader.take(std::span{ _buffer }.first(**got));
+        auto messages = from.reader.take(std::span{ _buffer }.first(*count));
         if (! messages) {
             end(from, messages.error());
             return;

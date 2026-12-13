@@ -1,15 +1,22 @@
 #include "ipc/unix_socket.h"
 
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
+#include <ranges>
+#include <span>
 #include <string>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <sys/un.h>
 #include <system_error>
 #include <unistd.h>
@@ -89,15 +96,20 @@ std::string temporary_name_for(const std::string& name)
     const auto now = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     std::uint32_t number = now ^ (made++ * 0x9e3779b9U);
     std::string digits(8, '0');
-    for (auto each = digits.rbegin(); each != digits.rend(); ++each) {
-        *each = "0123456789abcdef"[number % 16];
+    for (char& each : std::views::reverse(digits)) {
+        each = "0123456789abcdef"[number % 16];
         number /= 16;
     }
-    return name + "." + std::to_string(::getpid()) + "." + digits;
+    std::string result = name;
+    result += '.';
+    result += std::to_string(::getpid());
+    result += '.';
+    result += digits;
+    return result;
 }
 
 // How many names listen() tries before it gives up.
-constexpr int temporary_name_tries = 4;
+constexpr int kTemporaryNameTries = 4;
 
 // Puts the socket file at from also at name. link() fails rather than
 // replace a file at name, so a file someone listens on is never replaced.
@@ -181,7 +193,7 @@ std::expected<unix_listener, error> unix_listener::listen(const path& location)
         }
         // A file there may be another process's, so another name is tried
         // rather than the file removed.
-        if ((errno != EADDRINUSE) || (tried == temporary_name_tries)) {
+        if ((errno != EADDRINUSE) || (tried == kTemporaryNameTries)) {
             return std::unexpected(last_error("bind"));
         }
     }

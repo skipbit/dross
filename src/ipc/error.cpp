@@ -34,8 +34,8 @@ public:
 
 const std::error_category& ipc_category() noexcept
 {
-    static const ipc_category_type the_category;
-    return the_category;
+    static const ipc_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(ipc_errc e) noexcept

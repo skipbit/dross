@@ -22,6 +22,8 @@ public:
 
     message_connector(const message_connector& other) = delete;
     message_connector& operator=(const message_connector& other) = delete;
+    message_connector(message_connector&& other) = delete;
+    message_connector& operator=(message_connector&& other) = delete;
 
     /**
      * @brief Try once to connect.

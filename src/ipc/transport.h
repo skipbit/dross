@@ -32,7 +32,13 @@ using connection_id = std::uint64_t;
 // more is called.
 class DROSS_TRANSPORT_HIDDEN transport_events {
 public:
+    transport_events() = default;
     virtual ~transport_events() = default;
+
+    transport_events(const transport_events& other) = delete;
+    transport_events& operator=(const transport_events& other) = delete;
+    transport_events(transport_events&& other) = delete;
+    transport_events& operator=(transport_events&& other) = delete;
 
     virtual void connected(connection_id id) = 0;
     virtual void received(connection_id id, std::vector<std::byte> message) = 0;
@@ -49,7 +55,13 @@ public:
 // Carries messages between processes. Safe to call from any thread.
 class DROSS_TRANSPORT_HIDDEN transport {
 public:
+    transport() = default;
     virtual ~transport() = default;
+
+    transport(const transport& other) = delete;
+    transport& operator=(const transport& other) = delete;
+    transport(transport&& other) = delete;
+    transport& operator=(transport&& other) = delete;
 
     // Queues a message to be sent. A message larger than 64 KiB fails with
     // message_too_large. A message that would leave more than 1 MiB waiting

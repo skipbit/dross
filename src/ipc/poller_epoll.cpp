@@ -1,14 +1,19 @@
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 #include "ipc/poller.h"
 
 #include <array>
 #include <cerrno>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <string>
+#include <memory>
+#include <optional>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -46,8 +51,10 @@ public:
 
     storage(const storage& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
-    std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events)
+    std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events) const
     {
         epoll_event change{};
         change.events = events;
@@ -58,13 +65,13 @@ public:
         return {};
     }
 
-    void forget(const int fd) noexcept
+    void forget(const int fd) const noexcept
     {
         epoll_event unused{};
         (void)::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
     }
 
-    std::expected<std::vector<event>, error> wait(const int timeout_ms)
+    std::expected<std::vector<event>, error> wait(const int timeout_ms) const
     {
         std::array<epoll_event, 64> ready{};
         const int count = ::epoll_wait(_epoll, ready.data(), static_cast<int>(ready.size()), timeout_ms);
@@ -87,7 +94,7 @@ public:
         return result;
     }
 
-    void wake() noexcept
+    void wake() const noexcept
     {
         const std::uint64_t one = 1;
         (void)! ::write(_waker, &one, sizeof(one));

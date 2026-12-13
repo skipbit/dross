@@ -1,16 +1,20 @@
 #include "ipc/outbox.h"
 
 #include "dross/ipc/error.h"
+#include "dross/type/error.h"
+#include "ipc/limits.h"
 #include "ipc/unix_socket.h"
 
+#include <cstddef>
 #include <span>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
 std::expected<void, error> outbox::push(std::vector<std::byte> bytes)
 {
-    if (bytes.size() > (max_queued_bytes - _size)) {
+    if (bytes.size() > (kMaxQueuedBytes - _size)) {
         return std::unexpected(error{ ipc_errc::queue_overflow });
     }
     if (bytes.empty()) {

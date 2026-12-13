@@ -25,6 +25,8 @@ public:
 
         call(const call& other) = delete;
         call& operator=(const call& other) = delete;
+        call(call&& other) = delete;
+        call& operator=(call&& other) = delete;
 
     private:
         std::atomic<bool>& _calling;

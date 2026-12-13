@@ -1,7 +1,11 @@
 #include "ipc/unix_place.h"
 
+#include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
+#include "dross/ipc/message_connector.h"
 #include "dross/ipc/unix_socket.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/transport.h"
 #include "ipc/unix_transport.h"
 
@@ -10,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -24,7 +29,13 @@ namespace {
 // What a channel sends through: the transport its connection belongs to.
 class channel_owner {
 public:
+    channel_owner() = default;
     virtual ~channel_owner() = default;
+
+    channel_owner(const channel_owner& other) = delete;
+    channel_owner& operator=(const channel_owner& other) = delete;
+    channel_owner(channel_owner&& other) = delete;
+    channel_owner& operator=(channel_owner&& other) = delete;
 
     virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
     virtual void close(connection_id id) = 0;
@@ -200,6 +211,8 @@ public:
 
     unix_acceptor(const unix_acceptor& other) = delete;
     unix_acceptor& operator=(const unix_acceptor& other) = delete;
+    unix_acceptor(unix_acceptor&& other) = delete;
+    unix_acceptor& operator=(unix_acceptor&& other) = delete;
 
 private:
     const std::shared_ptr<acceptor_core> _core;
@@ -293,17 +306,14 @@ private:
     void closed(connection_id, error reason) override
     {
         const auto self = shared_from_this();
-        bool was_connected = false;
         {
-            const std::lock_guard guard{ _lock };
-            was_connected = _id.has_value();
-            if (! was_connected) {
+            std::unique_lock guard{ _lock };
+            if (! _id) {
                 _refused = std::move(reason);
+                guard.unlock();
+                _settled.notify_all();
+                return;
             }
-        }
-        if (! was_connected) {
-            _settled.notify_all();
-            return;
         }
         auto events = std::move(_events);
         events->closed(std::move(reason));

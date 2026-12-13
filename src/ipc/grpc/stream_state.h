@@ -27,7 +27,7 @@ namespace dross::ipc {
 
 // A message as large as a channel carries, with room for the field's tag
 // and length.
-inline constexpr int max_received_size = static_cast<int>(max_message_size) + 16;
+inline constexpr int max_received_size = static_cast<int>(kMaxMessageSize) + 16;
 
 // The operations a stream_state starts on its gRPC stream, which the
 // reactor of the stream implements. They are started under the state's
