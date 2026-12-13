@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <system_error>
 #include <type_traits>
 
@@ -13,7 +14,7 @@ namespace dross {
  * Like the error codes of the other modules, it is in namespace dross, and
  * its name says its module.
  */
-enum class ipc_errc {
+enum class ipc_errc : std::uint8_t {
     message_too_large = 1,   ///< A message was larger than the connection carries
     queue_overflow = 2,      ///< More waited to be sent on a connection than it holds
     peer_not_same_user = 3,  ///< The process at the other end ran as another user

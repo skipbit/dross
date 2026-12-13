@@ -25,4 +25,12 @@ TEST(ipc_error, each_value_has_its_own_description)
     EXPECT_EQ(descriptions.size(), 4u);
 }
 
+TEST(ipc_error, a_code_outside_the_enumeration_is_unknown)
+{
+    EXPECT_EQ(dross::ipc_category().message(0), "unknown ipc error");
+    EXPECT_EQ(dross::ipc_category().message(5), "unknown ipc error");
+    EXPECT_EQ(dross::ipc_category().message(257), "unknown ipc error");
+    EXPECT_EQ(dross::ipc_category().message(-255), "unknown ipc error");
+}
+
 }  // namespace
