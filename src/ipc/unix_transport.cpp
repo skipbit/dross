@@ -163,7 +163,7 @@ public:
                     return;
                 }
                 if (_listening && (each.fd == _listening->fd())) {
-                    accept_waiting();
+                    accept_waiting(*_listening);
                 } else {
                     serve(each);
                 }
@@ -223,27 +223,28 @@ private:
         return ! _stopping;
     }
 
-    void accept_waiting()
+    void accept_waiting(unix_listener& listening)
     {
         while (true) {
-            auto accepted = _listening->accept();
+            auto accepted = listening.accept();
             if (! accepted) {
-                pause_accepting();
+                pause_accepting(listening);
                 return;
             }
-            if (! *accepted) {
+            std::optional<socket_handle>& handle = *accepted;
+            if (! handle) {
                 return;
             }
             _accept_pause.accepted();
-            adopt(std::move(**accepted));
+            adopt(std::move(*handle));
         }
     }
 
     // Stops watching the listener for a while, since it stays ready while
     // the connection it failed to accept waits.
-    void pause_accepting()
+    void pause_accepting(const unix_listener& listening)
     {
-        _poller.remove(_listening->fd());
+        _poller.remove(listening.fd());
         _accept_pause.pause(std::chrono::steady_clock::now());
     }
 
@@ -257,7 +258,7 @@ private:
     void resume_accepting()
     {
         const auto now = std::chrono::steady_clock::now();
-        if (! _accept_pause.due(now)) {
+        if (! _listening || ! _accept_pause.due(now)) {
             return;
         }
         if (auto added = _poller.add(_listening->fd(), poller::interest::read); ! added) {

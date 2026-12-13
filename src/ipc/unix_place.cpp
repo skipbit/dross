@@ -257,7 +257,7 @@ public:
             auto ending = let_go();
             guard.unlock();
             ending.reset();
-            return std::unexpected(*_refused);
+            return std::unexpected(*_refused);  // NOLINT(bugprone-unchecked-optional-access): the wait ends with _id or _refused set
         }
         return std::make_shared<unix_channel>(shared_from_this(), *_id);
     }
