@@ -58,7 +58,7 @@ public:
      * @brief Get where to listen.
      * @return The address the place was made with
      */
-    const std::string& address() const noexcept;
+    [[nodiscard]] const std::string& address() const noexcept;
 
     /**
      * @brief Listen at the address.
@@ -78,7 +78,7 @@ public:
      *         not start it, or std::errc::not_enough_memory when there is
      *         no memory to start it
      */
-    std::expected<std::unique_ptr<message_acceptor>, error> listen(std::shared_ptr<message_acceptor_events> events) const;
+    [[nodiscard]] std::expected<std::unique_ptr<message_acceptor>, error> listen(std::shared_ptr<message_acceptor_events> events) const;
 
 private:
     std::string _address;

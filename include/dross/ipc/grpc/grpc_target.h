@@ -42,7 +42,7 @@ public:
      * @brief Get where to connect.
      * @return The target the place was made with
      */
-    const std::string& target() const noexcept;
+    [[nodiscard]] const std::string& target() const noexcept;
 
     /**
      * @brief Get what connects to the target.
@@ -56,7 +56,7 @@ public:
      *
      * @return The connector
      */
-    std::shared_ptr<message_connector> connector() const;
+    [[nodiscard]] std::shared_ptr<message_connector> connector() const;
 
 private:
     std::string _target;
