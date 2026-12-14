@@ -74,7 +74,7 @@ public:
      *         std::errc::not_enough_memory when there is no memory to
      *         start it
      */
-    std::expected<std::unique_ptr<message_acceptor>, error> listen(std::shared_ptr<message_acceptor_events> events) const;
+    [[nodiscard]] std::expected<std::unique_ptr<message_acceptor>, error> listen(std::shared_ptr<message_acceptor_events> events) const;
 
     /**
      * @brief Get what connects to the path.
@@ -90,7 +90,7 @@ public:
      *
      * @return The connector
      */
-    std::shared_ptr<message_connector> connector() const;
+    [[nodiscard]] std::shared_ptr<message_connector> connector() const;
 
 private:
     path _location;

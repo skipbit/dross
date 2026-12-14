@@ -93,7 +93,7 @@ public:
      *         carries, or ipc_errc::queue_overflow, which also closes the
      *         connection
      */
-    virtual std::expected<void, error> send(std::span<const std::byte> message) = 0;
+    [[nodiscard]] virtual std::expected<void, error> send(std::span<const std::byte> message) = 0;
 
     /**
      * @brief End the connection, dropping what is still waiting to be sent.

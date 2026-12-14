@@ -35,7 +35,7 @@ public:
      *         null ends the process as a misuse, as one that breaks the
      *         order of the calls does
      */
-    virtual std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel) = 0;
+    [[nodiscard]] virtual std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel) = 0;
 
     /**
      * @brief The part stopped listening on a failure of its own.
