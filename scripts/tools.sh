@@ -20,9 +20,11 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # added from the ones nothing else depends on. git lists them, so a file it
 # does not track is never taken, and it lists them before the container
 # starts: a submodule checkout keeps its git directory outside the tree the
-# container sees.
+# container sees. The ipc pattern is a glob, whose * stays out of
+# src/ipc/grpc/.
 linted_sources() {
-  git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp'
+  git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp' \
+    ':(glob)src/ipc/*.cpp'
 }
 
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
