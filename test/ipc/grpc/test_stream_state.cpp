@@ -104,7 +104,7 @@ TEST_F(stream_state_test, a_failed_write_ends_the_stream)
 
 TEST_F(stream_state_test, a_message_larger_than_the_limit_is_refused_and_the_stream_stays_open)
 {
-    const std::vector<std::byte> large(dross::max_message_size + 1);
+    const std::vector<std::byte> large(dross::kMaxMessageSize + 1);
 
     const auto refused = state.send(large);
     ASSERT_FALSE(refused);
@@ -118,9 +118,9 @@ TEST_F(stream_state_test, more_waiting_than_the_limit_ends_the_stream_after_the_
 {
     EXPECT_TRUE(state.send(bytes_of("a")));
 
-    const std::vector<std::byte> large(dross::max_message_size);
+    const std::vector<std::byte> large(dross::kMaxMessageSize);
     std::optional<dross::error> failure;
-    for (std::size_t sent = 0; ! failure && sent <= dross::max_queued_bytes / dross::max_message_size; ++sent) {
+    for (std::size_t sent = 0; ! failure && sent <= dross::kMaxQueuedBytes / dross::kMaxMessageSize; ++sent) {
         if (const auto result = state.send(large); ! result) {
             failure = result.error();
         }

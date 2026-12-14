@@ -1,18 +1,29 @@
 #include "ipc/unix_transport.h"
 
 #include "dross/ipc/error.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/accept_pause.h"
 #include "ipc/frame.h"
+#include "ipc/limits.h"
 #include "ipc/outbox.h"
 #include "ipc/poller.h"
+#include "ipc/transport.h"
 #include "ipc/unix_socket.h"
 #include "thread/start_thread.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
+#include <sys/types.h>
+#include <system_error>
+#include <thread>
+#include <tuple>
 #include <unistd.h>
 #include <unordered_map>
 #include <utility>
@@ -46,7 +57,7 @@ struct connection final {
 };
 
 // Whether the peer runs as the allowed user.
-std::optional<error> refusal_of(const int fd, const uid_t allowed)
+[[nodiscard]] std::optional<error> refusal_of(const int fd, const uid_t allowed)
 {
     const auto user = peer_uid(fd);
     if (! user) {
@@ -67,13 +78,13 @@ public:
         , _events{ events }
         , _poller{ std::move(watcher) }
         , _listening{ std::move(listening) }
-        , _buffer(max_message_size)
+        , _buffer(kMaxMessageSize)
     {
     }
 
     // Before the thread starts, or on it. Returns why the connection ends
     // at once, when it does.
-    std::optional<error> adopt(socket_handle socket)
+    [[nodiscard]] std::optional<error> adopt(socket_handle socket)
     {
         const int fd = socket.get();
         connection made{ std::move(socket) };
@@ -93,7 +104,7 @@ public:
         return ending;
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message)
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message)
     {
         auto framed = frame_message(message);
         if (! framed) {
@@ -153,7 +164,7 @@ public:
                     return;
                 }
                 if (_listening && (each.fd == _listening->fd())) {
-                    accept_waiting();
+                    accept_waiting(*_listening);
                 } else {
                     serve(each);
                 }
@@ -162,42 +173,53 @@ public:
     }
 
 private:
-    // Closes the connections that are ending, announces the new ones and
-    // watches for writing where bytes wait. Returns false once stopping.
-    bool settle()
-    {
+    // The connections a sweep found new and those it closed.
+    struct swept {
         std::vector<connection_id> fresh;
         std::vector<std::pair<connection_id, error>> ended;
-        {
-            const std::lock_guard guard{ _lock };
-            for (auto it = _connections.begin(); it != _connections.end();) {
-                connection& each = it->second;
-                const int fd = each.socket.get();
-                if (each.shared.ending) {
-                    if (each.added) {
-                        _poller.remove(fd);
-                    }
-                    _ids_by_fd.erase(fd);
-                    ended.emplace_back(it->first, std::move(*each.shared.ending));
-                    it = _connections.erase(it);
-                    continue;
+    };
+
+    // Closes the connections that are ending and watches for writing where
+    // bytes wait.
+    [[nodiscard]] swept sweep()
+    {
+        swept found;
+        const std::lock_guard guard{ _lock };
+        for (auto it = _connections.begin(); it != _connections.end();) {
+            connection& each = it->second;
+            const int fd = each.socket.get();
+            if (each.shared.ending) {
+                if (each.added) {
+                    _poller.remove(fd);
                 }
-                if (! each.announced) {
-                    each.announced = true;
-                    fresh.push_back(it->first);
-                }
-                const auto wanted = each.shared.waiting.empty() ? poller::interest::read : poller::interest::read_write;
-                if (wanted != each.watched) {
-                    if (auto changed = _poller.change(fd, wanted); ! changed) {
-                        each.shared.ending = std::move(changed).error();
-                        _poller.wake();
-                    } else {
-                        each.watched = wanted;
-                    }
-                }
-                ++it;
+                _ids_by_fd.erase(fd);
+                found.ended.emplace_back(it->first, std::move(*each.shared.ending));
+                it = _connections.erase(it);
+                continue;
             }
+            if (! each.announced) {
+                each.announced = true;
+                found.fresh.push_back(it->first);
+            }
+            const auto wanted = each.shared.waiting.empty() ? poller::interest::read : poller::interest::read_write;
+            if (wanted != each.watched) {
+                if (auto changed = _poller.change(fd, wanted); ! changed) {
+                    each.shared.ending = std::move(changed).error();
+                    _poller.wake();
+                } else {
+                    each.watched = wanted;
+                }
+            }
+            ++it;
         }
+        return found;
+    }
+
+    // Announces the new connections and the closed ones. Returns false once
+    // stopping.
+    bool settle()
+    {
+        auto [fresh, ended] = sweep();
         for (const connection_id id : fresh) {
             if (_stopping) {
                 return false;
@@ -213,33 +235,34 @@ private:
         return ! _stopping;
     }
 
-    void accept_waiting()
+    void accept_waiting(unix_listener& listening)
     {
         while (true) {
-            auto accepted = _listening->accept();
+            auto accepted = listening.accept();
             if (! accepted) {
-                pause_accepting();
+                pause_accepting(listening);
                 return;
             }
-            if (! *accepted) {
+            std::optional<socket_handle>& handle = *accepted;
+            if (! handle) {
                 return;
             }
             _accept_pause.accepted();
-            adopt(std::move(**accepted));
+            std::ignore = adopt(std::move(*handle));
         }
     }
 
     // Stops watching the listener for a while, since it stays ready while
     // the connection it failed to accept waits.
-    void pause_accepting()
+    void pause_accepting(const unix_listener& listening)
     {
-        _poller.remove(_listening->fd());
+        _poller.remove(listening.fd());
         _accept_pause.pause(std::chrono::steady_clock::now());
     }
 
     // How long the wait may last before accepting resumes; none while
     // accepting.
-    std::optional<std::chrono::milliseconds> until_accepting() const
+    [[nodiscard]] std::optional<std::chrono::milliseconds> until_accepting() const
     {
         return _accept_pause.remaining(std::chrono::steady_clock::now());
     }
@@ -247,7 +270,7 @@ private:
     void resume_accepting()
     {
         const auto now = std::chrono::steady_clock::now();
-        if (! _accept_pause.due(now)) {
+        if (! _listening || ! _accept_pause.due(now)) {
             return;
         }
         if (auto added = _poller.add(_listening->fd(), poller::interest::read); ! added) {
@@ -300,14 +323,15 @@ private:
             end(from, got.error());
             return;
         }
-        if (! *got) {
+        const std::optional<std::size_t>& count = *got;
+        if (! count) {
             return;
         }
-        if (**got == 0) {
+        if (*count == 0) {
             end(from, from.reader.holds_partial() ? error{ ipc_errc::message_cut_short } : error{});
             return;
         }
-        auto messages = from.reader.take(std::span{ _buffer }.first(**got));
+        auto messages = from.reader.take(std::span{ _buffer }.first(*count));
         if (! messages) {
             end(from, messages.error());
             return;

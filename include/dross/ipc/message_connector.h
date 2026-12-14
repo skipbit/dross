@@ -22,6 +22,8 @@ public:
 
     message_connector(const message_connector& other) = delete;
     message_connector& operator=(const message_connector& other) = delete;
+    message_connector(message_connector&& other) = delete;
+    message_connector& operator=(message_connector&& other) = delete;
 
     /**
      * @brief Try once to connect.
@@ -36,7 +38,7 @@ public:
      * @return The connection, never null, or why the try failed. A part
      *         that gives a null connection ends the process as a misuse
      */
-    virtual std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) = 0;
+    [[nodiscard]] virtual std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) = 0;
 
 protected:
     /**

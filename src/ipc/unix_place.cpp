@@ -1,7 +1,11 @@
 #include "ipc/unix_place.h"
 
+#include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
+#include "dross/ipc/message_connector.h"
 #include "dross/ipc/unix_socket.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/transport.h"
 #include "ipc/unix_transport.h"
 
@@ -10,10 +14,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -24,9 +30,15 @@ namespace {
 // What a channel sends through: the transport its connection belongs to.
 class channel_owner {
 public:
+    channel_owner() = default;
     virtual ~channel_owner() = default;
 
-    virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
+    channel_owner(const channel_owner& other) = delete;
+    channel_owner& operator=(const channel_owner& other) = delete;
+    channel_owner(channel_owner&& other) = delete;
+    channel_owner& operator=(channel_owner&& other) = delete;
+
+    [[nodiscard]] virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
     virtual void close(connection_id id) = 0;
 };
 
@@ -38,7 +50,7 @@ public:
     {
     }
 
-    std::expected<void, error> send(std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message) override
     {
         return _owner->send(_id, message);
     }
@@ -63,7 +75,7 @@ public:
     {
     }
 
-    std::expected<void, error> listen(const path& location)
+    [[nodiscard]] std::expected<void, error> listen(const path& location)
     {
         auto made = unix_transport::listen(location, *this);
         if (! made) {
@@ -93,7 +105,7 @@ public:
         above = std::move(_above);
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
     {
         const std::lock_guard guard{ _lock };
         if (! _transport) {
@@ -124,7 +136,7 @@ private:
         }
         auto events = above->accepted(std::make_shared<unix_channel>(self, id));
         if (! events) {
-            std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
+            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
             std::abort();
         }
         // An acceptor destroyed inside accepted() keeps nothing more, so the
@@ -173,7 +185,7 @@ private:
         }
     }
 
-    std::shared_ptr<message_channel_events> find(const connection_id id)
+    [[nodiscard]] std::shared_ptr<message_channel_events> find(const connection_id id)
     {
         const std::lock_guard guard{ _lock };
         const auto found = _channels.find(id);
@@ -200,6 +212,8 @@ public:
 
     unix_acceptor(const unix_acceptor& other) = delete;
     unix_acceptor& operator=(const unix_acceptor& other) = delete;
+    unix_acceptor(unix_acceptor&& other) = delete;
+    unix_acceptor& operator=(unix_acceptor&& other) = delete;
 
 private:
     const std::shared_ptr<acceptor_core> _core;
@@ -216,7 +230,7 @@ public:
     }
 
     // Makes the connection and waits for the peer to take it.
-    std::expected<std::shared_ptr<message_channel>, error> connect(const path& location)
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(const path& location)
     {
         auto made = unix_transport::connect(location, *this);
         if (! made) {
@@ -244,12 +258,12 @@ public:
             auto ending = let_go();
             guard.unlock();
             ending.reset();
-            return std::unexpected(*_refused);
+            return std::unexpected(*_refused);  // NOLINT(bugprone-unchecked-optional-access): the wait ends with _id or _refused set
         }
         return std::make_shared<unix_channel>(shared_from_this(), *_id);
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
     {
         const std::lock_guard guard{ _lock };
         if (! _transport) {
@@ -269,7 +283,7 @@ public:
 private:
     // Called with _lock held. Lets go of the transport and of the core
     // itself; the caller destroys the transport after unlocking.
-    std::unique_ptr<unix_transport> let_go()
+    [[nodiscard]] std::unique_ptr<unix_transport> let_go()
     {
         _keep.reset();
         return std::move(_transport);
@@ -293,17 +307,14 @@ private:
     void closed(connection_id, error reason) override
     {
         const auto self = shared_from_this();
-        bool was_connected = false;
         {
-            const std::lock_guard guard{ _lock };
-            was_connected = _id.has_value();
-            if (! was_connected) {
+            std::unique_lock guard{ _lock };
+            if (! _id) {
                 _refused = std::move(reason);
+                guard.unlock();
+                _settled.notify_all();
+                return;
             }
-        }
-        if (! was_connected) {
-            _settled.notify_all();
-            return;
         }
         auto events = std::move(_events);
         events->closed(std::move(reason));
@@ -338,7 +349,7 @@ public:
     {
     }
 
-    std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
     {
         return std::make_shared<connection_core>(std::move(events))->connect(_location);
     }

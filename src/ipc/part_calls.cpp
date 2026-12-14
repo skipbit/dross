@@ -1,7 +1,9 @@
 #include "ipc/part_calls.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <tuple>
 
 namespace dross {
 
@@ -43,11 +45,11 @@ part_calls::call part_calls::last(const char* name)
 part_calls::call part_calls::enter(const char* name, const bool last)
 {
     if (_calling.exchange(true)) {
-        std::fprintf(stderr, "dross: %s::%s: called while another call was under way\n", _events, name);
+        std::ignore = std::fprintf(stderr, "dross: %s::%s: called while another call was under way\n", _events, name);
         std::abort();
     }
     if (const char* ended = _last.load(); ended != nullptr) {
-        std::fprintf(stderr, "dross: %s::%s: called after %s()\n", _events, name, ended);
+        std::ignore = std::fprintf(stderr, "dross: %s::%s: called after %s()\n", _events, name, ended);
         std::abort();
     }
     if (last) {

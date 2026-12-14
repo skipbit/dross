@@ -23,16 +23,16 @@ namespace dross {
 class DROSS_OUTBOX_HIDDEN outbox final {
 public:
     // Fails with queue_overflow, queuing nothing, when more than
-    // max_queued_bytes would be waiting.
-    std::expected<void, error> push(std::vector<std::byte> bytes);
+    // kMaxQueuedBytes would be waiting.
+    [[nodiscard]] std::expected<void, error> push(std::vector<std::byte> bytes);
 
     // Sends what the socket takes now, and keeps the rest.
-    std::expected<void, error> flush(int fd);
+    [[nodiscard]] std::expected<void, error> flush(int fd);
 
-    bool empty() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
 
     // The bytes waiting.
-    std::size_t size() const noexcept;
+    [[nodiscard]] std::size_t size() const noexcept;
 
 private:
     std::deque<std::vector<std::byte>> _queue;

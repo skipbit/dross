@@ -1,14 +1,20 @@
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 #include "ipc/poller.h"
 
 #include <array>
 #include <cerrno>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
-#include <string>
+#include <memory>
+#include <optional>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <tuple>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -46,8 +52,10 @@ public:
 
     storage(const storage& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
-    std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events)
+    [[nodiscard]] std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events) const
     {
         epoll_event change{};
         change.events = events;
@@ -58,13 +66,13 @@ public:
         return {};
     }
 
-    void forget(const int fd) noexcept
+    void forget(const int fd) const noexcept
     {
         epoll_event unused{};
-        (void)::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
+        std::ignore = ::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
     }
 
-    std::expected<std::vector<event>, error> wait(const int timeout_ms)
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(const int timeout_ms) const
     {
         std::array<epoll_event, 64> ready{};
         const int count = ::epoll_wait(_epoll, ready.data(), static_cast<int>(ready.size()), timeout_ms);
@@ -79,7 +87,7 @@ public:
             const epoll_event& each = ready[static_cast<std::size_t>(i)];
             if (each.data.fd == _waker) {
                 std::uint64_t drained = 0;
-                (void)! ::read(_waker, &drained, sizeof(drained));
+                std::ignore = ::read(_waker, &drained, sizeof(drained));
                 continue;
             }
             result.push_back(event{ each.data.fd, (each.events & EPOLLIN) != 0, (each.events & EPOLLOUT) != 0, (each.events & (EPOLLHUP | EPOLLERR)) != 0 });
@@ -87,10 +95,10 @@ public:
         return result;
     }
 
-    void wake() noexcept
+    void wake() const noexcept
     {
         const std::uint64_t one = 1;
-        (void)! ::write(_waker, &one, sizeof(one));
+        std::ignore = ::write(_waker, &one, sizeof(one));
     }
 
 private:

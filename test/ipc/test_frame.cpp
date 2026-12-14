@@ -46,10 +46,10 @@ TEST(frame_test, the_length_goes_in_front_in_big_endian_order)
 
 TEST(frame_test, a_message_of_the_largest_size_is_framed_and_one_byte_more_is_not)
 {
-    const std::vector<std::byte> largest(dross::max_message_size, std::byte{ 1 });
+    const std::vector<std::byte> largest(dross::kMaxMessageSize, std::byte{ 1 });
     EXPECT_TRUE(dross::frame_message(largest).has_value());
 
-    const std::vector<std::byte> over(dross::max_message_size + 1, std::byte{ 1 });
+    const std::vector<std::byte> over(dross::kMaxMessageSize + 1, std::byte{ 1 });
     const auto refused = dross::frame_message(over);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::message_too_large);
@@ -119,7 +119,7 @@ TEST(frame_test, the_part_of_a_second_frame_waits_for_its_rest)
 TEST(frame_test, a_message_of_the_largest_size_is_read)
 {
     dross::frame_reader reader;
-    const std::vector<std::byte> largest(dross::max_message_size, std::byte{ 5 });
+    const std::vector<std::byte> largest(dross::kMaxMessageSize, std::byte{ 5 });
     const auto taken = reader.take(framed(largest));
     ASSERT_TRUE(taken.has_value());
     ASSERT_EQ(taken->size(), 1U);

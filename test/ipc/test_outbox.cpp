@@ -70,14 +70,14 @@ std::vector<std::byte> counting(const std::size_t size, const std::size_t from)
 TEST(outbox_limit_test, bytes_up_to_the_limit_are_queued_and_one_more_is_not)
 {
     dross::outbox waiting;
-    ASSERT_TRUE(waiting.push(std::vector<std::byte>(dross::max_queued_bytes - 1)).has_value());
+    ASSERT_TRUE(waiting.push(std::vector<std::byte>(dross::kMaxQueuedBytes - 1)).has_value());
     ASSERT_TRUE(waiting.push(std::vector<std::byte>(1)).has_value());
-    EXPECT_EQ(waiting.size(), dross::max_queued_bytes);
+    EXPECT_EQ(waiting.size(), dross::kMaxQueuedBytes);
 
     const auto refused = waiting.push(std::vector<std::byte>(1));
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::queue_overflow);
-    EXPECT_EQ(waiting.size(), dross::max_queued_bytes);
+    EXPECT_EQ(waiting.size(), dross::kMaxQueuedBytes);
 }
 
 TEST(outbox_limit_test, an_empty_push_queues_nothing)

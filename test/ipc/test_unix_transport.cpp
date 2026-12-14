@@ -240,7 +240,7 @@ TEST_F(unix_transport_test, a_message_of_the_largest_size_arrives_whole)
     linked both;
     ASSERT_NO_FATAL_FAILURE(link(both, at("s")));
 
-    std::vector<std::byte> largest(dross::max_message_size);
+    std::vector<std::byte> largest(dross::kMaxMessageSize);
     for (std::size_t i = 0; i < largest.size(); ++i) {
         largest[i] = static_cast<std::byte>(i % 251);
     }
@@ -256,7 +256,7 @@ TEST_F(unix_transport_test, a_message_too_large_is_refused_and_the_connection_st
     linked both;
     ASSERT_NO_FATAL_FAILURE(link(both, at("s")));
 
-    const std::vector<std::byte> over(dross::max_message_size + 1);
+    const std::vector<std::byte> over(dross::kMaxMessageSize + 1);
     const auto refused = both.client->send(both.client_side, over);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::message_too_large);
@@ -370,7 +370,7 @@ TEST_F(unix_transport_test, a_peer_that_does_not_read_overflows_the_queue_and_is
     const auto peer = raw_peer(events, at("s"));
     const dross::connection_id id = first_of(events.entries(), entry::kind::connected)->id;
 
-    const std::vector<std::byte> block(dross::max_message_size);
+    const std::vector<std::byte> block(dross::kMaxMessageSize);
     std::optional<dross::error> failure;
     int sent = 0;
     for (; (sent < 1000) && ! failure; ++sent) {

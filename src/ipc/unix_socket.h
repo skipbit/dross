@@ -34,7 +34,7 @@ public:
     socket_handle& operator=(const socket_handle& other) = delete;
 
     // -1 when there is none.
-    int get() const noexcept;
+    [[nodiscard]] int get() const noexcept;
 
 private:
     int _fd{ -1 };
@@ -64,7 +64,7 @@ private:
 // put its own file at the path in the meantime.
 class DROSS_UNIX_SOCKET_HIDDEN unix_listener final {
 public:
-    static std::expected<unix_listener, error> listen(const path& location);
+    [[nodiscard]] static std::expected<unix_listener, error> listen(const path& location);
 
     unix_listener(unix_listener&& other) noexcept = default;
     ~unix_listener();
@@ -73,10 +73,10 @@ public:
     unix_listener& operator=(const unix_listener& other) = delete;
     unix_listener& operator=(unix_listener&& other) = delete;
 
-    int fd() const noexcept;
+    [[nodiscard]] int fd() const noexcept;
 
     // A new connection, or nothing when none is waiting.
-    std::expected<std::optional<socket_handle>, error> accept();
+    [[nodiscard]] std::expected<std::optional<socket_handle>, error> accept();
 
 private:
     unix_listener(socket_handle socket, std::string name, dev_t device, ino_t inode) noexcept;
@@ -89,28 +89,28 @@ private:
 
 // Receives what has arrived without waiting: nothing when no byte is there
 // yet, and 0 bytes when the peer has closed the connection.
-DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<std::size_t>, error> receive_some(int fd, std::span<std::byte> into);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<std::size_t>, error> receive_some(int fd, std::span<std::byte> into);
 
 // Connects to a socket listening at location. The connection does not wait:
 // a listener with no room left fails it, with resource_unavailable_try_again
 // on Linux and with connection_refused on macOS.
-DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> unix_connect(const path& location);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> unix_connect(const path& location);
 
 // What differs between platforms; each has its own file,
 // unix_socket_linux.cpp and unix_socket_macos.cpp. Every socket these
 // return is non-blocking, is closed on exec, and does not raise SIGPIPE.
 
-DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> open_unix_socket();
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> open_unix_socket();
 
 // A new connection on a listening socket, or nothing when none is waiting.
-DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<socket_handle>, error> accept_unix_socket(int listening);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<socket_handle>, error> accept_unix_socket(int listening);
 
 // The user at the other end of a connected socket.
-DROSS_UNIX_SOCKET_HIDDEN std::expected<uid_t, error> peer_uid(int fd);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<uid_t, error> peer_uid(int fd);
 
 // Sends what fits without waiting, which is 0 bytes when the socket is
 // full. A peer that has gone fails it with broken_pipe.
-DROSS_UNIX_SOCKET_HIDDEN std::expected<std::size_t, error> send_some(int fd, std::span<const std::byte> bytes);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<std::size_t, error> send_some(int fd, std::span<const std::byte> bytes);
 
 #undef DROSS_UNIX_SOCKET_HIDDEN
 

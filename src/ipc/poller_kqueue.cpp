@@ -10,6 +10,7 @@
 #include <string>
 #include <sys/event.h>
 #include <sys/types.h>
+#include <tuple>
 #include <unistd.h>
 #include <utility>
 
@@ -21,7 +22,7 @@ namespace {
 // own identifiers, apart from file descriptors.
 constexpr std::uintptr_t kWakeIdent = 0;
 
-bool wants(const poller::interest wanted, const poller::interest one)
+[[nodiscard]] bool wants(const poller::interest wanted, const poller::interest one)
 {
     return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
 }
@@ -43,8 +44,10 @@ public:
 
     storage(const storage& other) = delete;
     storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
-    std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
+    [[nodiscard]] std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
     {
         struct kevent change;
         EV_SET(&change, ident, filter, flags, fflags, 0, nullptr);
@@ -59,10 +62,10 @@ public:
     {
         struct kevent change;
         EV_SET(&change, static_cast<std::uintptr_t>(fd), filter, EV_DELETE, 0, 0, nullptr);
-        (void)::kevent(_queue, &change, 1, nullptr, 0, nullptr);
+        std::ignore = ::kevent(_queue, &change, 1, nullptr, 0, nullptr);
     }
 
-    std::expected<void, error> set(const int fd, const interest wanted)
+    [[nodiscard]] std::expected<void, error> set(const int fd, const interest wanted)
     {
         const auto ident = static_cast<std::uintptr_t>(fd);
         if (wants(wanted, interest::read)) {
@@ -82,7 +85,7 @@ public:
         return {};
     }
 
-    std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout)
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout)
     {
         std::array<struct kevent, 64> ready{};
         timespec limit{};
@@ -125,7 +128,7 @@ public:
     {
         struct kevent trigger;
         EV_SET(&trigger, kWakeIdent, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
-        (void)::kevent(_queue, &trigger, 1, nullptr, 0, nullptr);
+        std::ignore = ::kevent(_queue, &trigger, 1, nullptr, 0, nullptr);
     }
 
 private:
