@@ -25,6 +25,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -192,7 +193,7 @@ TEST_F(grpc_place_test, many_messages_from_many_connections_arrive_whole_and_in_
     for (int c = 0; c < kConnections; ++c) {
         senders.emplace_back([&channel = channels[c], c] {
             for (int m = 0; m < kMessages; ++m) {
-                (void)channel->send(bytes_of({ c, m % 256, m / 256 }));
+                std::ignore = channel->send(bytes_of({ c, m % 256, m / 256 }));
             }
         });
     }
@@ -330,7 +331,7 @@ TEST_F(grpc_place_test, the_accepting_side_receives_nothing_once_it_closed)
     ASSERT_TRUE(channel.has_value());
     // Sends after the close may be refused.
     for (int i = 0; i < 20; ++i) {
-        (void)(*channel)->send(bytes_of({ 1 }));
+        std::ignore = (*channel)->send(bytes_of({ 1 }));
     }
 
     ASSERT_TRUE(above->wait_for_accepted(1));
@@ -353,7 +354,7 @@ TEST_F(grpc_place_test, the_connecting_side_receives_nothing_once_it_closed)
     ASSERT_TRUE(above->wait_for_accepted(1));
     // Sends after the close may be refused.
     for (int i = 0; i < 20; ++i) {
-        (void)above->channel(0)->send(bytes_of({ 2 }));
+        std::ignore = above->channel(0)->send(bytes_of({ 2 }));
     }
 
     ASSERT_TRUE(mine->wait_for_close());
@@ -582,7 +583,7 @@ TEST_F(grpc_place_test, accepted_that_returns_null_stops_the_program)
             auto acceptor = listen(std::make_shared<giving_null>());
             auto channel = connector()->connect(std::make_shared<recorder>());
             if (channel) {
-                (void)(*channel)->send(bytes_of({ 1 }));
+                std::ignore = (*channel)->send(bytes_of({ 1 }));
             }
             std::this_thread::sleep_for(kPatience);
         },

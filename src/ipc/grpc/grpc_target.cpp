@@ -9,6 +9,7 @@
 #include <grpcpp/security/credentials.h>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -24,7 +25,7 @@ grpc_target::grpc_target(std::string target, std::shared_ptr<grpc::ChannelCreden
     , _credentials{ std::move(credentials) }
 {
     if (! _credentials) {
-        std::fputs("dross: grpc_target: the credentials are null\n", stderr);
+        std::ignore = std::fputs("dross: grpc_target: the credentials are null\n", stderr);
         std::abort();
     }
 }

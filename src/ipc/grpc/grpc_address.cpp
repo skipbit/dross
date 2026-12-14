@@ -9,6 +9,7 @@
 #include <grpcpp/security/server_credentials.h>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -18,7 +19,7 @@ grpc_address::grpc_address(std::string address, std::shared_ptr<grpc::ServerCred
     , _credentials{ std::move(credentials) }
 {
     if (! _credentials) {
-        std::fputs("dross: grpc_address: the credentials are null\n", stderr);
+        std::ignore = std::fputs("dross: grpc_address: the credentials are null\n", stderr);
         std::abort();
     }
 }

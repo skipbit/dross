@@ -18,6 +18,7 @@
 #include <mutex>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -89,7 +90,7 @@ public:
         const reaction_scope scope;
         auto events = above->accepted(std::move(channel));
         if (! events) {
-            std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
+            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
             std::abort();
         }
         return events;
