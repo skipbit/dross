@@ -1,15 +1,22 @@
+#include "dross/ipc/message_acceptor.h"
+#include "dross/ipc/message_channel.h"
+#include "dross/type/error.h"
 #include "ipc/grpc/cleanup_thread.h"
 #include "ipc/grpc/grpc_place.h"
 #include "ipc/grpc/reaction_scope.h"
 #include "ipc/grpc/stream_state.h"
 #include "messages.grpc.pb.h"
+#include "messages.pb.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/support/server_callback.h>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -33,7 +40,7 @@ public:
     {
         ::grpc::ServerBuilder builder;
         builder.AddListeningPort(address, std::move(credentials));
-        builder.SetMaxReceiveMessageSize(max_received_size);
+        builder.SetMaxReceiveMessageSize(kMaxReceivedSize);
         // Another server taking the same port would split the peers between
         // the two without a word, so the port is not shared.
         builder.AddChannelArgument(GRPC_ARG_ALLOW_REUSEPORT, 0);
@@ -213,6 +220,8 @@ public:
 
     grpc_acceptor(const grpc_acceptor& other) = delete;
     grpc_acceptor& operator=(const grpc_acceptor& other) = delete;
+    grpc_acceptor(grpc_acceptor&& other) = delete;
+    grpc_acceptor& operator=(grpc_acceptor&& other) = delete;
 
 private:
     cleanup_thread _cleanup;

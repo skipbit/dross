@@ -27,14 +27,20 @@ namespace dross::ipc {
 
 // A message as large as a channel carries, with room for the field's tag
 // and length.
-inline constexpr int max_received_size = static_cast<int>(kMaxMessageSize) + 16;
+inline constexpr int kMaxReceivedSize = static_cast<int>(kMaxMessageSize) + 16;
 
 // The operations a stream_state starts on its gRPC stream, which the
 // reactor of the stream implements. They are started under the state's
 // lock; gRPC runs no reaction inside them.
 class DROSS_STREAM_STATE_HIDDEN stream_operations {
 public:
+    stream_operations() = default;
     virtual ~stream_operations() = default;
+
+    stream_operations(const stream_operations& other) = delete;
+    stream_operations& operator=(const stream_operations& other) = delete;
+    stream_operations(stream_operations&& other) = delete;
+    stream_operations& operator=(stream_operations&& other) = delete;
 
     // Writes one message, which stays where it is until written() is called.
     virtual void write(const grpc_stream::Message& message) = 0;
@@ -52,8 +58,12 @@ public:
     // after which send() fails as on a closed stream.
     stream_state(stream_operations& operations, std::shared_ptr<const std::atomic<bool>> gone);
 
+    ~stream_state() = default;
+
     stream_state(const stream_state& other) = delete;
     stream_state& operator=(const stream_state& other) = delete;
+    stream_state(stream_state&& other) = delete;
+    stream_state& operator=(stream_state&& other) = delete;
 
     // As message_channel::send() promises, with the limits of unix_socket.
     std::expected<void, error> send(std::span<const std::byte> message);

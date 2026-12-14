@@ -20,6 +20,8 @@ public:
 
     reaction_scope(const reaction_scope& other) = delete;
     reaction_scope& operator=(const reaction_scope& other) = delete;
+    reaction_scope(reaction_scope&& other) = delete;
+    reaction_scope& operator=(reaction_scope&& other) = delete;
 
     // Whether the thread is inside such a call.
     static bool inside() noexcept;

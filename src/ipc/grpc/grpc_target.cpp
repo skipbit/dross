@@ -1,17 +1,21 @@
 #include "dross/ipc/grpc/grpc_target.h"
 
+#include "dross/ipc/message_connector.h"
 #include "ipc/grpc/grpc_place.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <grpcpp/security/credentials.h>
+#include <memory>
+#include <string>
 #include <utility>
 
 namespace dross::ipc {
 
 namespace {
 
-constexpr std::chrono::milliseconds try_limit = std::chrono::seconds{ 5 };
+constexpr std::chrono::milliseconds kTryLimit = std::chrono::seconds{ 5 };
 
 }  // namespace
 
@@ -32,7 +36,7 @@ const std::string& grpc_target::target() const noexcept
 
 std::shared_ptr<message_connector> grpc_target::connector() const
 {
-    return grpc_connector_to(_target, _credentials, try_limit);
+    return grpc_connector_to(_target, _credentials, kTryLimit);
 }
 
 }  // namespace dross::ipc

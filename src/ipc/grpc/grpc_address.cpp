@@ -1,9 +1,14 @@
 #include "dross/ipc/grpc/grpc_address.h"
 
+#include "dross/ipc/message_acceptor.h"
+#include "dross/type/error.h"
 #include "ipc/grpc/grpc_place.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <grpcpp/security/server_credentials.h>
+#include <memory>
+#include <string>
 #include <utility>
 
 namespace dross::ipc {
