@@ -127,7 +127,8 @@ if(DROSS_WITH_GRPC)
     target_link_libraries(${PROJECT_NAME}_grpc_test dross_grpc)
     target_include_directories(${PROJECT_NAME}_grpc_test
         PRIVATE ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}
-        $<TARGET_PROPERTY:dross_grpc,BINARY_DIR>
+        # Where src/ipc/grpc/CMakeLists.txt has protoc write.
+        ${PROJECT_BINARY_DIR}/protoc
     )
 endif()
 
