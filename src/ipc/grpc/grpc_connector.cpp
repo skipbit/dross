@@ -39,7 +39,7 @@ public:
     }
 
     // Starts the stream, and gives the channel for it.
-    std::shared_ptr<message_channel> start()
+    [[nodiscard]] std::shared_ptr<message_channel> start()
     {
         auto channel = std::make_shared<stream_channel>(_state);
         _stub->async()->Exchange(&_context, this);
@@ -122,7 +122,7 @@ public:
     {
     }
 
-    std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
     {
         auto cleanup = cleanup_thread::start();
         if (! cleanup) {

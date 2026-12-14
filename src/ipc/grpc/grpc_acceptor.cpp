@@ -76,7 +76,7 @@ public:
 
     // Tells the events of a new stream's channel, one call at a time. Null
     // once the acceptor is stopping.
-    std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel)
+    [[nodiscard]] std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel)
     {
         const std::lock_guard accepting{ _accepting };
         std::shared_ptr<message_acceptor_events> above;
@@ -96,18 +96,18 @@ public:
         return events;
     }
 
-    bool stopping() const
+    [[nodiscard]] bool stopping() const
     {
         return _gone->load();
     }
 
-    std::shared_ptr<const std::atomic<bool>> gone() const
+    [[nodiscard]] std::shared_ptr<const std::atomic<bool>> gone() const
     {
         return _gone;
     }
 
 private:
-    reactor* Exchange(::grpc::CallbackServerContext* context) override;
+    [[nodiscard]] reactor* Exchange(::grpc::CallbackServerContext* context) override;
 
     mutable std::mutex _lock;
     std::mutex _accepting;

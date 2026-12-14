@@ -66,7 +66,7 @@ public:
     stream_state& operator=(stream_state&& other) = delete;
 
     // As message_channel::send() promises, with the limits of unix_socket.
-    std::expected<void, error> send(std::span<const std::byte> message);
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message);
 
     // Ends the stream from this side, dropping what waits to be written.
     void close();
@@ -79,11 +79,11 @@ public:
 
     // Whether neither side has ended the stream. A message read once one
     // has is dropped, as unix_socket does.
-    bool is_open();
+    [[nodiscard]] bool is_open();
 
     // The stream is over and its reactor is going: no operation is started
     // after this. Returns the reason the stream ended with, if one is known.
-    std::optional<error> finished();
+    [[nodiscard]] std::optional<error> finished();
 
 private:
     void end_locked(std::optional<error> reason);
@@ -104,7 +104,7 @@ class DROSS_STREAM_STATE_HIDDEN stream_channel final : public message_channel {
 public:
     explicit stream_channel(std::shared_ptr<stream_state> state);
 
-    std::expected<void, error> send(std::span<const std::byte> message) override;
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message) override;
     void close() override;
 
 private:
@@ -112,7 +112,7 @@ private:
 };
 
 // The bytes a message carries.
-DROSS_STREAM_STATE_HIDDEN std::vector<std::byte> bytes_of(const grpc_stream::Message& message);
+[[nodiscard]] DROSS_STREAM_STATE_HIDDEN std::vector<std::byte> bytes_of(const grpc_stream::Message& message);
 
 #undef DROSS_STREAM_STATE_HIDDEN
 

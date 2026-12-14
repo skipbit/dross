@@ -24,7 +24,7 @@ public:
     reaction_scope& operator=(reaction_scope&& other) = delete;
 
     // Whether the thread is inside such a call.
-    static bool inside() noexcept;
+    [[nodiscard]] static bool inside() noexcept;
 
 private:
     const bool _outer;
