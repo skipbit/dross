@@ -55,7 +55,7 @@ public:
     storage(storage&& other) = delete;
     storage& operator=(storage&& other) = delete;
 
-    std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events) const
+    [[nodiscard]] std::expected<void, error> control(const int operation, const int fd, const std::uint32_t events) const
     {
         epoll_event change{};
         change.events = events;
@@ -72,7 +72,7 @@ public:
         std::ignore = ::epoll_ctl(_epoll, EPOLL_CTL_DEL, fd, &unused);
     }
 
-    std::expected<std::vector<event>, error> wait(const int timeout_ms) const
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(const int timeout_ms) const
     {
         std::array<epoll_event, 64> ready{};
         const int count = ::epoll_wait(_epoll, ready.data(), static_cast<int>(ready.size()), timeout_ms);

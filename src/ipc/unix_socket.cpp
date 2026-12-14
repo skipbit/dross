@@ -27,7 +27,7 @@ namespace dross {
 
 namespace {
 
-std::expected<sockaddr_un, error> address_of(const std::string& name)
+[[nodiscard]] std::expected<sockaddr_un, error> address_of(const std::string& name)
 {
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
@@ -43,7 +43,7 @@ const sockaddr* as_socket_address(const sockaddr_un& address)
     return reinterpret_cast<const sockaddr*>(&address);
 }
 
-std::expected<socket_handle, error> connect_to(const sockaddr_un& address)
+[[nodiscard]] std::expected<socket_handle, error> connect_to(const sockaddr_un& address)
 {
     auto made = open_unix_socket();
     if (! made) {
@@ -57,7 +57,7 @@ std::expected<socket_handle, error> connect_to(const sockaddr_un& address)
 
 // Removes a socket file that refuses connections, which a process that has
 // gone leaves behind.
-std::expected<void, error> remove_stale(const std::string& name, const sockaddr_un& address)
+[[nodiscard]] std::expected<void, error> remove_stale(const std::string& name, const sockaddr_un& address)
 {
     struct stat found { };
     if (::lstat(name.c_str(), &found) != 0) {
@@ -91,7 +91,7 @@ std::expected<void, error> remove_stale(const std::string& name, const sockaddr_
 // A name next to name, of the same length on every call. The number after
 // the process id differs between the calls of one process, and depends on
 // the time, so other processes with the same id rarely make it too.
-std::string temporary_name_for(const std::string& name)
+[[nodiscard]] std::string temporary_name_for(const std::string& name)
 {
     static std::atomic<std::uint32_t> made{ 0 };
     const auto now = static_cast<std::uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count());
@@ -114,7 +114,7 @@ constexpr int kTemporaryNameTries = 4;
 
 // Puts the socket file at from also at name. link() fails rather than
 // replace a file at name, so a file someone listens on is never replaced.
-std::expected<void, error> place(const std::string& from, const std::string& name, const sockaddr_un& address)
+[[nodiscard]] std::expected<void, error> place(const std::string& from, const std::string& name, const sockaddr_un& address)
 {
     if (::link(from.c_str(), name.c_str()) == 0) {
         return {};

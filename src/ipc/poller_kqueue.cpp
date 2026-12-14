@@ -22,7 +22,7 @@ namespace {
 // own identifiers, apart from file descriptors.
 constexpr std::uintptr_t kWakeIdent = 0;
 
-bool wants(const poller::interest wanted, const poller::interest one)
+[[nodiscard]] bool wants(const poller::interest wanted, const poller::interest one)
 {
     return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
 }
@@ -47,7 +47,7 @@ public:
     storage(storage&& other) = delete;
     storage& operator=(storage&& other) = delete;
 
-    std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
+    [[nodiscard]] std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
     {
         struct kevent change;
         EV_SET(&change, ident, filter, flags, fflags, 0, nullptr);
@@ -65,7 +65,7 @@ public:
         std::ignore = ::kevent(_queue, &change, 1, nullptr, 0, nullptr);
     }
 
-    std::expected<void, error> set(const int fd, const interest wanted)
+    [[nodiscard]] std::expected<void, error> set(const int fd, const interest wanted)
     {
         const auto ident = static_cast<std::uintptr_t>(fd);
         if (wants(wanted, interest::read)) {
@@ -85,7 +85,7 @@ public:
         return {};
     }
 
-    std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout)
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout)
     {
         std::array<struct kevent, 64> ready{};
         timespec limit{};

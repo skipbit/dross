@@ -67,7 +67,7 @@ public:
     // message_too_large. A message that would leave more than 1 MiB waiting
     // fails with queue_overflow, and closes the connection with that
     // reason. A connection that is not open fails with not_connected.
-    virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
+    [[nodiscard]] virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
 
     // Closes a connection, dropping what is still waiting to be sent.
     virtual void close(connection_id id) = 0;

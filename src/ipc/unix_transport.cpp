@@ -23,6 +23,7 @@
 #include <sys/types.h>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <unistd.h>
 #include <unordered_map>
 #include <utility>
@@ -56,7 +57,7 @@ struct connection final {
 };
 
 // Whether the peer runs as the allowed user.
-std::optional<error> refusal_of(const int fd, const uid_t allowed)
+[[nodiscard]] std::optional<error> refusal_of(const int fd, const uid_t allowed)
 {
     const auto user = peer_uid(fd);
     if (! user) {
@@ -83,7 +84,7 @@ public:
 
     // Before the thread starts, or on it. Returns why the connection ends
     // at once, when it does.
-    std::optional<error> adopt(socket_handle socket)
+    [[nodiscard]] std::optional<error> adopt(socket_handle socket)
     {
         const int fd = socket.get();
         connection made{ std::move(socket) };
@@ -103,7 +104,7 @@ public:
         return ending;
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message)
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message)
     {
         auto framed = frame_message(message);
         if (! framed) {
@@ -236,7 +237,7 @@ private:
                 return;
             }
             _accept_pause.accepted();
-            adopt(std::move(*handle));
+            std::ignore = adopt(std::move(*handle));
         }
     }
 

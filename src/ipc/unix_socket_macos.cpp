@@ -14,7 +14,7 @@ namespace {
 // macOS has neither the socket() flags nor accept4(), so each socket is set
 // up after it is made. SO_NOSIGPIPE keeps a peer that has gone from raising
 // SIGPIPE.
-std::expected<socket_handle, error> set_up(socket_handle socket)
+[[nodiscard]] std::expected<socket_handle, error> set_up(socket_handle socket)
 {
     const int fd = socket.get();
     if (::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0) {

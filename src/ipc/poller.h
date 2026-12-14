@@ -43,7 +43,7 @@ public:
         bool hangup;
     };
 
-    static std::expected<poller, error> create();
+    [[nodiscard]] static std::expected<poller, error> create();
 
     poller(poller&& other) noexcept;
     poller& operator=(poller&& other) noexcept;
@@ -54,14 +54,14 @@ public:
 
     // The file descriptors stay owned by the caller, who removes one before
     // closing it.
-    std::expected<void, error> add(int fd, interest wanted);
-    std::expected<void, error> change(int fd, interest wanted);
+    [[nodiscard]] std::expected<void, error> add(int fd, interest wanted);
+    [[nodiscard]] std::expected<void, error> change(int fd, interest wanted);
     void remove(int fd) noexcept;
 
     // Waits until a descriptor is ready, wake() is called or the timeout
     // passes; without a timeout it waits for one of the other two. Returns
     // the ready descriptors, which is empty when it was woken or timed out.
-    std::expected<std::vector<event>, error> wait(std::optional<std::chrono::milliseconds> timeout = std::nullopt);
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(std::optional<std::chrono::milliseconds> timeout = std::nullopt);
 
     // Makes a wait() that is under way, or the next one, return. Safe from
     // any thread.

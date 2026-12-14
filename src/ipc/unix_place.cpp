@@ -38,7 +38,7 @@ public:
     channel_owner(channel_owner&& other) = delete;
     channel_owner& operator=(channel_owner&& other) = delete;
 
-    virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
+    [[nodiscard]] virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;
     virtual void close(connection_id id) = 0;
 };
 
@@ -50,7 +50,7 @@ public:
     {
     }
 
-    std::expected<void, error> send(std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message) override
     {
         return _owner->send(_id, message);
     }
@@ -75,7 +75,7 @@ public:
     {
     }
 
-    std::expected<void, error> listen(const path& location)
+    [[nodiscard]] std::expected<void, error> listen(const path& location)
     {
         auto made = unix_transport::listen(location, *this);
         if (! made) {
@@ -105,7 +105,7 @@ public:
         above = std::move(_above);
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
     {
         const std::lock_guard guard{ _lock };
         if (! _transport) {
@@ -230,7 +230,7 @@ public:
     }
 
     // Makes the connection and waits for the peer to take it.
-    std::expected<std::shared_ptr<message_channel>, error> connect(const path& location)
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(const path& location)
     {
         auto made = unix_transport::connect(location, *this);
         if (! made) {
@@ -263,7 +263,7 @@ public:
         return std::make_shared<unix_channel>(shared_from_this(), *_id);
     }
 
-    std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
+    [[nodiscard]] std::expected<void, error> send(const connection_id id, const std::span<const std::byte> message) override
     {
         const std::lock_guard guard{ _lock };
         if (! _transport) {
@@ -283,7 +283,7 @@ public:
 private:
     // Called with _lock held. Lets go of the transport and of the core
     // itself; the caller destroys the transport after unlocking.
-    std::unique_ptr<unix_transport> let_go()
+    [[nodiscard]] std::unique_ptr<unix_transport> let_go()
     {
         _keep.reset();
         return std::move(_transport);
@@ -349,7 +349,7 @@ public:
     {
     }
 
-    std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
     {
         return std::make_shared<connection_core>(std::move(events))->connect(_location);
     }
