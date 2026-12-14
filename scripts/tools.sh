@@ -20,11 +20,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # added from the ones nothing else depends on. git lists them, so a file it
 # does not track is never taken, and it lists them before the container
 # starts: a submodule checkout keeps its git directory outside the tree the
-# container sees. The ipc pattern is a glob, whose * stays out of
-# src/ipc/grpc/.
+# container sees. The ipc pattern takes src/ipc/grpc/ too.
 linted_sources() {
   git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp' \
-    ':(glob)src/ipc/*.cpp'
+    'src/ipc/*.cpp'
 }
 
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
@@ -93,7 +92,9 @@ case "${1:-}" in
     clang-tidy --version
     # --fresh: build/lint may hold a cache made on the host, naming a compiler
     # the image does not have.
-    CC=clang CXX=clang++ CXXFLAGS=-stdlib=libc++ cmake --preset lint --fresh
+    CC=clang CXX=clang++ CXXFLAGS=-stdlib=libc++ cmake --preset lint --fresh -D DROSS_WITH_GRPC=ON
+    # The gRPC part includes the headers protoc generates.
+    cmake --build build/lint --target dross_grpc_generated
     files_re="$(linted_sources_regex)"
     run-clang-tidy -p build/lint -j "$(nproc)" -warnings-as-errors='*' "$files_re"
     ;;
