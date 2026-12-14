@@ -58,7 +58,7 @@ public:
      * @brief Get the path of the socket file.
      * @return The path the place was made with
      */
-    const path& location() const noexcept
+    [[nodiscard]] const path& location() const noexcept
     {
         return _location;
     }
