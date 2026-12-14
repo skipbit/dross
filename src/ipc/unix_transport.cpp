@@ -173,42 +173,53 @@ public:
     }
 
 private:
-    // Closes the connections that are ending, announces the new ones and
-    // watches for writing where bytes wait. Returns false once stopping.
-    bool settle()
-    {
+    // The connections a sweep found new and those it closed.
+    struct swept {
         std::vector<connection_id> fresh;
         std::vector<std::pair<connection_id, error>> ended;
-        {
-            const std::lock_guard guard{ _lock };
-            for (auto it = _connections.begin(); it != _connections.end();) {
-                connection& each = it->second;
-                const int fd = each.socket.get();
-                if (each.shared.ending) {
-                    if (each.added) {
-                        _poller.remove(fd);
-                    }
-                    _ids_by_fd.erase(fd);
-                    ended.emplace_back(it->first, std::move(*each.shared.ending));
-                    it = _connections.erase(it);
-                    continue;
+    };
+
+    // Closes the connections that are ending and watches for writing where
+    // bytes wait.
+    [[nodiscard]] swept sweep()
+    {
+        swept found;
+        const std::lock_guard guard{ _lock };
+        for (auto it = _connections.begin(); it != _connections.end();) {
+            connection& each = it->second;
+            const int fd = each.socket.get();
+            if (each.shared.ending) {
+                if (each.added) {
+                    _poller.remove(fd);
                 }
-                if (! each.announced) {
-                    each.announced = true;
-                    fresh.push_back(it->first);
-                }
-                const auto wanted = each.shared.waiting.empty() ? poller::interest::read : poller::interest::read_write;
-                if (wanted != each.watched) {
-                    if (auto changed = _poller.change(fd, wanted); ! changed) {
-                        each.shared.ending = std::move(changed).error();
-                        _poller.wake();
-                    } else {
-                        each.watched = wanted;
-                    }
-                }
-                ++it;
+                _ids_by_fd.erase(fd);
+                found.ended.emplace_back(it->first, std::move(*each.shared.ending));
+                it = _connections.erase(it);
+                continue;
             }
+            if (! each.announced) {
+                each.announced = true;
+                found.fresh.push_back(it->first);
+            }
+            const auto wanted = each.shared.waiting.empty() ? poller::interest::read : poller::interest::read_write;
+            if (wanted != each.watched) {
+                if (auto changed = _poller.change(fd, wanted); ! changed) {
+                    each.shared.ending = std::move(changed).error();
+                    _poller.wake();
+                } else {
+                    each.watched = wanted;
+                }
+            }
+            ++it;
         }
+        return found;
+    }
+
+    // Announces the new connections and the closed ones. Returns false once
+    // stopping.
+    bool settle()
+    {
+        auto [fresh, ended] = sweep();
         for (const connection_id id : fresh) {
             if (_stopping) {
                 return false;
