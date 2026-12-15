@@ -22,6 +22,7 @@
 #include <span>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -208,7 +209,7 @@ public:
 TEST(own_place_test, a_place_that_gives_no_connector_stops_the_program)
 {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
-    EXPECT_DEATH((void)dross::listener::create(connectorless_place{}), "listener::create: the place gave no connector");
+    EXPECT_DEATH(std::ignore = dross::listener::create(connectorless_place{}), "listener::create: the place gave no connector");
 }
 
 TEST(own_place_test, a_broadcaster_published_at_a_place_of_its_own_sends_there)

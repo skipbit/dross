@@ -17,6 +17,7 @@
 #include <optional>
 #include <span>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -217,7 +218,7 @@ void connector::send(const std::span<const std::byte> message)
         // A message larger than the channel carries is not sent and the
         // connection stays; one that overflows the queue closes it, and it
         // is then made again.
-        (void)channel->send(message);
+        std::ignore = channel->send(message);
     }
 }
 
@@ -243,7 +244,7 @@ void connector::run(const std::shared_ptr<state>& shared, const std::shared_ptr<
         auto events = std::make_shared<attempt>(shared, above);
         auto made = part->connect(events);
         if (made && ! *made) {
-            std::fputs("dross: message_connector::connect: returned a null channel\n", stderr);
+            std::ignore = std::fputs("dross: message_connector::connect: returned a null channel\n", stderr);
             std::abort();
         }
         guard.lock();

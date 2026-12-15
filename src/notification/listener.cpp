@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <typeinfo>
 #include <utility>
 
@@ -79,7 +80,7 @@ listener listener::create(const broadcaster& source)
 std::expected<listener, error> listener::connect(std::shared_ptr<ipc::message_connector> part)
 {
     if (! part) {
-        std::fputs("dross: listener::create: the place gave no connector\n", stderr);
+        std::ignore = std::fputs("dross: listener::create: the place gave no connector\n", stderr);
         std::abort();
     }
     return remote_broadcaster::connect(std::move(part)).transform([](std::shared_ptr<remote_broadcaster> remote) {

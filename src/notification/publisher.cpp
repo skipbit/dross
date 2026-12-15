@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -82,7 +83,7 @@ public:
         // connection stays; a channel whose queue overflows is closed by
         // the part, and its listener connects again.
         for (const auto& channel : receivers) {
-            (void)channel->send(bytes);
+            std::ignore = channel->send(bytes);
         }
     }
 

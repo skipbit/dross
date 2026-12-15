@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -189,7 +190,7 @@ private:
         try {
             each.subscriber->deliver(nullptr, _sent, false);
         } catch (...) {
-            (void)each.waiting->take();
+            std::ignore = each.waiting->take();
             throw;
         }
     }
@@ -253,11 +254,11 @@ observable_core::~observable_core() = default;
 const void* observable_core::get() const
 {
     if (! _store) {
-        std::fputs("dross: observable::get: called on an observable that has been moved from\n", stderr);
+        std::ignore = std::fputs("dross: observable::get: called on an observable that has been moved from\n", stderr);
         std::abort();
     }
     if (! _store->owned_here()) {
-        std::fputs("dross: observable::get: called from a thread that does not own the observable\n", stderr);
+        std::ignore = std::fputs("dross: observable::get: called from a thread that does not own the observable\n", stderr);
         std::abort();
     }
     return _store->value();

@@ -106,10 +106,10 @@ void subscription::storage::call(const void* value, const sending& sent) const
     try {
         _function(value);
     } catch (const std::exception& thrown) {
-        std::fprintf(stderr, "dross: subscription: a subscriber's function let an exception out: %s\n", thrown.what());
+        std::ignore = std::fprintf(stderr, "dross: subscription: a subscriber's function let an exception out: %s\n", thrown.what());
         std::abort();
     } catch (...) {
-        std::fputs("dross: subscription: a subscriber's function let an exception out\n", stderr);
+        std::ignore = std::fputs("dross: subscription: a subscriber's function let an exception out\n", stderr);
         std::abort();
     }
 }
