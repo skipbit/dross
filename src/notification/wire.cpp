@@ -19,7 +19,7 @@ namespace dross::wire {
 
 namespace {
 
-enum class kind : std::int64_t {
+enum class kind : std::uint8_t {
     subscribe = 1,
     unsubscribe = 2,
     notice = 3,
@@ -77,15 +77,17 @@ std::expected<message, error> decode(const std::span<const std::byte> bytes)
     if (items->length() != expected) {
         return std::unexpected(malformed("a message has the wrong number of items for its kind"));
     }
-    switch (static_cast<kind>(*what)) {
-    case kind::subscribe:
+    // Converting first would cut what to the 8 bits of kind.
+    switch (*what) {
+    case static_cast<std::int64_t>(kind::subscribe):
         return subscribe{ std::move(*name) };
-    case kind::unsubscribe:
+    case static_cast<std::int64_t>(kind::unsubscribe):
         return unsubscribe{ std::move(*name) };
-    case kind::notice:
+    case static_cast<std::int64_t>(kind::notice):
         return notice{ std::move(*name), (*items)[2] };
+    default:
+        return std::unexpected(malformed("unknown message kind"));
     }
-    return std::unexpected(malformed("unknown message kind"));
 }
 
 }  // namespace dross::wire
