@@ -116,7 +116,7 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  *         return 1;
  *     }
  *
- *     auto watched = ears->subscribe(dross::listener::link, report, dross::delivery::queued());
+ *     auto watched = ears->subscribe(dross::listener::kLink, report, dross::delivery::queued());
  *     auto subscribed = ears->subscribe(kTrack, show, dross::delivery::queued());
  *     if (! watched || ! subscribed) {
  *         return 1;
@@ -153,7 +153,7 @@ public:
      * happens to its connection. A subscriber hears only what happens after
      * it subscribes, so a connection made before is not reported to it.
      */
-    static constexpr topic<link_event> link{ "dross.listener.link" };
+    static constexpr topic<link_event> kLink{ "dross.listener.link" };
 
     /**
      * @brief Copy constructor, giving another handle to the same listener.

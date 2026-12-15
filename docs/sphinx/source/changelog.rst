@@ -23,7 +23,7 @@ Added
   ``notify()`` on a published broadcaster with a type without them stops
   the program, and ``subscribe()`` on such a listener returns
   ``notification_errc::type_not_convertible``. What happens to the
-  connection is reported on ``listener::link`` as a ``link_event``
+  connection is reported on ``listener::kLink`` as a ``link_event``
 
 - ``ipc::unix_socket``, in a new IPC module (``<dross/ipc.h>``), naming a
   place where processes meet: a Unix domain socket at a path

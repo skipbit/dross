@@ -118,7 +118,7 @@ struct listening final {
     explicit listening(const dross::ipc::unix_socket& place)
         : ears{ dross::listener::create(place).value() }
     {
-        auto watched = ears.subscribe(dross::listener::link, [kept = got](const dross::link_event& what) {
+        auto watched = ears.subscribe(dross::listener::kLink, [kept = got](const dross::link_event& what) {
             kept->link(what);
         }, dross::delivery::direct());
         auto subscribed = ears.subscribe(kCount, [kept = got](const std::int64_t n) {
@@ -470,7 +470,7 @@ TEST_F(remote_listener_test, the_listener_may_be_let_go_from_inside_a_direct_sub
     bool gone = false;
     {
         auto ears = dross::listener::create(place).value();
-        auto subscribed = ears.subscribe(dross::listener::link, [&](const dross::link_event&) {
+        auto subscribed = ears.subscribe(dross::listener::kLink, [&](const dross::link_event&) {
             std::optional<dross::subscription> ending;
             {
                 std::unique_lock guard{ lock };

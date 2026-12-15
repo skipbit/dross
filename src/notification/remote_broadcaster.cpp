@@ -41,7 +41,7 @@ remote_broadcaster::~remote_broadcaster() = default;
 
 topic_address remote_broadcaster::link_address() noexcept
 {
-    return topic_address::of(listener::link.name(), typeid(link_event));
+    return topic_address::of(listener::kLink.name(), typeid(link_event));
 }
 
 bool remote_broadcaster::is_link(const topic_address& where) noexcept

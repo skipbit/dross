@@ -138,7 +138,7 @@ struct notify_options final {
  *   does not reach it, and is not kept
  * - Between processes a topic is told apart by its name alone. A listener
  *   that cannot turn the value back into its own type says so on
- *   dross::listener::link
+ *   dross::listener::kLink
  * - A notification larger than the place carries is not sent to other
  *   processes, while listeners in this process still get it. A listener
  *   that falls further behind than the place lets wait is disconnected, and

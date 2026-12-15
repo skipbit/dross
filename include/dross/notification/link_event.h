@@ -9,7 +9,7 @@ namespace dross {
 
 /**
  * @brief What happened to a listener's link to a broadcaster in another
- * process, as dross::listener::link carries it.
+ * process, as dross::listener::kLink carries it.
  */
 struct link_event final {
     /**

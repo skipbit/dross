@@ -46,7 +46,7 @@
  * - dross::observable holds a value that its owner thread changes, and
  *   calls the functions given to when_changed() on each change, where each
  *   one's delivery says
- * - dross::link_event is what dross::listener::link reports about a
+ * - dross::link_event is what dross::listener::kLink reports about a
  *   listener's connection to another process
  *
  * A subscriber names, for every subscription, where its function runs:
@@ -79,7 +79,7 @@
  *   processes a topic is told apart by its name alone
  * - A notification reaches a listener in another process only once its
  *   subscription has reached the broadcaster
- * - What happens to the connection is reported on dross::listener::link
+ * - What happens to the connection is reported on dross::listener::kLink
  *
  * See dross::broadcaster and dross::listener for the details.
  *
