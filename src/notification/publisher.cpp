@@ -29,7 +29,7 @@ public:
     {
     }
 
-    std::expected<void, error> start()
+    [[nodiscard]] std::expected<void, error> start()
     {
         auto made = _listen(std::make_shared<listening>(shared_from_this()));
         if (! made) {
@@ -62,7 +62,7 @@ public:
         }
     }
 
-    bool wanted(const std::string_view name) const
+    [[nodiscard]] bool wanted(const std::string_view name) const
     {
         const std::lock_guard guard{ _lock };
         return _subscribers.wanted(name);
@@ -87,7 +87,7 @@ public:
         }
     }
 
-    std::shared_ptr<ipc::message_channel_events> accepted(const std::shared_ptr<ipc::message_channel>& channel)
+    [[nodiscard]] std::shared_ptr<ipc::message_channel_events> accepted(const std::shared_ptr<ipc::message_channel>& channel)
     {
         {
             const std::lock_guard guard{ _lock };
@@ -150,7 +150,7 @@ private:
         {
         }
 
-        std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel) override
+        [[nodiscard]] std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel) override
         {
             const auto self = shared_from_this();
             const auto call = _calls.any("accepted");

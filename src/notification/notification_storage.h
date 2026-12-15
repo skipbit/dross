@@ -13,7 +13,7 @@ class notification::storage final {
 public:
     void cancel() noexcept;
 
-    bool cancelled() const noexcept;
+    [[nodiscard]] bool cancelled() const noexcept;
 
 private:
     std::atomic<bool> _cancelled{ false };

@@ -66,7 +66,7 @@ public:
 
     // Starts the thread, once, or says why the system would not, as
     // start_thread() does.
-    std::expected<void, error> start();
+    [[nodiscard]] std::expected<void, error> start();
 
     // Queues message for the peer; dropped while not connected.
     void send(std::span<const std::byte> message);

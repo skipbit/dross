@@ -53,18 +53,18 @@ private:
     ~observable_core();
 
     // The value, which only the owner may read; stops the program otherwise.
-    const void* get() const;
+    [[nodiscard]] const void* get() const;
 
     // Reflects value here on the owner's thread, and posts it to the owner's
     // run loop from any other thread.
-    bool set(std::shared_ptr<const void> value) const;
+    [[nodiscard]] bool set(std::shared_ptr<const void> value) const;
 
-    subscription when_changed(function_type function, const delivery& how) const;
+    [[nodiscard]] subscription when_changed(function_type function, const delivery& how) const;
 
     // set() for a proxy, which reaches the value through which.
-    static bool set(const std::weak_ptr<storage>& which, std::shared_ptr<const void> value);
+    [[nodiscard]] static bool set(const std::weak_ptr<storage>& which, std::shared_ptr<const void> value);
 
-    std::weak_ptr<storage> weaken() const noexcept;
+    [[nodiscard]] std::weak_ptr<storage> weaken() const noexcept;
 
     std::shared_ptr<storage> _store;
 };

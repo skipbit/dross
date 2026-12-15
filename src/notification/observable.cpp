@@ -79,13 +79,13 @@ public:
     {
     }
 
-    bool owned_here() const
+    [[nodiscard]] bool owned_here() const
     {
         return (runloop::current() == _owner);
     }
 
     // Owner's thread only.
-    const void* value() const noexcept
+    [[nodiscard]] const void* value() const noexcept
     {
         return _value.get();
     }
@@ -94,7 +94,7 @@ public:
     // otherwise from a task posted to the owner's loop. A task that runs
     // after the observable has gone does nothing. Returns false when the
     // loop does not accept the task.
-    bool set(value_pointer value)
+    [[nodiscard]] bool set(value_pointer value)
     {
         if (owned_here()) {
             apply(std::move(value));
@@ -195,7 +195,7 @@ private:
         }
     }
 
-    std::shared_ptr<const watchers> snapshot() const
+    [[nodiscard]] std::shared_ptr<const watchers> snapshot() const
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         return _watchers;

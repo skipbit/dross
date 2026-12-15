@@ -14,7 +14,7 @@ public:
     using receiver = subscription::storage;
 
     // A subscription that ends which when it is reset or destroyed.
-    static subscription make(std::shared_ptr<receiver> which);
+    [[nodiscard]] static subscription make(std::shared_ptr<receiver> which);
 };
 
 }  // namespace dross

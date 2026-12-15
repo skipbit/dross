@@ -44,10 +44,10 @@ public:
     void clear();
 
     // Whether any connection subscribed to name.
-    bool wanted(std::string_view name) const;
+    [[nodiscard]] bool wanted(std::string_view name) const;
 
     // The connections subscribed to name.
-    std::vector<channel> receivers(std::string_view name) const;
+    [[nodiscard]] std::vector<channel> receivers(std::string_view name) const;
 
 private:
     // Lowers the count of name by one, and drops it at zero.

@@ -9,12 +9,12 @@ namespace {
 
 class notification_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dross.notification";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         // Converting first would cut value to the 8 bits of notification_errc.
         switch (value) {

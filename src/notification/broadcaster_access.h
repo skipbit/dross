@@ -15,7 +15,7 @@ public:
 
     // The state behind which, for a listener to hold without keeping it
     // going.
-    static std::weak_ptr<storage_type> weaken(const broadcaster& which);
+    [[nodiscard]] static std::weak_ptr<storage_type> weaken(const broadcaster& which);
 };
 
 }  // namespace dross
