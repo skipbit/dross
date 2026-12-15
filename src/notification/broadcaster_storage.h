@@ -68,6 +68,8 @@ private:
         const std::type_info* identity;
 
         topic_address view() const noexcept;
+        // Implicit, so address_hash and address_equal take an address as
+        // the topic_address it names.
         operator topic_address() const noexcept;
     };
 
