@@ -11,7 +11,8 @@
 # clang-tidy reads a compilation database, which records the compiler and the
 # standard library headers the build used. The image carries both, with CMake
 # to configure the build inside it: a database made on the host names a
-# compiler this image does not have.
+# compiler this image does not have. gRPC and protobuf are there for the gRPC
+# part, at the release the distribution ships, as in its own check.
 FROM ubuntu:24.04
 
 ARG LLVM_VERSION=18
@@ -27,7 +28,11 @@ RUN apt-get update \
         ca-certificates \
         cmake \
         git \
+        libgrpc++-dev \
+        libprotobuf-dev \
         make \
+        protobuf-compiler \
+        protobuf-compiler-grpc \
     && ln -s "/usr/bin/clang-${LLVM_VERSION}" /usr/local/bin/clang \
     && ln -s "/usr/bin/clang++-${LLVM_VERSION}" /usr/local/bin/clang++ \
     && ln -s "/usr/bin/clang-format-${LLVM_VERSION}" /usr/local/bin/clang-format \

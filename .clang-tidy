@@ -185,7 +185,8 @@ CheckOptions:
   - key: misc-definitions-in-headers.ImplementationFileExtensions
     value: 'c,cc,cpp,cxx'
 
-# Header filter - check the library's own headers
+# Header filter - check the library's own headers. scripts/tools.sh passes
+# the same expression anchored at the checkout.
 HeaderFilterRegex: '^.*/(src|include/dross)/.*\.(h|hpp)$'
 
 # Use .clang-format for formatting suggestions

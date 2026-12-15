@@ -32,12 +32,12 @@ namespace dross::ipc {
 // Starts a gRPC server at address, which gRPC names as it does for
 // grpc::ServerBuilder::AddListeningPort(). A server gRPC does not start
 // fails with std::errc::address_not_available; gRPC does not say why.
-DROSS_GRPC_PLACE_HIDDEN std::expected<std::unique_ptr<message_acceptor>, error> grpc_listen_at(const std::string& address, std::shared_ptr<::grpc::ServerCredentials> credentials, std::shared_ptr<message_acceptor_events> events);
+[[nodiscard]] DROSS_GRPC_PLACE_HIDDEN std::expected<std::unique_ptr<message_acceptor>, error> grpc_listen_at(const std::string& address, std::shared_ptr<::grpc::ServerCredentials> credentials, std::shared_ptr<message_acceptor_events> events);
 
 // Connects to target, which gRPC names as it does for grpc::CreateChannel().
 // A try that is not connected within try_limit fails with
 // std::errc::timed_out.
-DROSS_GRPC_PLACE_HIDDEN std::shared_ptr<message_connector> grpc_connector_to(std::string target, std::shared_ptr<::grpc::ChannelCredentials> credentials, std::chrono::milliseconds try_limit);
+[[nodiscard]] DROSS_GRPC_PLACE_HIDDEN std::shared_ptr<message_connector> grpc_connector_to(std::string target, std::shared_ptr<::grpc::ChannelCredentials> credentials, std::chrono::milliseconds try_limit);
 
 #undef DROSS_GRPC_PLACE_HIDDEN
 

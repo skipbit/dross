@@ -27,14 +27,20 @@ namespace dross::ipc {
 
 // A message as large as a channel carries, with room for the field's tag
 // and length.
-inline constexpr int max_received_size = static_cast<int>(kMaxMessageSize) + 16;
+inline constexpr int kMaxReceivedSize = static_cast<int>(kMaxMessageSize) + 16;
 
 // The operations a stream_state starts on its gRPC stream, which the
 // reactor of the stream implements. They are started under the state's
 // lock; gRPC runs no reaction inside them.
 class DROSS_STREAM_STATE_HIDDEN stream_operations {
 public:
+    stream_operations() = default;
     virtual ~stream_operations() = default;
+
+    stream_operations(const stream_operations& other) = delete;
+    stream_operations& operator=(const stream_operations& other) = delete;
+    stream_operations(stream_operations&& other) = delete;
+    stream_operations& operator=(stream_operations&& other) = delete;
 
     // Writes one message, which stays where it is until written() is called.
     virtual void write(const grpc_stream::Message& message) = 0;
@@ -52,11 +58,15 @@ public:
     // after which send() fails as on a closed stream.
     stream_state(stream_operations& operations, std::shared_ptr<const std::atomic<bool>> gone);
 
+    ~stream_state() = default;
+
     stream_state(const stream_state& other) = delete;
     stream_state& operator=(const stream_state& other) = delete;
+    stream_state(stream_state&& other) = delete;
+    stream_state& operator=(stream_state&& other) = delete;
 
     // As message_channel::send() promises, with the limits of unix_socket.
-    std::expected<void, error> send(std::span<const std::byte> message);
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message);
 
     // Ends the stream from this side, dropping what waits to be written.
     void close();
@@ -69,11 +79,11 @@ public:
 
     // Whether neither side has ended the stream. A message read once one
     // has is dropped, as unix_socket does.
-    bool is_open();
+    [[nodiscard]] bool is_open();
 
     // The stream is over and its reactor is going: no operation is started
     // after this. Returns the reason the stream ended with, if one is known.
-    std::optional<error> finished();
+    [[nodiscard]] std::optional<error> finished();
 
 private:
     void end_locked(std::optional<error> reason);
@@ -94,7 +104,7 @@ class DROSS_STREAM_STATE_HIDDEN stream_channel final : public message_channel {
 public:
     explicit stream_channel(std::shared_ptr<stream_state> state);
 
-    std::expected<void, error> send(std::span<const std::byte> message) override;
+    [[nodiscard]] std::expected<void, error> send(std::span<const std::byte> message) override;
     void close() override;
 
 private:
@@ -102,7 +112,7 @@ private:
 };
 
 // The bytes a message carries.
-DROSS_STREAM_STATE_HIDDEN std::vector<std::byte> bytes_of(const grpc_stream::Message& message);
+[[nodiscard]] DROSS_STREAM_STATE_HIDDEN std::vector<std::byte> bytes_of(const grpc_stream::Message& message);
 
 #undef DROSS_STREAM_STATE_HIDDEN
 

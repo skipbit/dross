@@ -1,12 +1,20 @@
+#include "dross/ipc/message_channel.h"
+#include "dross/ipc/message_connector.h"
 #include "ipc/grpc/cleanup_thread.h"
 #include "ipc/grpc/grpc_place.h"
 #include "ipc/grpc/reaction_scope.h"
 #include "ipc/grpc/stream_state.h"
 #include "messages.grpc.pb.h"
+#include "messages.pb.h"
 
 #include <chrono>
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/security/credentials.h>
+#include <grpcpp/support/channel_arguments.h>
+#include <grpcpp/support/client_callback.h>
+#include <grpcpp/support/status.h>
 #include <memory>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -31,7 +39,7 @@ public:
     }
 
     // Starts the stream, and gives the channel for it.
-    std::shared_ptr<message_channel> start()
+    [[nodiscard]] std::shared_ptr<message_channel> start()
     {
         auto channel = std::make_shared<stream_channel>(_state);
         _stub->async()->Exchange(&_context, this);
@@ -114,14 +122,14 @@ public:
     {
     }
 
-    std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
+    [[nodiscard]] std::expected<std::shared_ptr<message_channel>, error> connect(std::shared_ptr<message_channel_events> events) override
     {
         auto cleanup = cleanup_thread::start();
         if (! cleanup) {
             return std::unexpected(std::move(cleanup).error());
         }
         ::grpc::ChannelArguments arguments;
-        arguments.SetMaxReceiveMessageSize(max_received_size);
+        arguments.SetMaxReceiveMessageSize(kMaxReceivedSize);
         auto link = ::grpc::CreateCustomChannel(_target, _credentials, arguments);
         if (! link->WaitForConnected(std::chrono::system_clock::now() + _try_limit)) {
             return std::unexpected(error{ std::errc::timed_out });

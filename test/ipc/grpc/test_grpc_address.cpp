@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -52,7 +53,7 @@ TEST(grpc_address_test, the_address_is_kept)
 
 TEST(grpc_address_test, null_credentials_stop_the_program)
 {
-    EXPECT_DEATH((void)dross::ipc::grpc_address("127.0.0.1:50051", nullptr), "grpc_address: the credentials are null");
+    EXPECT_DEATH(std::ignore = dross::ipc::grpc_address("127.0.0.1:50051", nullptr), "grpc_address: the credentials are null");
 }
 
 TEST(grpc_address_test, a_port_another_listens_at_is_not_shared)
@@ -76,7 +77,7 @@ TEST(grpc_target_test, the_target_is_kept)
 
 TEST(grpc_target_test, null_credentials_stop_the_program)
 {
-    EXPECT_DEATH((void)dross::ipc::grpc_target("localhost:50051", nullptr), "grpc_target: the credentials are null");
+    EXPECT_DEATH(std::ignore = dross::ipc::grpc_target("localhost:50051", nullptr), "grpc_target: the credentials are null");
 }
 
 TEST(grpc_target_test, a_try_waits_5_seconds_for_a_peer_that_does_not_answer)

@@ -1,16 +1,24 @@
+#include "dross/ipc/message_acceptor.h"
+#include "dross/ipc/message_channel.h"
+#include "dross/type/error.h"
 #include "ipc/grpc/cleanup_thread.h"
 #include "ipc/grpc/grpc_place.h"
 #include "ipc/grpc/reaction_scope.h"
 #include "ipc/grpc/stream_state.h"
 #include "messages.grpc.pb.h"
+#include "messages.pb.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/support/server_callback.h>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -33,7 +41,7 @@ public:
     {
         ::grpc::ServerBuilder builder;
         builder.AddListeningPort(address, std::move(credentials));
-        builder.SetMaxReceiveMessageSize(max_received_size);
+        builder.SetMaxReceiveMessageSize(kMaxReceivedSize);
         // Another server taking the same port would split the peers between
         // the two without a word, so the port is not shared.
         builder.AddChannelArgument(GRPC_ARG_ALLOW_REUSEPORT, 0);
@@ -68,7 +76,7 @@ public:
 
     // Tells the events of a new stream's channel, one call at a time. Null
     // once the acceptor is stopping.
-    std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel)
+    [[nodiscard]] std::shared_ptr<message_channel_events> accepted(std::shared_ptr<message_channel> channel)
     {
         const std::lock_guard accepting{ _accepting };
         std::shared_ptr<message_acceptor_events> above;
@@ -82,24 +90,24 @@ public:
         const reaction_scope scope;
         auto events = above->accepted(std::move(channel));
         if (! events) {
-            std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
+            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
             std::abort();
         }
         return events;
     }
 
-    bool stopping() const
+    [[nodiscard]] bool stopping() const
     {
         return _gone->load();
     }
 
-    std::shared_ptr<const std::atomic<bool>> gone() const
+    [[nodiscard]] std::shared_ptr<const std::atomic<bool>> gone() const
     {
         return _gone;
     }
 
 private:
-    reactor* Exchange(::grpc::CallbackServerContext* context) override;
+    [[nodiscard]] reactor* Exchange(::grpc::CallbackServerContext* context) override;
 
     mutable std::mutex _lock;
     std::mutex _accepting;
@@ -213,6 +221,8 @@ public:
 
     grpc_acceptor(const grpc_acceptor& other) = delete;
     grpc_acceptor& operator=(const grpc_acceptor& other) = delete;
+    grpc_acceptor(grpc_acceptor&& other) = delete;
+    grpc_acceptor& operator=(grpc_acceptor&& other) = delete;
 
 private:
     cleanup_thread _cleanup;

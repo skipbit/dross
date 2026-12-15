@@ -1,9 +1,12 @@
 #include "ipc/grpc/cleanup_thread.h"
 
+#include "dross/type/error.h"
 #include "thread/start_thread.h"
 
 #include <condition_variable>
 #include <deque>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <utility>
 
@@ -55,8 +58,8 @@ held_thread& held()
 {
     // Never destroyed, as gRPC's threads may hand work over while the
     // program ends.
-    static held_thread* const the_thread = new held_thread();
-    return *the_thread;
+    static auto* const kThread = new held_thread();
+    return *kThread;
 }
 
 }  // namespace

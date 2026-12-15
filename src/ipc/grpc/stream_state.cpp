@@ -1,10 +1,19 @@
 #include "ipc/grpc/stream_state.h"
 
 #include "dross/ipc/error.h"
+#include "dross/type/error.h"
 #include "ipc/limits.h"
+#include "messages.pb.h"
 
+#include <atomic>
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <span>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace dross::ipc {
 
@@ -100,7 +109,7 @@ void stream_state::end_locked(std::optional<error> reason)
 
 void stream_state::end_if_idle()
 {
-    if (! _writing && _operations) {
+    if (! _writing && (_operations != nullptr)) {
         _operations->end();
     }
 }

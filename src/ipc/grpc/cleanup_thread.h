@@ -28,7 +28,7 @@ class DROSS_CLEANUP_THREAD_HIDDEN cleanup_thread final {
 public:
     // Starts the thread unless it already runs, and gives it. Fails as
     // start_thread() does.
-    static std::expected<cleanup_thread, error> start();
+    [[nodiscard]] static std::expected<cleanup_thread, error> start();
 
     // Has the thread do work, after the work handed to it before.
     void clean_up(std::function<void()> work);

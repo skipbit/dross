@@ -33,11 +33,26 @@ target_sources(dross_grpc PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/stream_state.cpp
 )
 
+# protoc writes outside the checkout's src/, so the HeaderFilterRegex of
+# .clang-tidy leaves its code out. test/CMakeLists.txt reads it there too.
+set(DROSS_GRPC_GENERATED_DIR ${PROJECT_BINARY_DIR}/protoc)
+file(MAKE_DIRECTORY ${DROSS_GRPC_GENERATED_DIR})
+
 get_target_property(DROSS_GRPC_CPP_PLUGIN gRPC::grpc_cpp_plugin LOCATION)
-protobuf_generate(TARGET dross_grpc LANGUAGE cpp)
+protobuf_generate(TARGET dross_grpc LANGUAGE cpp
+    PROTOC_OUT_DIR ${DROSS_GRPC_GENERATED_DIR}
+    OUT_VAR DROSS_GRPC_PROTO_FILES
+)
 protobuf_generate(TARGET dross_grpc LANGUAGE grpc
     GENERATE_EXTENSIONS .grpc.pb.h .grpc.pb.cc
     PLUGIN "protoc-gen-grpc=${DROSS_GRPC_CPP_PLUGIN}"
+    PROTOC_OUT_DIR ${DROSS_GRPC_GENERATED_DIR}
+    OUT_VAR DROSS_GRPC_SERVICE_FILES
+)
+
+# Generates the sources alone, which clang-tidy needs to read the part.
+add_custom_target(dross_grpc_generated
+    DEPENDS ${DROSS_GRPC_PROTO_FILES} ${DROSS_GRPC_SERVICE_FILES}
 )
 
 target_link_libraries(dross_grpc
@@ -53,7 +68,7 @@ target_compile_options(dross_grpc PRIVATE
 target_compile_features(dross_grpc PUBLIC cxx_std_23)
 
 target_include_directories(dross_grpc
-    PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR}/src
+    PRIVATE ${DROSS_GRPC_GENERATED_DIR} ${PROJECT_SOURCE_DIR}/src
 )
 
 set_target_properties(dross_grpc PROPERTIES
