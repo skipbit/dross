@@ -1,6 +1,7 @@
 #include "dross/notification/subscription.h"
 
 #include "dross/thread/runloop.h"
+#include "notification/delivery_target.h"
 #include "notification/subscription_access.h"
 #include "notification/subscription_storage.h"
 #include "thread/operation_queue_access.h"
@@ -9,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <tuple>

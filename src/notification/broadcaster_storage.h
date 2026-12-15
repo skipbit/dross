@@ -39,6 +39,11 @@ public:
 
     ~storage();
 
+    storage(const storage& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
+
     // What faces other processes; null for a broadcaster that is not
     // published.
     publisher* outside() const noexcept;

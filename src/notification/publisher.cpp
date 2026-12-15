@@ -1,6 +1,9 @@
 #include "notification/publisher.h"
 
+#include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
+#include "dross/type/error.h"
+#include "dross/type/value.h"
 #include "ipc/part_calls.h"
 #include "notification/subscriber_table.h"
 #include "notification/wire.h"
@@ -9,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -82,7 +86,7 @@ public:
         }
     }
 
-    std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel)
+    std::shared_ptr<ipc::message_channel_events> accepted(const std::shared_ptr<ipc::message_channel>& channel)
     {
         {
             const std::lock_guard guard{ _lock };
@@ -149,7 +153,7 @@ private:
         {
             const auto self = shared_from_this();
             const auto call = _calls.any("accepted");
-            return _above->accepted(std::move(channel));
+            return _above->accepted(channel);
         }
 
         void stopped(error) override

@@ -1,5 +1,11 @@
 #include "dross/notification/listener.h"
 
+#include "dross/ipc/message_connector.h"
+#include "dross/notification/broadcaster.h"
+#include "dross/notification/delivery.h"
+#include "dross/notification/error.h"
+#include "dross/notification/subscription.h"
+#include "dross/type/error.h"
 #include "notification/broadcaster_access.h"
 #include "notification/delivery_access.h"
 #include "notification/remote_broadcaster.h"
@@ -8,7 +14,6 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <string>
@@ -41,6 +46,13 @@ public:
         , remote{ std::move(remote) }
     {
     }
+
+    ~storage() = default;
+
+    storage(const storage& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     const std::weak_ptr<broadcaster_access::storage_type> source;
     const std::shared_ptr<remote_broadcaster> remote;

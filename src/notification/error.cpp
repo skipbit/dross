@@ -30,8 +30,8 @@ public:
 
 const std::error_category& notification_category() noexcept
 {
-    static const notification_category_type the_category;
-    return the_category;
+    static const notification_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(notification_errc e) noexcept

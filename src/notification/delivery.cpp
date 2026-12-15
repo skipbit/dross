@@ -1,6 +1,10 @@
 #include "dross/notification/delivery.h"
 
+#include "dross/thread/operation_queue.h"
+#include "dross/thread/runloop.h"
 #include "notification/delivery_access.h"
+#include "notification/delivery_target.h"
+#include "thread/operation_queue_access.h"
 
 #include <memory>
 #include <utility>
@@ -20,6 +24,13 @@ public:
         : place{ std::move(where) }
     {
     }
+
+    ~storage() = default;
+
+    storage(const storage& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
 
     const place_type place;
 };

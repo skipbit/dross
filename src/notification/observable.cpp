@@ -1,5 +1,7 @@
 #include "dross/notification/observable.h"
 
+#include "dross/notification/delivery.h"
+#include "dross/notification/subscription.h"
 #include "dross/thread/runloop.h"
 #include "notification/delivery_access.h"
 #include "notification/notification_access.h"
@@ -153,11 +155,19 @@ private:
         // next change is handed on again.
         struct finish final {
             storage& self;
+            explicit finish(storage& owner)
+                : self{ owner }
+            {
+            }
             ~finish()
             {
                 self._changes.clear();
                 self._handing_on = false;
             }
+            finish(const finish& other) = delete;
+            finish& operator=(const finish& other) = delete;
+            finish(finish&& other) = delete;
+            finish& operator=(finish&& other) = delete;
         } const guard{ *this };
 
         while (! _changes.empty()) {

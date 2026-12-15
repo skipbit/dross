@@ -1,18 +1,24 @@
 #include "notification/connector.h"
 
 #include "dross/ipc/message_channel.h"
+#include "dross/ipc/message_connector.h"
+#include "dross/type/error.h"
 #include "ipc/backoff.h"
 #include "ipc/part_calls.h"
 #include "thread/start_thread.h"
 
 #include <atomic>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -110,9 +116,10 @@ private:
         const auto shared = _state.lock();
         if (shared) {
             const std::lock_guard guard{ shared->lock };
-            if (shared->closing) {
-                reason = std::move(*shared->closing);
-                shared->closing.reset();
+            auto& closing = shared->closing;
+            if (closing) {
+                reason = std::move(*closing);
+                closing.reset();
             }
         }
         tell([&reason](connector_events& above) {
@@ -138,7 +145,7 @@ private:
             return;
         }
         _telling_thread = std::this_thread::get_id();
-        call(*above);
+        std::forward<F>(call)(*above);
         above.reset();
         _telling_thread = std::thread::id{};
     }

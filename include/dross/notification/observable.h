@@ -30,6 +30,10 @@ concept observer_type = std::copy_constructible<std::decay_t<F>>
  * Only observable uses it.
  */
 class observable_core final {
+public:
+    observable_core(const observable_core& other) = delete;
+    observable_core& operator=(const observable_core& other) = delete;
+
 private:
     template <std::equality_comparable T>
     friend class observable;
@@ -47,9 +51,6 @@ private:
     observable_core(observable_core&& other) noexcept;
     observable_core& operator=(observable_core&& other) noexcept;
     ~observable_core();
-
-    observable_core(const observable_core& other) = delete;
-    observable_core& operator=(const observable_core& other) = delete;
 
     // The value, which only the owner may read; stops the program otherwise.
     const void* get() const;

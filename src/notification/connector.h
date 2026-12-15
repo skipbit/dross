@@ -24,7 +24,13 @@ namespace dross {
 // connector's thread or from the part's.
 class DROSS_CONNECTOR_HIDDEN connector_events {
 public:
+    connector_events() = default;
     virtual ~connector_events() = default;
+
+    connector_events(const connector_events& other) = delete;
+    connector_events& operator=(const connector_events& other) = delete;
+    connector_events(connector_events&& other) = delete;
+    connector_events& operator=(connector_events&& other) = delete;
 
     virtual void connected() = 0;
     virtual void received(std::vector<std::byte> message) = 0;
