@@ -167,7 +167,7 @@ struct notify_options final {
  * - Topic types are told apart through typeid, so code that sends or
  *   subscribes is compiled with run-time type information
  */
-class broadcaster final {
+class broadcaster final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a broadcaster that sends within this process.

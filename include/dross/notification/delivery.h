@@ -66,7 +66,7 @@ namespace dross {
  * }
  * @endcode
  */
-class delivery final {
+class delivery final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Run on the subscribing thread's run loop.

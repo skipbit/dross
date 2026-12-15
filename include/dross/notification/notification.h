@@ -29,7 +29,7 @@ namespace dross {
  *   function, does nothing more. On a sending no one was subscribed to, it
  *   does nothing
  */
-class notification final {
+class notification final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Copy constructor, giving another handle to the same sending.

@@ -125,7 +125,7 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  * }
  * @endcode
  */
-class listener final {
+class listener final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a listener that hears source, in this process.
