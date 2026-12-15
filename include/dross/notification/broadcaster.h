@@ -245,7 +245,7 @@ private:
     using listen_function = std::function<std::expected<std::unique_ptr<ipc::message_acceptor>, error>(std::shared_ptr<ipc::message_acceptor_events>)>;
 
     // create() with a place, past the type of the place.
-    static std::expected<broadcaster, error> publish(listen_function listen);
+    [[nodiscard]] static std::expected<broadcaster, error> publish(listen_function listen);
 
     // Turns the value notify() made into a dross::value; null for a type
     // without dross::value_traits.

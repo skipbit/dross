@@ -205,7 +205,7 @@ private:
     explicit listener(std::shared_ptr<storage> store) noexcept;
 
     // create() with a place, past the type of the place.
-    static std::expected<listener, error> connect(std::shared_ptr<ipc::message_connector> part);
+    [[nodiscard]] static std::expected<listener, error> connect(std::shared_ptr<ipc::message_connector> part);
 
     // A std::function of any signature. A class derived from one is not,
     // since std::function never takes such a class as empty either.

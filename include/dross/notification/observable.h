@@ -86,7 +86,7 @@ private:
  *     bool fade_out_on(dross::operation_queue& workers)
  *     {
  *         auto volume = _volume.make_proxy();
- *         return workers.enqueue([volume] { volume.set(0); }).has_value();
+ *         return workers.enqueue([volume] { std::ignore = volume.set(0); }).has_value();
  *     }
  *
  * private:
@@ -193,7 +193,7 @@ public:
          * @return false when the observable has gone or its owner's thread
          * has ended
          */
-        bool set(T value) const
+        [[nodiscard]] bool set(T value) const
         {
             return observable_core::set(_target, std::make_shared<const T>(std::move(value)));
         }
@@ -244,7 +244,7 @@ public:
      * Called from any other thread, or on a moved-from observable, it stops
      * the program; see Misuse.
      */
-    const T& get() const
+    [[nodiscard]] const T& get() const
     {
         return *static_cast<const T*>(_core.get());
     }
@@ -255,7 +255,7 @@ public:
      * @param value The new value
      * @return false when the owner's thread has ended
      */
-    bool set(T value) const
+    [[nodiscard]] bool set(T value) const
     {
         return _core.set(std::make_shared<const T>(std::move(value)));
     }
@@ -289,7 +289,7 @@ public:
      * @brief Make a handle that sets the value from any thread.
      * @return A proxy for this observable
      */
-    proxy make_proxy() const
+    [[nodiscard]] proxy make_proxy() const
     {
         return proxy{ _core.weaken() };
     }

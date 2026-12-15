@@ -75,21 +75,21 @@ public:
      * The loop is the one belonging to the thread that subscribes, which is
      * not necessarily the thread that calls this.
      */
-    static delivery queued();
+    [[nodiscard]] static delivery queued();
 
     /**
      * @brief Run on loop.
      * @param loop The loop to run on
      * @return The delivery
      */
-    static delivery queued(runloop loop);
+    [[nodiscard]] static delivery queued(runloop loop);
 
     /**
      * @brief Run on the sending thread, inside the call that sends unless the
      * sender defers it.
      * @return The delivery
      */
-    static delivery direct();
+    [[nodiscard]] static delivery direct();
 
     /**
      * @brief Run on one of queue's workers.
@@ -97,7 +97,7 @@ public:
      * going
      * @return The delivery
      */
-    static delivery on(const operation_queue& queue);
+    [[nodiscard]] static delivery on(const operation_queue& queue);
 
     /**
      * @brief Copy constructor.
