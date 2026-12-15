@@ -33,7 +33,7 @@ target_sources(dross_grpc PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/stream_state.cpp
 )
 
-# protoc writes outside any src/ directory, so the HeaderFilterRegex of
+# protoc writes outside the checkout's src/, so the HeaderFilterRegex of
 # .clang-tidy leaves its code out. test/CMakeLists.txt reads it there too.
 set(DROSS_GRPC_GENERATED_DIR ${PROJECT_BINARY_DIR}/protoc)
 file(MAKE_DIRECTORY ${DROSS_GRPC_GENERATED_DIR})

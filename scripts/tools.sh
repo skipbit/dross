@@ -73,6 +73,16 @@ print("|".join("^" + re.escape(path) + "$" for path in linted))
 ' build/lint/compile_commands.json
 }
 
+# The HeaderFilterRegex of .clang-tidy, anchored at this checkout. Unanchored,
+# it also takes the headers protoc generates in build/ when a directory above
+# the checkout is named src.
+header_filter() {
+  python3 -c '
+import re, sys
+print("^" + re.escape(sys.argv[1]) + r"/(src|include/dross)/.*\.(h|hpp)$")
+' "$root"
+}
+
 case "${1:-}" in
   format)
     formatted_sources | xargs -0 -r clang-format -i
@@ -96,7 +106,9 @@ case "${1:-}" in
     # The gRPC part includes the headers protoc generates.
     cmake --build build/lint --target dross_grpc_generated
     files_re="$(linted_sources_regex)"
-    run-clang-tidy -p build/lint -j "$(nproc)" -warnings-as-errors='*' "$files_re"
+    headers_re="$(header_filter)"
+    run-clang-tidy -p build/lint -j "$(nproc)" -warnings-as-errors='*' \
+      -header-filter="$headers_re" "$files_re"
     ;;
   *)
     echo "usage: scripts/tools.sh format | format-check | lint" >&2
