@@ -16,13 +16,15 @@ public:
 
     std::string message(int value) const override
     {
-        switch (static_cast<notification_errc>(value)) {
-        case notification_errc::empty_function:
+        // Converting first would cut value to the 8 bits of notification_errc.
+        switch (value) {
+        case static_cast<int>(notification_errc::empty_function):
             return "subscriber function is empty";
-        case notification_errc::type_not_convertible:
+        case static_cast<int>(notification_errc::type_not_convertible):
             return "type has no dross::value_traits to cross between processes";
+        default:
+            return "unknown notification error";
         }
-        return "unknown notification error";
     }
 };
 

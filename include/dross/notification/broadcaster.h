@@ -10,6 +10,7 @@
 #include "dross/type/value_traits.h"
 
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -27,7 +28,7 @@ namespace dross {
  * Subscribers that chose any other delivery are queued the same way either
  * way.
  */
-enum class notify_timing {
+enum class notify_timing : std::uint8_t {
     immediate,  ///< Inside notify(), on the sending thread, before it returns
     deferred,   ///< On the sending thread's run loop, once notify() has returned
 };
