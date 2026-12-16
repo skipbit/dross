@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <system_error>
 #include <variant>
 #include <vector>
 
@@ -62,6 +63,22 @@ TEST(wire, a_notice_comes_back_with_its_name_and_value)
     ASSERT_TRUE(std::holds_alternative<dross::wire::notice>(back));
     EXPECT_EQ(std::get<dross::wire::notice>(back).name, "com.example.progress");
     EXPECT_EQ(std::get<dross::wire::notice>(back).content, content);
+}
+
+TEST(wire, a_notice_whose_value_nests_deeper_than_127_is_not_encoded)
+{
+    // The message is an array, one level above the value it holds.
+    dross::value content{ item(1) };
+    for (int i = 0; i < 127; ++i) {
+        content = dross::array{ content };
+    }
+    const auto back = round_trip(dross::wire::notice{ "a", content });
+    ASSERT_TRUE(std::holds_alternative<dross::wire::notice>(back));
+    EXPECT_EQ(std::get<dross::wire::notice>(back).content, content);
+
+    const auto refused = dross::wire::encode(dross::wire::notice{ "a", dross::array{ content } });
+    ASSERT_FALSE(refused.has_value());
+    EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
 }
 
 TEST(wire, bytes_that_are_not_cbor_are_refused)

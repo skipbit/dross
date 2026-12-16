@@ -22,7 +22,9 @@ namespace dross::cbor {
 /**
  * @brief Write a value as one CBOR data item.
  * @param input The value to write
- * @return The bytes of the item
+ * @return The bytes of the item, or an error with
+ * std::errc::operation_not_supported for arrays and maps nested deeper than
+ * 128, which deserialize() refuses
  *
  * Each kind is written so that reading it back gives an equal value with
  * the same form:

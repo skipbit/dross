@@ -79,6 +79,8 @@ public:
             return;
         }
         const auto bytes = wire::encode(wire::notice{ std::string{ name }, content });
+        // Content a listener would refuse is not sent, so its connection
+        // stays.
         if (! bytes) {
             return;
         }

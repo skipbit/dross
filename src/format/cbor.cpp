@@ -66,6 +66,11 @@ constexpr std::size_t kLimbDigits = 9;
 constexpr std::int64_t kFirstSecond = -62167219200;
 constexpr std::int64_t kEndSecond = 253402300800;
 
+std::string too_deep_message()
+{
+    return "arrays and maps are nested deeper than " + std::to_string(kMaximumDepth);
+}
+
 // One less than a positive decimal integer, given and returned as its
 // digits.
 std::string decrement(std::string digits)
@@ -115,8 +120,52 @@ std::vector<std::uint8_t> decimal_to_bytes(const std::string& digits)
 
 class writer final {
 public:
-    // NOLINTNEXTLINE(misc-no-recursion): once for each level the value nests
-    void write(const value& input)
+    // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
+    std::expected<void, error> write(const value& input, const int depth)
+    {
+        const auto* items = input.get_if<array>();
+        const auto* entries = input.get_if<dictionary>();
+        if ((items == nullptr) && (entries == nullptr)) {
+            write_scalar(input);
+            return {};
+        }
+        if (depth > kMaximumDepth) {
+            return refuse(too_deep_message());
+        }
+        if (items != nullptr) {
+            head(major_type::array, items->length());
+            for (const auto& item : *items) {
+                const auto written = write(item, depth + 1);
+                if (! written) {
+                    return written;
+                }
+            }
+            return {};
+        }
+        head(major_type::map, entries->size());
+        for (const auto& [key, entry] : *entries) {
+            write_text(key);
+            const auto written = write(entry, depth + 1);
+            if (! written) {
+                return written;
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] data finish() const
+    {
+        return data{ _bytes };
+    }
+
+private:
+    static std::unexpected<error> refuse(std::string detail)
+    {
+        return std::unexpected(error{ std::errc::operation_not_supported, std::move(detail) });
+    }
+
+    // A value other than an array or a dictionary.
+    void write_scalar(const value& input)
     {
         if (! input) {
             _bytes.push_back(kNull);
@@ -131,29 +180,12 @@ public:
             if (const auto start = bytes->bytes()) {
                 _bytes.insert(_bytes.end(), *start, *start + bytes->size());
             }
-        } else if (const auto* items = input.get_if<array>()) {
-            head(major_type::array, items->length());
-            for (const auto& item : *items) {
-                write(item);
-            }
-        } else if (const auto* entries = input.get_if<dictionary>()) {
-            head(major_type::map, entries->size());
-            for (const auto& [key, entry] : *entries) {
-                write_text(key);
-                write(entry);
-            }
         } else if (const auto* moment = input.get_if<timestamp>()) {
             head(major_type::tag, kDateTimeStringTag);
             write_text(moment->format(timestamp::format_type::rfc3339));
         }
     }
 
-    [[nodiscard]] data finish() const
-    {
-        return data{ _bytes };
-    }
-
-private:
     // The initial byte and the argument that follows it, in the fewest bytes.
     void head(const major_type type, const std::uint64_t argument)
     {
@@ -389,11 +421,6 @@ private:
             return std::unexpected(start.error());
         }
         return std::string(reinterpret_cast<const char*>(*start), static_cast<std::size_t>(head.argument));
-    }
-
-    static std::string too_deep_message()
-    {
-        return "arrays and maps are nested deeper than " + std::to_string(kMaximumDepth);
     }
 
     static std::string too_many_digits_message(const std::string_view what)
@@ -775,7 +802,10 @@ private:
 std::expected<data, error> serialize(const value& input)
 {
     writer output;
-    output.write(input);
+    const auto written = output.write(input, 1);
+    if (! written) {
+        return std::unexpected(written.error());
+    }
     return output.finish();
 }
 

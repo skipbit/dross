@@ -139,6 +139,32 @@ TEST(cbor_serialize_test, arrays_and_dictionaries_have_a_definite_length)
     EXPECT_EQ(written(entries), "a26161016162820203");
 }
 
+TEST(cbor_serialize_test, nesting_is_written_to_a_depth_of_128)
+{
+    dross::value arrays{ dross::array{} };
+    dross::value maps{ dross::dictionary{} };
+    for (int i = 1; i < 128; ++i) {
+        arrays = dross::array{ arrays };
+        dross::dictionary entry;
+        entry["a"] = maps;
+        maps = entry;
+    }
+    for (const auto& deepest : { arrays, maps }) {
+        const auto written = dross::cbor::serialize(deepest);
+        ASSERT_TRUE(written.has_value());
+        EXPECT_TRUE(dross::cbor::deserialize(*written).has_value());
+    }
+
+    dross::dictionary deeper_maps;
+    deeper_maps["a"] = maps;
+    for (const auto& deeper : { dross::value{ dross::array{ arrays } }, dross::value{ deeper_maps } }) {
+        const auto refused = dross::cbor::serialize(deeper);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
+        EXPECT_EQ(refused.error().detail(), "arrays and maps are nested deeper than 128");
+    }
+}
+
 TEST(cbor_serialize_test, a_timestamp_is_a_date_time_string)
 {
     const auto utc = dross::timestamp::from_string("2013-03-21T20:04:00Z");
