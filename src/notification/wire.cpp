@@ -37,7 +37,7 @@ error malformed(std::string detail)
 
 }  // namespace
 
-std::vector<std::byte> encode(const message& which)
+std::expected<std::vector<std::byte>, error> encode(const message& which)
 {
     array items;
     if (const auto* asked = std::get_if<subscribe>(&which)) {
@@ -49,10 +49,13 @@ std::vector<std::byte> encode(const message& which)
         items = header(kind::notice, sent.name);
         items.append(sent.content);
     }
-    const data bytes = cbor::serialize(value{ std::move(items) });
-    std::vector<std::byte> result(bytes.size());
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        result[i] = static_cast<std::byte>(bytes[i]);
+    const auto bytes = cbor::serialize(value{ std::move(items) });
+    if (! bytes) {
+        return std::unexpected(bytes.error());
+    }
+    std::vector<std::byte> result(bytes->size());
+    for (std::size_t i = 0; i < bytes->size(); ++i) {
+        result[i] = static_cast<std::byte>((*bytes)[i]);
     }
     return result;
 }

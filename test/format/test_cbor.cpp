@@ -20,7 +20,7 @@ namespace {
 // The bytes written for input, as lowercase hexadecimal.
 std::string written(const dross::value& input)
 {
-    const dross::data output = dross::cbor::serialize(input);
+    const dross::data output = dross::cbor::serialize(input).value();
     std::string result;
     if (const auto start = output.bytes()) {
         static constexpr char kDigits[] = "0123456789abcdef";
@@ -187,7 +187,7 @@ std::string refusal(const std::string& hex)
 
 void expect_round_trip(const dross::value& input)
 {
-    const auto back = dross::cbor::deserialize(dross::cbor::serialize(input));
+    const auto back = dross::cbor::deserialize(dross::cbor::serialize(input).value());
     ASSERT_TRUE(back.has_value()) << back.error().message();
     EXPECT_EQ(*back, input);
 }
@@ -243,18 +243,18 @@ TEST(cbor_deserialize_test, a_number_comes_back_with_its_form)
 {
     for (const char* text : { "273.15", "-0.5", "2.0", "0.0", "0.0015", "1844674407370955161.6", "-12345678901234567890.123456789", "1e3", "1e300", "-120.0" }) {
         const dross::number input{ text };
-        const auto back = dross::cbor::deserialize(dross::cbor::serialize(input));
+        const auto back = dross::cbor::deserialize(dross::cbor::serialize(input).value());
         ASSERT_TRUE(back.has_value()) << text;
         const auto* amount = back->get_if<dross::number>();
         ASSERT_NE(amount, nullptr) << text;
         EXPECT_EQ(*amount, input) << text;
         EXPECT_TRUE(amount->is_floating_point()) << text;
     }
-    const auto integer = dross::cbor::deserialize(dross::cbor::serialize(dross::number{ 2 }));
+    const auto integer = dross::cbor::deserialize(dross::cbor::serialize(dross::number{ 2 }).value());
     ASSERT_TRUE(integer.has_value());
     EXPECT_FALSE(integer->get_if<dross::number>()->is_floating_point());
 
-    const auto nan = dross::cbor::deserialize(dross::cbor::serialize(dross::number{ "NaN" }));
+    const auto nan = dross::cbor::deserialize(dross::cbor::serialize(dross::number{ "NaN" }).value());
     ASSERT_TRUE(nan.has_value());
     EXPECT_TRUE(nan->get_if<dross::number>()->is_nan());
 }
@@ -264,7 +264,7 @@ TEST(cbor_deserialize_test, a_timestamp_comes_back_with_its_offset_and_nanosecon
     for (const char* text : { "2024-01-21T15:30:00.123456789+09:00", "0000-01-01T00:00:00-23:59", "9999-12-31T23:59:59.999999999Z" }) {
         const auto input = dross::timestamp::from_string(text);
         ASSERT_TRUE(input.has_value()) << text;
-        const auto back = dross::cbor::deserialize(dross::cbor::serialize(*input));
+        const auto back = dross::cbor::deserialize(dross::cbor::serialize(*input).value());
         ASSERT_TRUE(back.has_value()) << text;
         const auto* moment = back->get_if<dross::timestamp>();
         ASSERT_NE(moment, nullptr) << text;
@@ -395,7 +395,7 @@ TEST(cbor_deserialize_test, a_number_made_beyond_4096_digits_is_written_but_refu
     // 4090 digits before the decimal point and 10 after: 4100 in all.
     const dross::number long_fraction{ std::string(4090, '7') + "." + std::string(10, '3') };
     ASSERT_FALSE(long_fraction.is_nan());
-    const auto refused = dross::cbor::deserialize(dross::cbor::serialize(long_fraction));
+    const auto refused = dross::cbor::deserialize(dross::cbor::serialize(long_fraction).value());
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error().detail(), "byte 4: a bignum has more than 4096 digits");
 
@@ -403,7 +403,7 @@ TEST(cbor_deserialize_test, a_number_made_beyond_4096_digits_is_written_but_refu
     const dross::number product = wide * wide;
     ASSERT_FALSE(product.is_nan());
     ASSERT_EQ(static_cast<std::string>(product).size(), 6000U);
-    const auto back = dross::cbor::deserialize(dross::cbor::serialize(product));
+    const auto back = dross::cbor::deserialize(dross::cbor::serialize(product).value());
     ASSERT_FALSE(back.has_value());
     EXPECT_EQ(back.error().detail(), "byte 1: a bignum has more than 4096 digits");
 }

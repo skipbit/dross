@@ -772,7 +772,7 @@ private:
 
 }  // namespace
 
-data serialize(const value& input)
+std::expected<data, error> serialize(const value& input)
 {
     writer output;
     output.write(input);

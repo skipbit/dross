@@ -43,7 +43,7 @@ namespace dross::cbor {
  * last, or with more than 4096 digits after the decimal point, as arithmetic
  * can make, is written, but deserialize() refuses it.
  */
-DROSS_CBOR_HIDDEN data serialize(const value& input);
+DROSS_CBOR_HIDDEN std::expected<data, error> serialize(const value& input);
 
 /**
  * @brief Read one CBOR data item as a value.

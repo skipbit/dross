@@ -16,14 +16,14 @@ namespace {
 
 dross::wire::message round_trip(const dross::wire::message& sent)
 {
-    const auto back = dross::wire::decode(dross::wire::encode(sent));
+    const auto back = dross::wire::decode(dross::wire::encode(sent).value());
     EXPECT_TRUE(back.has_value());
     return back.value_or(dross::wire::unsubscribe{ "not read" });
 }
 
 std::vector<std::byte> bytes_of(const dross::value& written)
 {
-    const dross::data bytes = dross::cbor::serialize(written);
+    const dross::data bytes = dross::cbor::serialize(written).value();
     std::vector<std::byte> result;
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         result.push_back(static_cast<std::byte>(bytes[i]));

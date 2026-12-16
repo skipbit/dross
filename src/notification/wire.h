@@ -41,7 +41,7 @@ struct notice final {
 
 using message = std::variant<subscribe, unsubscribe, notice>;
 
-DROSS_WIRE_HIDDEN std::vector<std::byte> encode(const message& which);
+DROSS_WIRE_HIDDEN std::expected<std::vector<std::byte>, error> encode(const message& which);
 
 // Fails with std::errc::invalid_argument for bytes that are not one
 // message.
