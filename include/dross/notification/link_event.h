@@ -2,19 +2,20 @@
 
 #include "dross/type/error.h"
 
+#include <cstdint>
 #include <string>
 
 namespace dross {
 
 /**
  * @brief What happened to a listener's link to a broadcaster in another
- * process, as dross::listener::link carries it.
+ * process, as dross::listener::kLink carries it.
  */
 struct link_event final {
     /**
      * @brief The kinds of event.
      */
-    enum class kind {
+    enum class kind : std::uint8_t {
         connected,      ///< The listener reached the broadcaster, and has asked for what it subscribes to
         disconnected,   ///< The connection ended; the listener connects again
         type_mismatch,  ///< A value came that the subscriber's type could not be made from

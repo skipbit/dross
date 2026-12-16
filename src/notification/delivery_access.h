@@ -11,7 +11,7 @@ class delivery_access final {
 public:
     // Where which runs a function for a subscription made on the calling
     // thread: queued() without a loop names the calling thread's.
-    static delivery_target resolve(const delivery& which);
+    [[nodiscard]] static delivery_target resolve(const delivery& which);
 };
 
 }  // namespace dross

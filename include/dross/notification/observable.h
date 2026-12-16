@@ -30,6 +30,10 @@ concept observer_type = std::copy_constructible<std::decay_t<F>>
  * Only observable uses it.
  */
 class observable_core final {
+public:
+    observable_core(const observable_core& other) = delete;
+    observable_core& operator=(const observable_core& other) = delete;
+
 private:
     template <std::equality_comparable T>
     friend class observable;
@@ -48,22 +52,19 @@ private:
     observable_core& operator=(observable_core&& other) noexcept;
     ~observable_core();
 
-    observable_core(const observable_core& other) = delete;
-    observable_core& operator=(const observable_core& other) = delete;
-
     // The value, which only the owner may read; stops the program otherwise.
-    const void* get() const;
+    [[nodiscard]] const void* get() const;
 
     // Reflects value here on the owner's thread, and posts it to the owner's
     // run loop from any other thread.
-    bool set(std::shared_ptr<const void> value) const;
+    [[nodiscard]] bool set(std::shared_ptr<const void> value) const;
 
-    subscription when_changed(function_type function, const delivery& how) const;
+    [[nodiscard]] subscription when_changed(function_type function, const delivery& how) const;
 
     // set() for a proxy, which reaches the value through which.
-    static bool set(const std::weak_ptr<storage>& which, std::shared_ptr<const void> value);
+    [[nodiscard]] static bool set(const std::weak_ptr<storage>& which, std::shared_ptr<const void> value);
 
-    std::weak_ptr<storage> weaken() const noexcept;
+    [[nodiscard]] std::weak_ptr<storage> weaken() const noexcept;
 
     std::shared_ptr<storage> _store;
 };
@@ -85,7 +86,7 @@ private:
  *     bool fade_out_on(dross::operation_queue& workers)
  *     {
  *         auto volume = _volume.make_proxy();
- *         return workers.enqueue([volume] { volume.set(0); }).has_value();
+ *         return workers.enqueue([volume] { std::ignore = volume.set(0); }).has_value();
  *     }
  *
  * private:
@@ -192,7 +193,7 @@ public:
          * @return false when the observable has gone or its owner's thread
          * has ended
          */
-        bool set(T value) const
+        [[nodiscard]] bool set(T value) const
         {
             return observable_core::set(_target, std::make_shared<const T>(std::move(value)));
         }
@@ -243,7 +244,7 @@ public:
      * Called from any other thread, or on a moved-from observable, it stops
      * the program; see Misuse.
      */
-    const T& get() const
+    [[nodiscard]] const T& get() const
     {
         return *static_cast<const T*>(_core.get());
     }
@@ -254,7 +255,7 @@ public:
      * @param value The new value
      * @return false when the owner's thread has ended
      */
-    bool set(T value) const
+    [[nodiscard]] bool set(T value) const
     {
         return _core.set(std::make_shared<const T>(std::move(value)));
     }
@@ -288,7 +289,7 @@ public:
      * @brief Make a handle that sets the value from any thread.
      * @return A proxy for this observable
      */
-    proxy make_proxy() const
+    [[nodiscard]] proxy make_proxy() const
     {
         return proxy{ _core.weaken() };
     }

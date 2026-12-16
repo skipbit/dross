@@ -31,7 +31,7 @@ namespace dross {
 // A broadcaster in another process, as a listener here hears it: it keeps
 // the subscribers here, tells that broadcaster the names they want, and
 // hands each value it sends to them, made back into their type. What
-// happens to the connection goes to the subscribers of listener::link.
+// happens to the connection goes to the subscribers of listener::kLink.
 class DROSS_REMOTE_BROADCASTER_HIDDEN remote_broadcaster final : public connector_events {
 public:
     using registry = broadcaster_access::storage_type;
@@ -42,7 +42,7 @@ public:
 
     // Starts connecting to the broadcaster through part, or says why the
     // connector's thread did not start.
-    static std::expected<std::shared_ptr<remote_broadcaster>, error> connect(std::shared_ptr<ipc::message_connector> part);
+    [[nodiscard]] static std::expected<std::shared_ptr<remote_broadcaster>, error> connect(std::shared_ptr<ipc::message_connector> part);
 
     ~remote_broadcaster() override;
 
@@ -51,13 +51,13 @@ public:
     remote_broadcaster(remote_broadcaster&& other) = delete;
     remote_broadcaster& operator=(remote_broadcaster&& other) = delete;
 
-    // Where listener::link is reported, which is not asked of the
+    // Where listener::kLink is reported, which is not asked of the
     // broadcaster.
-    static topic_address link_address() noexcept;
-    static bool is_link(const topic_address& where) noexcept;
+    [[nodiscard]] static topic_address link_address() noexcept;
+    [[nodiscard]] static bool is_link(const topic_address& where) noexcept;
 
     // The subscribers here, which a listener prunes from once this is gone.
-    std::weak_ptr<registry> subscribers() const noexcept;
+    [[nodiscard]] std::weak_ptr<registry> subscribers() const noexcept;
 
     // Adds which as a subscriber of name, of the type read makes, and asks
     // the broadcaster for name; or removes one that went.

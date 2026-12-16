@@ -80,6 +80,13 @@ TEST(wire, an_unknown_kind_is_refused)
     EXPECT_FALSE(dross::wire::decode(bytes_of(dross::value{ dross::array{ item(9), item("x") } })).has_value());
 }
 
+TEST(wire, a_kind_beyond_eight_bits_is_refused)
+{
+    EXPECT_FALSE(dross::wire::decode(bytes_of(dross::value{ dross::array{ item(257), item("x") } })).has_value());
+    EXPECT_FALSE(dross::wire::decode(bytes_of(dross::value{ dross::array{ item(258), item("x") } })).has_value());
+    EXPECT_FALSE(dross::wire::decode(bytes_of(dross::value{ dross::array{ item(-255), item("x") } })).has_value());
+}
+
 TEST(wire, a_name_that_is_not_a_string_is_refused)
 {
     EXPECT_FALSE(dross::wire::decode(bytes_of(dross::value{ dross::array{ item(1), item(2) } })).has_value());

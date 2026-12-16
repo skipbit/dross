@@ -1,13 +1,24 @@
 #include "notification/remote_broadcaster.h"
 
+#include "dross/ipc/message_connector.h"
+#include "dross/notification/link_event.h"
 #include "dross/notification/listener.h"
+#include "dross/type/error.h"
+#include "notification/connector.h"
 #include "notification/notification_access.h"
+#include "notification/topic_address.h"
 #include "notification/wire.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <string_view>
 #include <system_error>
+#include <typeinfo>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace dross {
 
@@ -30,7 +41,7 @@ remote_broadcaster::~remote_broadcaster() = default;
 
 topic_address remote_broadcaster::link_address() noexcept
 {
-    return topic_address::of(listener::link.name(), typeid(link_event));
+    return topic_address::of(listener::kLink.name(), typeid(link_event));
 }
 
 bool remote_broadcaster::is_link(const topic_address& where) noexcept

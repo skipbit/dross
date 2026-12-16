@@ -17,6 +17,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -669,7 +670,7 @@ void tell_after_the_end()
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
     ASSERT_TRUE(link.start().has_value());
-    (void)above->wait_for([] {
+    std::ignore = above->wait_for([] {
         return false;
     });
 }
@@ -684,7 +685,7 @@ void connect_to_nothing()
     auto above = std::make_shared<told>();
     dross::connector link{ part, above };
     ASSERT_TRUE(link.start().has_value());
-    (void)above->wait_for([] {
+    std::ignore = above->wait_for([] {
         return false;
     });
 }

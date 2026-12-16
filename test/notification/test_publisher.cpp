@@ -12,6 +12,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -263,7 +264,7 @@ TEST(publisher_test, channels_told_from_many_threads_at_once_are_each_kept)
         });
     }
     for (int round = 0; round < 100; ++round) {
-        (void)out.wanted("b");
+        std::ignore = out.wanted("b");
     }
     for (auto& part : parts) {
         part.join();
@@ -342,7 +343,7 @@ TEST(publisher_test, an_acceptor_told_after_it_stopped_stops_the_program)
     ASSERT_TRUE(made.has_value());
     const auto first = place.events;
     first->stopped(dross::error{ std::errc::io_error });
-    EXPECT_DEATH((void)first->accepted(std::make_shared<kept_channel>()), "message_acceptor_events::accepted: called after stopped");
+    EXPECT_DEATH(std::ignore = first->accepted(std::make_shared<kept_channel>()), "message_acceptor_events::accepted: called after stopped");
 }
 
 TEST(publisher_test, a_channel_told_after_it_closed_stops_the_program)

@@ -80,7 +80,7 @@ public:
      * handed to the function. One already queued can still call it, as the
      * delivery's doc comment says; reset() keeps those from calling it too.
      */
-    bool active() const;
+    [[nodiscard]] bool active() const;
 
 private:
     class storage;

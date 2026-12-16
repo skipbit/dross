@@ -1,6 +1,9 @@
 #include "notification/subscriber_table.h"
 
+#include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace dross {
 

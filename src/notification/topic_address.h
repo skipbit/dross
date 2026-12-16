@@ -15,7 +15,7 @@ struct topic_address final {
     // in another source file can share. Null for any other type.
     const std::type_info* identity;
 
-    static topic_address of(std::string_view name, const std::type_info& type) noexcept;
+    [[nodiscard]] static topic_address of(std::string_view name, const std::type_info& type) noexcept;
 };
 
 }  // namespace dross

@@ -23,7 +23,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # container sees. The ipc pattern takes src/ipc/grpc/ too.
 linted_sources() {
   git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp' \
-    'src/ipc/*.cpp'
+    'src/ipc/*.cpp' 'src/notification/*.cpp'
 }
 
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then

@@ -73,7 +73,7 @@ public:
      * @brief Get the name.
      * @return The name the topic was made with
      */
-    constexpr std::string_view name() const noexcept
+    [[nodiscard]] constexpr std::string_view name() const noexcept
     {
         return _name;
     }
@@ -81,7 +81,7 @@ public:
 private:
     // Topics are told apart by name and this together. Evaluated in the
     // caller's code, so the same type matches across shared libraries.
-    static const std::type_info& type() noexcept
+    [[nodiscard]] static const std::type_info& type() noexcept
     {
         return typeid(T);
     }

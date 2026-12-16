@@ -10,6 +10,7 @@
 #include "dross/type/value_traits.h"
 
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -27,7 +28,7 @@ namespace dross {
  * Subscribers that chose any other delivery are queued the same way either
  * way.
  */
-enum class notify_timing {
+enum class notify_timing : std::uint8_t {
     immediate,  ///< Inside notify(), on the sending thread, before it returns
     deferred,   ///< On the sending thread's run loop, once notify() has returned
 };
@@ -137,7 +138,7 @@ struct notify_options final {
  *   does not reach it, and is not kept
  * - Between processes a topic is told apart by its name alone. A listener
  *   that cannot turn the value back into its own type says so on
- *   dross::listener::link
+ *   dross::listener::kLink
  * - A notification larger than the place carries is not sent to other
  *   processes, while listeners in this process still get it. A listener
  *   that falls further behind than the place lets wait is disconnected, and
@@ -166,7 +167,7 @@ struct notify_options final {
  * - Topic types are told apart through typeid, so code that sends or
  *   subscribes is compiled with run-time type information
  */
-class broadcaster final {
+class broadcaster final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a broadcaster that sends within this process.
@@ -244,7 +245,7 @@ private:
     using listen_function = std::function<std::expected<std::unique_ptr<ipc::message_acceptor>, error>(std::shared_ptr<ipc::message_acceptor_events>)>;
 
     // create() with a place, past the type of the place.
-    static std::expected<broadcaster, error> publish(listen_function listen);
+    [[nodiscard]] static std::expected<broadcaster, error> publish(listen_function listen);
 
     // Turns the value notify() made into a dross::value; null for a type
     // without dross::value_traits.

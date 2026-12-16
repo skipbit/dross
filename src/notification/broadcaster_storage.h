@@ -39,9 +39,14 @@ public:
 
     ~storage();
 
+    storage(const storage& other) = delete;
+    storage& operator=(const storage& other) = delete;
+    storage(storage&& other) = delete;
+    storage& operator=(storage&& other) = delete;
+
     // What faces other processes; null for a broadcaster that is not
     // published.
-    publisher* outside() const noexcept;
+    [[nodiscard]] publisher* outside() const noexcept;
 
     // Adds which to the subscribers of the topic at where, and drops those of
     // that topic that have ended.
@@ -49,7 +54,7 @@ public:
 
     // The subscribers of that topic as they are now, which later changes do
     // not touch. Empty when there are none.
-    std::shared_ptr<const receivers> subscribers(const topic_address& where) const;
+    [[nodiscard]] std::shared_ptr<const receivers> subscribers(const topic_address& where) const;
 
     // Drops the subscribers of that topic that have ended.
     void prune(const topic_address& where);
@@ -62,7 +67,9 @@ private:
         std::string type;
         const std::type_info* identity;
 
-        topic_address view() const noexcept;
+        [[nodiscard]] topic_address view() const noexcept;
+        // Implicit, so address_hash and address_equal take an address as
+        // the topic_address it names.
         operator topic_address() const noexcept;
     };
 

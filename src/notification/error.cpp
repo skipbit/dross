@@ -9,20 +9,22 @@ namespace {
 
 class notification_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dross.notification";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
-        switch (static_cast<notification_errc>(value)) {
-        case notification_errc::empty_function:
+        // Converting first would cut value to the 8 bits of notification_errc.
+        switch (value) {
+        case static_cast<int>(notification_errc::empty_function):
             return "subscriber function is empty";
-        case notification_errc::type_not_convertible:
+        case static_cast<int>(notification_errc::type_not_convertible):
             return "type has no dross::value_traits to cross between processes";
+        default:
+            return "unknown notification error";
         }
-        return "unknown notification error";
     }
 };
 
@@ -30,8 +32,8 @@ public:
 
 const std::error_category& notification_category() noexcept
 {
-    static const notification_category_type the_category;
-    return the_category;
+    static const notification_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(notification_errc e) noexcept

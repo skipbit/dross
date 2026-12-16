@@ -139,8 +139,8 @@ TEST(observable_test, a_direct_function_is_called_on_each_change_with_the_value_
         calls.add(now);
     }, dross::delivery::direct());
 
-    volume.set(60);
-    volume.set(70);
+    std::ignore = volume.set(60);
+    std::ignore = volume.set(70);
 
     EXPECT_EQ(calls.values(), (std::vector<int>{ 60, 70 }));
     EXPECT_EQ(calls.threads(), (std::vector<std::thread::id>{ std::this_thread::get_id(), std::this_thread::get_id() }));
@@ -154,8 +154,8 @@ TEST(observable_test, a_function_of_two_values_is_given_the_value_before_and_aft
         calls.add(before, now);
     }, dross::delivery::direct());
 
-    volume.set(60);
-    volume.set(70);
+    std::ignore = volume.set(60);
+    std::ignore = volume.set(70);
 
     EXPECT_EQ(calls.changes(), (std::vector<change>{ { 50, 60 }, { 60, 70 } }));
 }
@@ -185,8 +185,8 @@ TEST(observable_test, setting_an_equal_value_changes_nothing_and_calls_nothing)
     }, dross::delivery::direct());
 
     EXPECT_TRUE(name.set("first"));
-    name.set("second");
-    name.set("second");
+    std::ignore = name.set("second");
+    std::ignore = name.set("second");
 
     EXPECT_EQ(seen, (std::vector<std::string>{ "second" }));
 }
@@ -200,7 +200,7 @@ TEST(observable_test, a_queued_function_runs_on_the_loop_and_never_inside_set)
         calls.add(now);
     }, dross::delivery::queued());
 
-    volume.set(60);
+    std::ignore = volume.set(60);
     EXPECT_TRUE(calls.values().empty());
     dross::runloop::current().run_pending();
 
@@ -216,9 +216,9 @@ TEST(observable_test, a_queued_function_is_given_the_latest_change_and_skips_tho
         calls.add(before, now);
     }, dross::delivery::queued());
 
-    volume.set(2);
-    volume.set(3);
-    volume.set(4);
+    std::ignore = volume.set(2);
+    std::ignore = volume.set(3);
+    std::ignore = volume.set(4);
     dross::runloop::current().run_pending();
 
     EXPECT_EQ(calls.changes(), (std::vector<change>{ { 3, 4 } }));
@@ -233,9 +233,9 @@ TEST(observable_test, a_change_after_a_queued_call_has_run_is_queued_again)
         calls.add(now);
     }, dross::delivery::queued());
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     dross::runloop::current().run_pending();
-    volume.set(3);
+    std::ignore = volume.set(3);
     dross::runloop::current().run_pending();
 
     EXPECT_EQ(calls.values(), (std::vector<int>{ 2, 3 }));
@@ -252,7 +252,7 @@ TEST(observable_test, a_function_on_a_queue_runs_on_one_of_its_workers)
         called->set();
     }, dross::delivery::on(workers));
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     ASSERT_TRUE(called->wait());
 
     EXPECT_EQ(calls.values(), (std::vector<int>{ 2 }));
@@ -269,7 +269,7 @@ TEST(observable_test, a_change_made_inside_a_direct_function_reaches_every_funct
     auto first = volume.when_changed([&](const int& before, const int& now) {
         seen.push_back("first " + std::to_string(before) + "->" + std::to_string(now));
         if (now == 2) {
-            volume.set(3);
+            std::ignore = volume.set(3);
             read_back.push_back(volume.get());
         }
     }, dross::delivery::direct());
@@ -281,7 +281,7 @@ TEST(observable_test, a_change_made_inside_a_direct_function_reaches_every_funct
         queued.add(before, now);
     }, dross::delivery::queued());
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     dross::runloop::current().run_pending();
 
     EXPECT_EQ(seen, (std::vector<std::string>{ "first 1->2", "second 1->2", "first 2->3", "second 2->3" }));
@@ -298,7 +298,7 @@ TEST(observable_test, an_empty_function_gives_a_subscription_never_called_and_no
 
     auto from_pointer = volume.when_changed(null_function, dross::delivery::direct());
     auto from_function = volume.when_changed(empty, dross::delivery::direct());
-    volume.set(2);
+    std::ignore = volume.set(2);
 
     EXPECT_FALSE(from_pointer.active());
     EXPECT_FALSE(from_function.active());
@@ -317,11 +317,11 @@ TEST(observable_test, reset_stops_the_calls)
         calls.add(now);
     }, dross::delivery::queued());
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     EXPECT_TRUE(direct.active());
     direct.reset();
     queued.reset();
-    volume.set(3);
+    std::ignore = volume.set(3);
     dross::runloop::current().run_pending();
 
     EXPECT_EQ(calls.values(), (std::vector<int>{ 2 }));
@@ -355,8 +355,8 @@ TEST(observable_test, subscribing_and_resetting_inside_a_function_is_allowed)
         }
     }, dross::delivery::direct());
 
-    volume.set(2);
-    volume.set(3);
+    std::ignore = volume.set(2);
+    std::ignore = volume.set(3);
 
     EXPECT_FALSE(outer.active());
     EXPECT_EQ(calls.values(), (std::vector<int>{ 3 }));
@@ -383,7 +383,7 @@ TEST(observable_test, subscribing_and_resetting_inside_a_function_does_not_stop_
     bystander = volume.when_changed([](const int&) {
     }, dross::delivery::direct());
 
-    volume.set(2);
+    std::ignore = volume.set(2);
 
     EXPECT_EQ(calls.values(), (std::vector<int>{ 2 }));
 }
@@ -395,17 +395,17 @@ TEST(observable_test, a_function_subscribed_inside_another_is_not_given_a_change
     dross::subscription later;
     auto first = volume.when_changed([&](const int& now) {
         if (now == 2) {
-            volume.set(3);
+            std::ignore = volume.set(3);
             later = volume.when_changed([&calls](const int& before, const int& after) {
                 calls.add(before, after);
             }, dross::delivery::direct());
         }
     }, dross::delivery::direct());
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     EXPECT_TRUE(calls.changes().empty());
     EXPECT_EQ(volume.get(), 3);
-    volume.set(4);
+    std::ignore = volume.set(4);
 
     EXPECT_EQ(calls.changes(), (std::vector<change>{ { 3, 4 } }));
 }
@@ -443,7 +443,7 @@ TEST(observable_test, sets_from_one_thread_take_effect_in_the_order_they_were_po
 
     run_elsewhere([proxy = volume.make_proxy()]() {
         for (int each = 1; each <= 5; ++each) {
-            proxy.set(each);
+            std::ignore = proxy.set(each);
         }
     });
     dross::runloop::current().run_pending();
@@ -470,7 +470,7 @@ TEST(observable_test, a_function_subscribed_from_another_thread_runs_where_its_d
         }, dross::delivery::queued());
     }));
 
-    volume.set(2);
+    std::ignore = volume.set(2);
     ASSERT_TRUE(run_on(watcher, []() {
     }));
 
@@ -566,8 +566,8 @@ TEST(observable_test, moving_keeps_the_owner_and_the_subscriptions)
     auto proxy = first.make_proxy();
 
     dross::observable<int> second{ std::move(first) };
-    second.set(2);
-    proxy.set(3);
+    std::ignore = second.set(2);
+    std::ignore = proxy.set(3);
 
     EXPECT_EQ(second.get(), 3);
     EXPECT_EQ(calls.values(), (std::vector<int>{ 2, 3 }));
@@ -611,7 +611,7 @@ TEST(observable_test, a_direct_function_that_lets_an_exception_out_stops_the_pro
             auto token = volume.when_changed([](const int&) {
                 throw std::runtime_error{ "from the function" };
             }, dross::delivery::direct());
-            volume.set(2);
+            std::ignore = volume.set(2);
         },
         "dross: subscription: a subscriber's function let an exception out: from the function");
 }

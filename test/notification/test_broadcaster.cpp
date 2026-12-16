@@ -451,6 +451,14 @@ TEST(broadcaster_test, the_error_category_is_named_and_describes_its_values)
     EXPECT_FALSE(code.message().empty());
 }
 
+TEST(broadcaster_test, a_code_outside_the_error_enumeration_is_unknown)
+{
+    EXPECT_EQ(dross::notification_category().message(0), "unknown notification error");
+    EXPECT_EQ(dross::notification_category().message(3), "unknown notification error");
+    EXPECT_EQ(dross::notification_category().message(257), "unknown notification error");
+    EXPECT_EQ(dross::notification_category().message(-255), "unknown notification error");
+}
+
 TEST(broadcaster_test, a_direct_subscriber_that_lets_an_exception_out_stops_the_program)
 {
     GTEST_FLAG_SET(death_test_style, "threadsafe");

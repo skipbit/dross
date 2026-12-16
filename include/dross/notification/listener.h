@@ -116,7 +116,7 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  *         return 1;
  *     }
  *
- *     auto watched = ears->subscribe(dross::listener::link, report, dross::delivery::queued());
+ *     auto watched = ears->subscribe(dross::listener::kLink, report, dross::delivery::queued());
  *     auto subscribed = ears->subscribe(kTrack, show, dross::delivery::queued());
  *     if (! watched || ! subscribed) {
  *         return 1;
@@ -125,7 +125,7 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  * }
  * @endcode
  */
-class listener final {
+class listener final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
     /**
      * @brief Make a listener that hears source, in this process.
@@ -153,7 +153,7 @@ public:
      * happens to its connection. A subscriber hears only what happens after
      * it subscribes, so a connection made before is not reported to it.
      */
-    static constexpr topic<link_event> link{ "dross.listener.link" };
+    static constexpr topic<link_event> kLink{ "dross.listener.link" };
 
     /**
      * @brief Copy constructor, giving another handle to the same listener.
@@ -205,7 +205,7 @@ private:
     explicit listener(std::shared_ptr<storage> store) noexcept;
 
     // create() with a place, past the type of the place.
-    static std::expected<listener, error> connect(std::shared_ptr<ipc::message_connector> part);
+    [[nodiscard]] static std::expected<listener, error> connect(std::shared_ptr<ipc::message_connector> part);
 
     // A std::function of any signature. A class derived from one is not,
     // since std::function never takes such a class as empty either.

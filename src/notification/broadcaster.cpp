@@ -1,5 +1,7 @@
 #include "dross/notification/broadcaster.h"
 
+#include "dross/notification/notification.h"
+#include "dross/type/error.h"
 #include "notification/broadcaster_access.h"
 #include "notification/broadcaster_storage.h"
 #include "notification/notification_storage.h"
@@ -13,6 +15,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <typeinfo>
 #include <utility>
 
@@ -32,7 +35,7 @@ std::size_t broadcaster::storage::address_hash::operator()(const topic_address& 
 {
     const std::size_t name = std::hash<std::string_view>{}(which.name);
     const std::size_t type = std::hash<std::string_view>{}(which.type) ^ std::hash<const std::type_info*>{}(which.identity);
-    return name ^ (type + static_cast<std::size_t>(0x9e3779b97f4a7c15ULL) + (name << 6) + (name >> 2));
+    return name ^ (type + static_cast<std::size_t>(0x9e3779b97f4a7c15ULL) + (name << 6U) + (name >> 2U));
 }
 
 bool broadcaster::storage::address_equal::operator()(const topic_address& lhs, const topic_address& rhs) const noexcept
@@ -151,7 +154,7 @@ notification broadcaster::notify_any(std::string_view name,
 {
     publisher* const outside = _store->outside();
     if ((outside != nullptr) && (write == nullptr)) {
-        std::fputs("dross: broadcaster::notify: a published broadcaster sends a type without dross::value_traits\n", stderr);
+        std::ignore = std::fputs("dross: broadcaster::notify: a published broadcaster sends a type without dross::value_traits\n", stderr);
         std::abort();
     }
     const auto where = topic_address::of(name, type);

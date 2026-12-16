@@ -30,7 +30,7 @@ public:
     // Starts listening at a place with the events given.
     using listen_function = std::function<std::expected<std::unique_ptr<ipc::message_acceptor>, error>(std::shared_ptr<ipc::message_acceptor_events>)>;
 
-    static std::expected<std::unique_ptr<publisher>, error> listen(listen_function listen);
+    [[nodiscard]] static std::expected<std::unique_ptr<publisher>, error> listen(listen_function listen);
 
     // Stops listening, and returns once nothing more is called from it.
     ~publisher();
@@ -41,7 +41,7 @@ public:
     publisher& operator=(publisher&& other) = delete;
 
     // Whether a listener subscribed to name.
-    bool wanted(std::string_view name) const;
+    [[nodiscard]] bool wanted(std::string_view name) const;
 
     // Sends content on name to each listener subscribed to it.
     void send(std::string_view name, const value& content);

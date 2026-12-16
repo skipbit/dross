@@ -1,6 +1,9 @@
 #include "notification/publisher.h"
 
+#include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
+#include "dross/type/error.h"
+#include "dross/type/value.h"
 #include "ipc/part_calls.h"
 #include "notification/subscriber_table.h"
 #include "notification/wire.h"
@@ -9,6 +12,8 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -24,7 +29,7 @@ public:
     {
     }
 
-    std::expected<void, error> start()
+    [[nodiscard]] std::expected<void, error> start()
     {
         auto made = _listen(std::make_shared<listening>(shared_from_this()));
         if (! made) {
@@ -57,7 +62,7 @@ public:
         }
     }
 
-    bool wanted(const std::string_view name) const
+    [[nodiscard]] bool wanted(const std::string_view name) const
     {
         const std::lock_guard guard{ _lock };
         return _subscribers.wanted(name);
@@ -78,11 +83,11 @@ public:
         // connection stays; a channel whose queue overflows is closed by
         // the part, and its listener connects again.
         for (const auto& channel : receivers) {
-            (void)channel->send(bytes);
+            std::ignore = channel->send(bytes);
         }
     }
 
-    std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel)
+    [[nodiscard]] std::shared_ptr<ipc::message_channel_events> accepted(const std::shared_ptr<ipc::message_channel>& channel)
     {
         {
             const std::lock_guard guard{ _lock };
@@ -145,11 +150,11 @@ private:
         {
         }
 
-        std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel) override
+        [[nodiscard]] std::shared_ptr<ipc::message_channel_events> accepted(std::shared_ptr<ipc::message_channel> channel) override
         {
             const auto self = shared_from_this();
             const auto call = _calls.any("accepted");
-            return _above->accepted(std::move(channel));
+            return _above->accepted(channel);
         }
 
         void stopped(error) override

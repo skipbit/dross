@@ -1,5 +1,7 @@
 #include "dross/notification/observable.h"
 
+#include "dross/notification/delivery.h"
+#include "dross/notification/subscription.h"
 #include "dross/thread/runloop.h"
 #include "notification/delivery_access.h"
 #include "notification/notification_access.h"
@@ -11,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -76,13 +79,13 @@ public:
     {
     }
 
-    bool owned_here() const
+    [[nodiscard]] bool owned_here() const
     {
         return (runloop::current() == _owner);
     }
 
     // Owner's thread only.
-    const void* value() const noexcept
+    [[nodiscard]] const void* value() const noexcept
     {
         return _value.get();
     }
@@ -91,7 +94,7 @@ public:
     // otherwise from a task posted to the owner's loop. A task that runs
     // after the observable has gone does nothing. Returns false when the
     // loop does not accept the task.
-    bool set(value_pointer value)
+    [[nodiscard]] bool set(value_pointer value)
     {
         if (owned_here()) {
             apply(std::move(value));
@@ -153,11 +156,19 @@ private:
         // next change is handed on again.
         struct finish final {
             storage& self;
+            explicit finish(storage& owner)
+                : self{ owner }
+            {
+            }
             ~finish()
             {
                 self._changes.clear();
                 self._handing_on = false;
             }
+            finish(const finish& other) = delete;
+            finish& operator=(const finish& other) = delete;
+            finish(finish&& other) = delete;
+            finish& operator=(finish&& other) = delete;
         } const guard{ *this };
 
         while (! _changes.empty()) {
@@ -179,12 +190,12 @@ private:
         try {
             each.subscriber->deliver(nullptr, _sent, false);
         } catch (...) {
-            (void)each.waiting->take();
+            std::ignore = each.waiting->take();
             throw;
         }
     }
 
-    std::shared_ptr<const watchers> snapshot() const
+    [[nodiscard]] std::shared_ptr<const watchers> snapshot() const
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         return _watchers;
@@ -243,11 +254,11 @@ observable_core::~observable_core() = default;
 const void* observable_core::get() const
 {
     if (! _store) {
-        std::fputs("dross: observable::get: called on an observable that has been moved from\n", stderr);
+        std::ignore = std::fputs("dross: observable::get: called on an observable that has been moved from\n", stderr);
         std::abort();
     }
     if (! _store->owned_here()) {
-        std::fputs("dross: observable::get: called from a thread that does not own the observable\n", stderr);
+        std::ignore = std::fputs("dross: observable::get: called from a thread that does not own the observable\n", stderr);
         std::abort();
     }
     return _store->value();

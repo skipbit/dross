@@ -47,11 +47,11 @@ public:
     // already running is not waited for.
     void end() noexcept;
 
-    bool ended() const noexcept;
+    [[nodiscard]] bool ended() const noexcept;
 
     // False once the function can never be called again: the subscription
     // has ended, its target no longer takes work, or its source has gone.
-    bool active() const;
+    [[nodiscard]] bool active() const;
 
 private:
     // The queued form of deliver(): a task that holds value until it runs.
