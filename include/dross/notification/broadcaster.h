@@ -139,10 +139,12 @@ struct notify_options final {
  * - Between processes a topic is told apart by its name alone. A listener
  *   that cannot turn the value back into its own type says so on
  *   dross::listener::kLink
- * - A notification larger than the place carries is not sent to other
- *   processes, while listeners in this process still get it. A listener
- *   that falls further behind than the place lets wait is disconnected, and
- *   connects again
+ * - A notification larger than the place carries, or whose value nests
+ *   arrays and dictionaries more than 127 deep or holds a number of more
+ *   than 4096 digits from its first nonzero digit to its last, or after the
+ *   decimal point, is not sent to other processes, while listeners in this
+ *   process still get it. A listener that falls further behind than the
+ *   place lets wait is disconnected, and connects again
  * - When what listens stops on a failure of its own, the place is listened
  *   at once more
  * - Nothing tells the sender that a listener connected, went or fell

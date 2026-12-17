@@ -1,5 +1,6 @@
 #include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
+#include "dross/type/array.h"
 #include "dross/type/value.h"
 #include "notification/publisher.h"
 #include "notification/wire.h"
@@ -79,12 +80,12 @@ public:
 
 bytes subscribe(const std::string& name)
 {
-    return dross::wire::encode(dross::wire::subscribe{ name });
+    return dross::wire::encode(dross::wire::subscribe{ name }).value();
 }
 
 bytes unsubscribe(const std::string& name)
 {
-    return dross::wire::encode(dross::wire::unsubscribe{ name });
+    return dross::wire::encode(dross::wire::unsubscribe{ name }).value();
 }
 
 TEST(publisher_test, a_name_is_wanted_once_a_channel_subscribes_and_until_it_closes)
@@ -119,12 +120,35 @@ TEST(publisher_test, a_notification_goes_only_to_the_channels_that_subscribed_to
 
     out.send("a", dross::value{ 1 });
     ASSERT_EQ(wanting->sent.size(), 1u);
-    EXPECT_EQ(wanting->sent[0], dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }));
+    EXPECT_EQ(wanting->sent[0], dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }).value());
     EXPECT_TRUE(other->sent.empty());
 
     wanting_events->received(unsubscribe("a"));
     out.send("a", dross::value{ 2 });
     EXPECT_EQ(wanting->sent.size(), 1u);
+}
+
+TEST(publisher_test, a_notification_a_listener_would_refuse_is_not_sent_and_the_channel_stays)
+{
+    fake_place place;
+    auto made = dross::publisher::listen(place.listen());
+    ASSERT_TRUE(made.has_value());
+    auto& out = **made;
+
+    auto channel = std::make_shared<kept_channel>();
+    auto events = place.events->accepted(channel);
+    events->received(subscribe("a"));
+
+    dross::value content{ 1 };
+    for (int i = 0; i < 128; ++i) {
+        content = dross::array{ content };
+    }
+    out.send("a", content);
+    EXPECT_TRUE(channel->sent.empty());
+    EXPECT_EQ(channel->closes, 0);
+
+    out.send("a", dross::value{ 2 });
+    EXPECT_EQ(channel->sent.size(), 1u);
 }
 
 TEST(publisher_test, a_channel_that_sends_anything_else_is_closed)
@@ -135,7 +159,7 @@ TEST(publisher_test, a_channel_that_sends_anything_else_is_closed)
 
     auto channel = std::make_shared<kept_channel>();
     auto events = place.events->accepted(channel);
-    events->received(dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }));
+    events->received(dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }).value());
     EXPECT_EQ(channel->closes, 1);
     events->received(bytes{ std::byte{ 0xff } });
     EXPECT_EQ(channel->closes, 2);
@@ -272,7 +296,7 @@ TEST(publisher_test, channels_told_from_many_threads_at_once_are_each_kept)
     EXPECT_FALSE(out.wanted("b"));
     out.send("a", dross::value{ 1 });
     for (const auto& channel : channels) {
-        EXPECT_EQ(channel->sent, std::vector<bytes>{ dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }) });
+        EXPECT_EQ(channel->sent, std::vector<bytes>{ dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }).value() });
     }
 
     parts.clear();

@@ -93,7 +93,9 @@ void remote_broadcaster::want(const std::string_view name, const std::type_info&
     // Sent under the lock, so the broadcaster hears of each name in the order
     // it was wanted and let go. Before connected(), it is sent from there.
     if (first && _linked) {
-        _connector->send(wire::encode(wire::subscribe{ std::string{ name } }));
+        if (const auto bytes = wire::encode(wire::subscribe{ std::string{ name } })) {
+            _connector->send(*bytes);
+        }
     }
 }
 
@@ -120,7 +122,9 @@ void remote_broadcaster::unwant(const std::string_view name, const std::type_inf
         if (! _linked) {
             return;
         }
-        _connector->send(wire::encode(wire::unsubscribe{ std::string{ name } }));
+        if (const auto bytes = wire::encode(wire::unsubscribe{ std::string{ name } })) {
+            _connector->send(*bytes);
+        }
     }
 }
 
@@ -130,7 +134,9 @@ void remote_broadcaster::connected()
         const std::lock_guard guard{ _lock };
         _linked = true;
         for (const auto& [name, readings] : _wanted) {
-            _connector->send(wire::encode(wire::subscribe{ name }));
+            if (const auto bytes = wire::encode(wire::subscribe{ name })) {
+                _connector->send(*bytes);
+            }
         }
     }
     tell(link_event{ link_event::kind::connected, {}, {} });

@@ -192,7 +192,7 @@ public:
             id = _id;
         }
         ASSERT_TRUE(id.has_value());
-        ASSERT_TRUE(_transport->send(*id, dross::wire::encode(which)).has_value());
+        ASSERT_TRUE(_transport->send(*id, dross::wire::encode(which).value()).has_value());
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.

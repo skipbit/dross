@@ -79,11 +79,16 @@ public:
             return;
         }
         const auto bytes = wire::encode(wire::notice{ std::string{ name }, content });
+        // Content a listener would refuse is not sent, so its connection
+        // stays.
+        if (! bytes) {
+            return;
+        }
         // A message larger than the channel carries is not sent and the
         // connection stays; a channel whose queue overflows is closed by
         // the part, and its listener connects again.
         for (const auto& channel : receivers) {
-            std::ignore = channel->send(bytes);
+            std::ignore = channel->send(*bytes);
         }
     }
 

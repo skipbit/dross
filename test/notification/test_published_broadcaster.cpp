@@ -69,7 +69,7 @@ public:
     {
         const auto id = connection();
         ASSERT_TRUE(id.has_value());
-        ASSERT_TRUE(_transport->send(*id, dross::wire::encode(which)).has_value());
+        ASSERT_TRUE(_transport->send(*id, dross::wire::encode(which).value()).has_value());
     }
 
     // The notices received so far, in order.

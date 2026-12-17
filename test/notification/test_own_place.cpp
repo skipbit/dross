@@ -221,10 +221,10 @@ TEST(own_place_test, a_broadcaster_published_at_a_place_of_its_own_sends_there)
 
     auto channel = std::make_shared<kept_channel>();
     auto events = state->events.lock()->accepted(channel);
-    events->received(dross::wire::encode(dross::wire::subscribe{ std::string{ kCount.name() } }));
+    events->received(dross::wire::encode(dross::wire::subscribe{ std::string{ kCount.name() } }).value());
     news->notify(kCount, 42);
 
-    const auto sent = dross::wire::encode(dross::wire::notice{ std::string{ kCount.name() }, dross::value{ std::int64_t{ 42 } } });
+    const auto sent = dross::wire::encode(dross::wire::notice{ std::string{ kCount.name() }, dross::value{ std::int64_t{ 42 } } }).value();
     EXPECT_TRUE(channel->wait_for([&] {
         return channel->sent_held() == std::vector<bytes>{ sent };
     }));
@@ -254,11 +254,11 @@ TEST(own_place_test, a_listener_hears_through_a_place_of_its_own)
     }, dross::delivery::direct());
     ASSERT_TRUE(subscribed.has_value());
 
-    const auto asked = dross::wire::encode(dross::wire::subscribe{ std::string{ kCount.name() } });
+    const auto asked = dross::wire::encode(dross::wire::subscribe{ std::string{ kCount.name() } }).value();
     ASSERT_TRUE(part->channel->wait_for([&] {
         return part->channel->sent_held() == std::vector<bytes>{ asked };
     }));
-    part->events()->received(dross::wire::encode(dross::wire::notice{ std::string{ kCount.name() }, dross::value{ std::int64_t{ 7 } } }));
+    part->events()->received(dross::wire::encode(dross::wire::notice{ std::string{ kCount.name() }, dross::value{ std::int64_t{ 7 } } }).value());
     EXPECT_TRUE(got.wait_for([&] {
         return got.value_held() == std::int64_t{ 7 };
     }));

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <system_error>
 #include <variant>
 #include <vector>
 
@@ -16,14 +17,14 @@ namespace {
 
 dross::wire::message round_trip(const dross::wire::message& sent)
 {
-    const auto back = dross::wire::decode(dross::wire::encode(sent));
+    const auto back = dross::wire::decode(dross::wire::encode(sent).value());
     EXPECT_TRUE(back.has_value());
     return back.value_or(dross::wire::unsubscribe{ "not read" });
 }
 
 std::vector<std::byte> bytes_of(const dross::value& written)
 {
-    const dross::data bytes = dross::cbor::serialize(written);
+    const dross::data bytes = dross::cbor::serialize(written).value();
     std::vector<std::byte> result;
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         result.push_back(static_cast<std::byte>(bytes[i]));
@@ -62,6 +63,22 @@ TEST(wire, a_notice_comes_back_with_its_name_and_value)
     ASSERT_TRUE(std::holds_alternative<dross::wire::notice>(back));
     EXPECT_EQ(std::get<dross::wire::notice>(back).name, "com.example.progress");
     EXPECT_EQ(std::get<dross::wire::notice>(back).content, content);
+}
+
+TEST(wire, a_notice_whose_value_nests_deeper_than_127_is_not_encoded)
+{
+    // The message is an array, one level above the value it holds.
+    dross::value content{ item(1) };
+    for (int i = 0; i < 127; ++i) {
+        content = dross::array{ content };
+    }
+    const auto back = round_trip(dross::wire::notice{ "a", content });
+    ASSERT_TRUE(std::holds_alternative<dross::wire::notice>(back));
+    EXPECT_EQ(std::get<dross::wire::notice>(back).content, content);
+
+    const auto refused = dross::wire::encode(dross::wire::notice{ "a", dross::array{ content } });
+    ASSERT_FALSE(refused.has_value());
+    EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
 }
 
 TEST(wire, bytes_that_are_not_cbor_are_refused)
