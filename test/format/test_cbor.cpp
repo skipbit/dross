@@ -13,6 +13,7 @@
 #include <expected>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -416,22 +417,43 @@ TEST(cbor_deserialize_test, a_zero_mantissa_is_zero_whatever_the_exponent)
     EXPECT_TRUE(zero.is_floating_point());
 }
 
-TEST(cbor_deserialize_test, a_number_made_beyond_4096_digits_is_written_but_refused)
+TEST(cbor_serialize_test, a_number_made_beyond_4096_digits_is_refused)
 {
     // 4090 digits before the decimal point and 10 after: 4100 in all.
     const dross::number long_fraction{ std::string(4090, '7') + "." + std::string(10, '3') };
-    ASSERT_FALSE(long_fraction.is_nan());
-    const auto refused = dross::cbor::deserialize(dross::cbor::serialize(long_fraction).value());
-    ASSERT_FALSE(refused.has_value());
-    EXPECT_EQ(refused.error().detail(), "byte 4: a bignum has more than 4096 digits");
-
     const dross::number wide{ std::string(3000, '9') };
     const dross::number product = wide * wide;
-    ASSERT_FALSE(product.is_nan());
     ASSERT_EQ(static_cast<std::string>(product).size(), 6000U);
-    const auto back = dross::cbor::deserialize(dross::cbor::serialize(product).value());
-    ASSERT_FALSE(back.has_value());
-    EXPECT_EQ(back.error().detail(), "byte 1: a bignum has more than 4096 digits");
+    for (const auto& beyond : { long_fraction, product }) {
+        ASSERT_FALSE(beyond.is_nan());
+        const auto refused = dross::cbor::serialize(beyond);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
+        EXPECT_EQ(refused.error().detail(), "a number has more than 4096 digits");
+    }
+}
+
+TEST(cbor_serialize_test, numbers_are_written_to_4096_digits)
+{
+    const std::pair<std::string, std::string> limits[] = {
+        { std::string(4096, '9'), std::string(4097, '9') },
+        { "-" + std::string(4096, '9'), "-" + std::string(4097, '9') },
+        { "1" + std::string(4095, '0') + ".0", "1" + std::string(4096, '0') + ".0" },
+        { std::string(4095, '9') + ".9", std::string(4096, '9') + ".9" },
+        { "0." + std::string(4096, '1'), "0." + std::string(4097, '1') },
+        { "0." + std::string(4095, '0') + "1", "0." + std::string(4096, '0') + "1" },
+    };
+    for (const auto& [within, beyond] : limits) {
+        const dross::number written_back{ within };
+        ASSERT_FALSE(written_back.is_nan()) << within.size();
+        expect_round_trip(written_back);
+
+        const dross::number refused_number{ beyond };
+        ASSERT_FALSE(refused_number.is_nan()) << beyond.size();
+        const auto refused = dross::cbor::serialize(refused_number);
+        ASSERT_FALSE(refused.has_value()) << beyond.size();
+        EXPECT_EQ(refused.error().detail(), "a number has more than 4096 digits");
+    }
 }
 
 TEST(cbor_deserialize_test, forms_dross_does_not_write_are_refused)

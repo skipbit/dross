@@ -71,6 +71,11 @@ std::string too_deep_message()
     return "arrays and maps are nested deeper than " + std::to_string(kMaximumDepth);
 }
 
+std::string too_many_digits_message(const std::string_view what)
+{
+    return std::string(what) + " has more than " + std::to_string(kMaximumDigits) + " digits";
+}
+
 // One less than a positive decimal integer, given and returned as its
 // digits.
 std::string decrement(std::string digits)
@@ -126,8 +131,7 @@ public:
         const auto* items = input.get_if<array>();
         const auto* entries = input.get_if<dictionary>();
         if ((items == nullptr) && (entries == nullptr)) {
-            write_scalar(input);
-            return {};
+            return write_scalar(input);
         }
         if (depth > kMaximumDepth) {
             return refuse(too_deep_message());
@@ -165,14 +169,14 @@ private:
     }
 
     // A value other than an array or a dictionary.
-    void write_scalar(const value& input)
+    std::expected<void, error> write_scalar(const value& input)
     {
         if (! input) {
             _bytes.push_back(kNull);
         } else if (const auto* flag = input.get_if<boolean>()) {
             _bytes.push_back(flag->value() ? kTrue : kFalse);
         } else if (const auto* amount = input.get_if<number>()) {
-            write_number(*amount);
+            return write_number(*amount);
         } else if (const auto* text = input.get_if<string>()) {
             write_text(static_cast<std::string>(*text));
         } else if (const auto* bytes = input.get_if<data>()) {
@@ -184,6 +188,7 @@ private:
             head(major_type::tag, kDateTimeStringTag);
             write_text(moment->format(timestamp::format_type::rfc3339));
         }
+        return {};
     }
 
     // The initial byte and the argument that follows it, in the fewest bytes.
@@ -236,11 +241,11 @@ private:
         _bytes.insert(_bytes.end(), bytes.begin(), bytes.end());
     }
 
-    void write_number(const number& amount)
+    std::expected<void, error> write_number(const number& amount)
     {
         if (amount.is_nan()) {
             _bytes.insert(_bytes.end(), { kHalfFloat, 0x7e, 0x00 });
-            return;
+            return {};
         }
         // The text is an optional minus sign and digits, with a decimal point
         // when there is a fraction; it has no exponent.
@@ -250,8 +255,11 @@ private:
             text.erase(0, 1);
         }
         if (! amount.is_floating_point()) {
+            if (text.size() > kMaximumDigits) {
+                return refuse(too_many_digits_message("a number"));
+            }
             write_integer(negative, std::move(text));
-            return;
+            return {};
         }
         // A decimal fraction: [exponent, mantissa], the value mantissa * 10^exponent.
         const auto point = text.find('.');
@@ -269,10 +277,14 @@ private:
             trailing_zeros = text.size() - text.find_last_not_of('0') - 1;
             text.erase(text.size() - trailing_zeros);
         }
+        if ((fraction_digits > kMaximumDigits) || (text.size() + trailing_zeros > kMaximumDigits)) {
+            return refuse(too_many_digits_message("a number"));
+        }
         head(major_type::tag, kDecimalFractionTag);
         head(major_type::array, 2);
         write_integer(fraction_digits != 0, std::to_string((fraction_digits != 0) ? fraction_digits : trailing_zeros));
         write_integer(negative && (text != "0"), std::move(text));
+        return {};
     }
 
     std::vector<std::uint8_t> _bytes;
@@ -421,11 +433,6 @@ private:
             return std::unexpected(start.error());
         }
         return std::string(reinterpret_cast<const char*>(*start), static_cast<std::size_t>(head.argument));
-    }
-
-    static std::string too_many_digits_message(const std::string_view what)
-    {
-        return std::string(what) + " has more than " + std::to_string(kMaximumDigits) + " digits";
     }
 
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth

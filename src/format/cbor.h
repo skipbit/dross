@@ -23,8 +23,10 @@ namespace dross::cbor {
  * @brief Write a value as one CBOR data item.
  * @param input The value to write
  * @return The bytes of the item, or an error with
- * std::errc::operation_not_supported for arrays and maps nested deeper than
- * 128, which deserialize() refuses
+ * std::errc::operation_not_supported for what deserialize() refuses: arrays
+ * and maps nested deeper than 128, and a number of more than 4096 digits
+ * from its first nonzero digit to its last, or with more than 4096 digits
+ * after the decimal point, as arithmetic can make
  *
  * Each kind is written so that reading it back gives an equal value with
  * the same form:
@@ -40,10 +42,6 @@ namespace dross::cbor {
  *   text string keys
  * - timestamp: an RFC 3339 date and time string (tag 0), with its offset
  *   and fractional seconds
- *
- * A number of more than 4096 digits from its first nonzero digit to its
- * last, or with more than 4096 digits after the decimal point, as arithmetic
- * can make, is written, but deserialize() refuses it.
  */
 DROSS_CBOR_HIDDEN std::expected<data, error> serialize(const value& input);
 
