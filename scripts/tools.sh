@@ -6,7 +6,7 @@
 #
 #   scripts/tools.sh format        rewrite the sources in place
 #   scripts/tools.sh format-check  fail on a source that is not formatted
-#   scripts/tools.sh lint          run clang-tidy over the linted modules
+#   scripts/tools.sh lint          run clang-tidy over the sources in src/
 #
 # Outside the container it starts one and runs itself inside it.
 
@@ -14,16 +14,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# clang-tidy covers the modules cleaned up for it so far, and a module added
-# here stays clean from then on. Findings in any header of src/ or
-# include/dross/ these sources pull in fail the check too, so modules are
-# added from the ones nothing else depends on. git lists them, so a file it
-# does not track is never taken, and it lists them before the container
-# starts: a submodule checkout keeps its git directory outside the tree the
-# container sees. The ipc pattern takes src/ipc/grpc/ too.
+# clang-tidy covers every source in src/, the directories below it included.
+# Findings in any header of src/ or include/dross/ these sources pull in fail
+# the check too. git lists them, so a file it does not track is never taken,
+# and it lists them before the container starts: a submodule checkout keeps
+# its git directory outside the tree the container sees.
 linted_sources() {
-  git -C "$root" ls-files -- 'src/platform/*.cpp' 'src/type/*.cpp' 'src/format/*.cpp' 'src/thread/*.cpp' \
-    'src/ipc/*.cpp' 'src/notification/*.cpp'
+  git -C "$root" ls-files -- 'src/*.cpp'
 }
 
 if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
