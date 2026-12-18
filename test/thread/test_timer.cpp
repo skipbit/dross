@@ -15,6 +15,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 
 namespace {
 
@@ -507,15 +508,13 @@ TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_progra
         "dross: runloop: a task or a timer's callback let an exception out: from a timer");
 }
 
-TEST(timer_test, an_empty_callback_is_not_installed)
+TEST(timer_test, an_empty_callback_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const std::function<void(dross::timer)> empty;
 
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, std::function<void(dross::timer)>{}, loop);
-
-    EXPECT_FALSE(t.valid());
-    EXPECT_EQ(loop.timer_count(), 0U);
+    EXPECT_DEATH(std::ignore = dross::timer::once(std::chrono::milliseconds{ 0 }, empty), "dross: timer::once: the callback is empty");
+    EXPECT_DEATH(std::ignore = dross::timer::repeating(std::chrono::milliseconds{ 0 }, empty), "dross: timer::repeating: the callback is empty");
 }
 
 TEST(timer_test, installing_on_a_finished_loop_returns_an_invalid_handle)

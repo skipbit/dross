@@ -228,6 +228,15 @@ Changed
   used to propagate out of the call that ran it, which could catch it, and
   ended the program through ``std::terminate()`` on a thread dross started
 
+- An empty function, a null function pointer or an empty
+  ``std::function``, given to ``runloop::perform()``,
+  ``thread::perform()``, ``thread::create()``, ``timer::once()``,
+  ``timer::repeating()`` or ``operation_queue::enqueue()`` stops the
+  program in that call, with a line on standard error, as a misuse.
+  ``perform()`` used to return false, a thread ran nothing, a timer came
+  back already invalid, and ``enqueue()`` returned
+  ``operation_errc::empty_task``, which is removed
+
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30
   allocations instead of 7,036

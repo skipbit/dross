@@ -1,6 +1,7 @@
 #include "dross/thread/timer.h"
 
 #include "dross/thread/runloop.h"
+#include "dross/type/function_check.h"
 #include "thread/deadline.h"
 #include "thread/runloop_storage.h"
 #include "thread/timer_storage.h"
@@ -175,22 +176,15 @@ bool timer::operator==(const timer& other) const noexcept
 
 timer timer::make(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, const runloop& loop)
 {
-    // Checked before the move below, the same as runloop::perform() checks
-    // its own task: an empty callback is never installed, the same as one
-    // given to a loop that has already finished.
-    const bool has_callback = static_cast<bool>(callback);
+    function_check::require(callback, repeats ? "timer::repeating" : "timer::once", "the callback is empty");
 
     auto store = std::make_shared<storage>(interval, repeats, std::move(callback), loop._store);
     auto handle = storage::first_handle(store);
 
-    if (! has_callback) {
+    const auto first_deadline = deadline::after(loop._store->now(), interval);
+    if (! loop._store->install_timer(store, first_deadline)) {
+        // The loop is already finished; it will never fire.
         store->mark_invalid();
-    } else {
-        const auto first_deadline = deadline::after(loop._store->now(), interval);
-        if (! loop._store->install_timer(store, first_deadline)) {
-            // The loop is already finished; it will never fire.
-            store->mark_invalid();
-        }
     }
 
     return timer{ std::move(handle) };

@@ -108,13 +108,12 @@ TEST(runloop_test, perform_queues_without_running)
     EXPECT_TRUE(loop.empty());
 }
 
-TEST(runloop_test, perform_rejects_an_empty_task)
+TEST(runloop_test, performing_an_empty_task_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    dross::runloop loop = dross::runloop::current();
 
-    EXPECT_FALSE(loop.perform(std::function<void()>{}));
-    EXPECT_TRUE(loop.empty());
+    EXPECT_DEATH(std::ignore = loop.perform(std::function<void()>{}), "dross: runloop::perform: the task is empty");
 }
 
 TEST(runloop_test, perform_returns_no_id_after_the_thread_ended)

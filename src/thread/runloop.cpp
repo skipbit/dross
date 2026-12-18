@@ -1,5 +1,6 @@
 #include "dross/thread/runloop.h"
 
+#include "dross/type/function_check.h"
 #include "misuse.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -160,10 +161,6 @@ bool runloop::storage::is_current_thread_loop() const
 
 std::optional<std::uint64_t> runloop::storage::enqueue(std::function<void()>&& task)
 {
-    if (! task) {
-        return std::nullopt;
-    }
-
     // Wrapped before the lock is taken: wrapping may copy a small task.
     // Declared before the guard, so a task refused below is destroyed after
     // the lock is released.
@@ -658,6 +655,7 @@ runloop& runloop::operator=(const runloop& other) = default;
 
 std::optional<runloop::task_id> runloop::perform(std::function<void()> task)
 {
+    function_check::require(task, "runloop::perform", "the task is empty");
     const auto value = _store->enqueue(std::move(task));
     if (! value) {
         return std::nullopt;
