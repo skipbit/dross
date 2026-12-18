@@ -72,7 +72,8 @@ Added
   ``delivery`` says, with the value after the change, or with the values
   before and after it. A ``set()`` from another thread, directly or through
   the ``proxy`` that ``make_proxy()`` gives, takes effect on the owner's run
-  loop. ``get()`` from a thread that does not own it stops the program
+  loop. ``get()`` from a thread that does not own it stops the program, and
+  so does an empty function given to ``when_changed()``
 
 - ``notification::cancel()``, which stops every delivery of one
   notification that has not started, and ``notify_options``, whose
@@ -84,8 +85,7 @@ Added
   the process, and a ``listener`` made from it subscribes to them, each
   subscriber called where its ``delivery`` says. Topics that share a name
   but carry different types do not reach each other's subscribers.
-  ``listener::subscribe()`` returns ``notification_errc::empty_function``
-  for an empty function
+  An empty function given to ``listener::subscribe()`` stops the program
 
 - ``delivery`` and ``subscription``, in a new notification module
   (``<dross/notification.h>``). A ``delivery`` names where a subscriber's

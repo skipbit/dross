@@ -415,37 +415,31 @@ TEST(broadcaster_test, subscribing_after_the_broadcaster_has_gone_makes_a_subscr
     EXPECT_FALSE(made->active());
 }
 
-TEST(broadcaster_test, subscribing_with_an_empty_function_is_an_error)
+TEST(broadcaster_test, subscribing_with_an_empty_function_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto news = dross::broadcaster::create();
     auto ears = dross::listener::create(news);
     void (*no_function)(const int&) = nullptr;
     const std::function<void(const int&)> empty;
 
-    auto from_pointer = ears.subscribe(kCount, no_function, dross::delivery::direct());
-    auto from_function = ears.subscribe(kCount, empty, dross::delivery::direct());
-
-    ASSERT_FALSE(from_pointer.has_value());
-    EXPECT_EQ(from_pointer.error(), dross::notification_errc::empty_function);
-    ASSERT_FALSE(from_function.has_value());
-    EXPECT_EQ(from_function.error(), dross::notification_errc::empty_function);
+    EXPECT_DEATH(std::ignore = ears.subscribe(kCount, no_function, dross::delivery::direct()), "dross: listener::subscribe: the function is empty");
+    EXPECT_DEATH(std::ignore = ears.subscribe(kCount, empty, dross::delivery::direct()), "dross: listener::subscribe: the function is empty");
 }
 
-TEST(broadcaster_test, subscribing_with_an_empty_member_pointer_is_an_error)
+TEST(broadcaster_test, subscribing_with_an_empty_member_pointer_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto news = dross::broadcaster::create();
     auto ears = dross::listener::create(news);
     void (has_member::*no_member)() const = nullptr;
 
-    auto made = ears.subscribe(kHasMember, no_member, dross::delivery::direct());
-
-    ASSERT_FALSE(made.has_value());
-    EXPECT_EQ(made.error(), dross::notification_errc::empty_function);
+    EXPECT_DEATH(std::ignore = ears.subscribe(kHasMember, no_member, dross::delivery::direct()), "dross: listener::subscribe: the function is empty");
 }
 
 TEST(broadcaster_test, the_error_category_is_named_and_describes_its_values)
 {
-    const std::error_code code = dross::notification_errc::empty_function;
+    const std::error_code code = dross::notification_errc::type_not_convertible;
 
     EXPECT_STREQ(code.category().name(), "dross.notification");
     EXPECT_FALSE(code.message().empty());
@@ -454,7 +448,7 @@ TEST(broadcaster_test, the_error_category_is_named_and_describes_its_values)
 TEST(broadcaster_test, a_code_outside_the_error_enumeration_is_unknown)
 {
     EXPECT_EQ(dross::notification_category().message(0), "unknown notification error");
-    EXPECT_EQ(dross::notification_category().message(3), "unknown notification error");
+    EXPECT_EQ(dross::notification_category().message(2), "unknown notification error");
     EXPECT_EQ(dross::notification_category().message(257), "unknown notification error");
     EXPECT_EQ(dross::notification_category().message(-255), "unknown notification error");
 }

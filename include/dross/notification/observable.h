@@ -2,6 +2,7 @@
 
 #include "dross/notification/delivery.h"
 #include "dross/notification/subscription.h"
+#include "dross/type/function_check.h"
 
 #include <concepts>
 #include <functional>
@@ -138,8 +139,6 @@ private:
  *   time it runs. Changes that come while one is waiting replace it, so
  *   values in between can be skipped. The value before is then the one just
  *   before the latest change, not the one the function was last given
- * - An empty function, a null function pointer or an empty std::function,
- *   gives a subscription that is never called and is not active
  * - A change made from inside a function takes effect at once, and is handed
  *   on once the change being handed on has reached every function, so the
  *   changes are handed to each function in the order they took effect
@@ -158,6 +157,8 @@ private:
  *   a lock, so reading it there would be a data race
  * - get() on a moved-from observable does the same, since there is no value
  *   to read
+ * - An empty function, a null function pointer or an empty std::function,
+ *   given to when_changed() stops the program too
  *
  * Lifetime:
  * - The observable is not copied. Moving it keeps its owner and the
@@ -273,9 +274,8 @@ public:
     template <observer_type<T> F>
     [[nodiscard]] subscription when_changed(F&& function, const delivery& how) const
     {
-        if (is_empty<std::decay_t<F>>(function)) {
-            return subscription{};
-        }
+        function_check::require(function, "observable::when_changed", "the function is empty");
+
         return _core.when_changed([function = std::forward<F>(function)](const void* previous, const void* value) mutable {
             if constexpr (std::invocable<std::decay_t<F>&, const T&, const T&>) {
                 std::invoke(function, *static_cast<const T*>(previous), *static_cast<const T*>(value));
@@ -298,26 +298,6 @@ private:
     static bool equal(const void* lhs, const void* rhs)
     {
         return (*static_cast<const T*>(lhs) == *static_cast<const T*>(rhs));
-    }
-
-    // A std::function of any signature. A class derived from one is not,
-    // since std::function never takes such a class as empty either.
-    template <typename F>
-    struct is_std_function : std::false_type { };
-
-    template <typename R, typename... Args>
-    struct is_std_function<std::function<R(Args...)>> : std::true_type { };
-
-    // Empty the way std::function takes a function as empty; a function of
-    // any other type is never empty.
-    template <typename F>
-    static bool is_empty(const F& function) noexcept
-    {
-        if constexpr (std::is_function_v<std::remove_pointer_t<F>> || std::is_member_pointer_v<F> || is_std_function<F>::value) {
-            return (function == nullptr);
-        } else {
-            return false;
-        }
     }
 
     observable_core _core;

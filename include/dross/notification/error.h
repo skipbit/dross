@@ -10,8 +10,7 @@ namespace dross {
  * @brief Why an operation of the notification module failed.
  */
 enum class notification_errc : std::uint8_t {
-    empty_function = 1,        ///< The function given was empty, so there is nothing to call
-    type_not_convertible = 2,  ///< The type has no dross::value_traits, so it cannot cross between processes
+    type_not_convertible = 1,  ///< The type has no dross::value_traits, so it cannot cross between processes
 };
 
 /**

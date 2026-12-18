@@ -84,10 +84,9 @@
  * See dross::broadcaster and dross::listener for the details.
  *
  * Errors:
- * - listener::subscribe() returns an error of notification_errc, rather than
- *   a subscription, for an empty function, and on a listener made with a
- *   place, for a type without dross::value_traits. observable::when_changed()
- *   returns a subscription that is not active for an empty function
+ * - listener::subscribe() on a listener made with a place returns an error of
+ *   notification_errc, rather than a subscription, for a type without
+ *   dross::value_traits
  * - broadcaster::create() with a place returns the error that kept it from
  *   listening there
  * - notify() on a published broadcaster with a type without
@@ -97,6 +96,9 @@
  *   rather than failing; active() reports it
  * - observable::get() from a thread that does not own the observable, or on
  *   a moved-from one, is a misuse, and stops the program
+ * - An empty function, a null function pointer or an empty std::function,
+ *   given to listener::subscribe() or observable::when_changed() is a
+ *   misuse, and stops the program
  * - A subscriber's function lets no exception out. One that does is a
  *   misuse: a line goes to standard error, with what() for a
  *   std::exception, and the program stops, however it was delivered

@@ -10,6 +10,7 @@
 #include "dross/notification/subscription.h"
 #include "dross/notification/topic.h"
 #include "dross/type/error.h"
+#include "dross/type/function_check.h"
 #include "dross/type/value.h"
 #include "dross/type/value_traits.h"
 
@@ -76,6 +77,10 @@ concept subscriber_type = std::copy_constructible<std::decay_t<F>> && std::invoc
  * Thread safety:
  * - Every operation is free of data races when called from any thread,
  *   including from inside a subscriber's function
+ *
+ * Misuse:
+ * - An empty function, a null function pointer or an empty std::function,
+ *   given to subscribe() stops the program
  *
  * Listening to another process:
  * - A listener made by create() with a place hears the broadcaster
@@ -180,10 +185,8 @@ public:
      * const T&
      * @param how Where the function runs; there is no default
      * @return The subscription, which receives for as long as it is held, or
-     * notification_errc::empty_function for a null function pointer or an
-     * empty std::function, or notification_errc::type_not_convertible on a
-     * listener made with a place, for a type without dross::value_traits
-     * on any topic but link
+     * notification_errc::type_not_convertible on a listener made with a
+     * place, for a type without dross::value_traits on any topic but link
      *
      * Dropping what this returns ends the subscription at once, so the result
      * is not to be discarded. When the broadcaster has already gone, the
@@ -206,26 +209,6 @@ private:
 
     // create() with a place, past the type of the place.
     [[nodiscard]] static std::expected<listener, error> connect(std::shared_ptr<ipc::message_connector> part);
-
-    // A std::function of any signature. A class derived from one is not,
-    // since std::function never takes such a class as empty either.
-    template <typename F>
-    struct is_std_function : std::false_type { };
-
-    template <typename R, typename... Args>
-    struct is_std_function<std::function<R(Args...)>> : std::true_type { };
-
-    // Empty the way std::function takes a function as empty; a function of
-    // any other type is never empty.
-    template <typename F>
-    static bool is_empty(const F& function) noexcept
-    {
-        if constexpr (std::is_function_v<std::remove_pointer_t<F>> || std::is_member_pointer_v<F> || is_std_function<F>::value) {
-            return (function == nullptr);
-        } else {
-            return false;
-        }
-    }
 
     // Makes the value a dross::value holds, or says why it could not; null
     // for a type without dross::value_traits.
@@ -250,9 +233,8 @@ std::expected<listener, error> listener::create(const P& place)
 template <typename T, subscriber_type<T> F>
 std::expected<subscription, error> listener::subscribe(const topic<T>& which, F&& function, const delivery& how)
 {
-    if (is_empty<std::decay_t<F>>(function)) {
-        return std::unexpected(error{ notification_errc::empty_function });
-    }
+    function_check::require(function, "listener::subscribe", "the function is empty");
+
     // Wrapped here, not in the library, so the value is taken out on the same
     // side of a shared library boundary as notify() puts it in.
     value_reader read = nullptr;

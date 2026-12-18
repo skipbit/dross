@@ -290,19 +290,15 @@ TEST(observable_test, a_change_made_inside_a_direct_function_reaches_every_funct
     EXPECT_EQ(volume.get(), 3);
 }
 
-TEST(observable_test, an_empty_function_gives_a_subscription_never_called_and_not_active)
+TEST(observable_test, an_empty_function_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     const dross::observable<int> volume{ 1 };
     void (*null_function)(const int&) = nullptr;
     const std::function<void(const int&, const int&)> empty;
 
-    auto from_pointer = volume.when_changed(null_function, dross::delivery::direct());
-    auto from_function = volume.when_changed(empty, dross::delivery::direct());
-    std::ignore = volume.set(2);
-
-    EXPECT_FALSE(from_pointer.active());
-    EXPECT_FALSE(from_function.active());
-    EXPECT_EQ(volume.get(), 2);
+    EXPECT_DEATH(std::ignore = volume.when_changed(null_function, dross::delivery::direct()), "dross: observable::when_changed: the function is empty");
+    EXPECT_DEATH(std::ignore = volume.when_changed(empty, dross::delivery::direct()), "dross: observable::when_changed: the function is empty");
 }
 
 TEST(observable_test, reset_stops_the_calls)
