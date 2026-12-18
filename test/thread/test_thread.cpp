@@ -25,6 +25,17 @@ namespace {
 
 using dross_test::kTimeout;
 
+template <typename F>
+concept thread_task = requires(dross::thread& worker, F task) { worker.perform(task); };
+
+template <typename F>
+concept thread_body = requires(F body) { dross::thread::create(body); };
+
+static_assert(thread_task<void (*)()>);
+static_assert(! thread_task<std::nullptr_t>);
+static_assert(thread_body<void (*)()>);
+static_assert(! thread_body<std::nullptr_t>);
+
 // A value the system destroys as the OS thread ends, after the C++
 // thread-local destructors on that thread have run, slowly enough that a
 // join that does not wait for the thread itself returns first.

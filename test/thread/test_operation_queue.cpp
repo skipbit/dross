@@ -115,6 +115,7 @@ struct answer {
 static_assert(dross::operation_task_type<int (*)()>);
 static_assert(dross::operation_task_type<void (*)()>);
 static_assert(! dross::operation_task_type<void (*)(int)>);
+static_assert(! dross::operation_task_type<std::nullptr_t>);
 static_assert(! dross::operation_task_type<std::unique_ptr<int> (*)()>);
 
 bool all_end(std::vector<dross::thread>& workers)

@@ -195,6 +195,11 @@ public:
     [[nodiscard]] std::optional<task_id> perform(std::function<void()> task);
 
     /**
+     * @brief Refuses nullptr, which is an empty task.
+     */
+    std::optional<task_id> perform(std::nullptr_t) = delete;
+
+    /**
      * @brief Take a task perform() queued off the loop before it starts.
      * @param id The id perform() returned for the task
      * @return true when the task was taken off and will never run

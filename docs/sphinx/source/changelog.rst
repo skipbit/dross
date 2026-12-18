@@ -235,7 +235,8 @@ Changed
   program in that call, with a line on standard error, as a misuse.
   ``perform()`` used to return false, a thread ran nothing, a timer came
   back already invalid, and ``enqueue()`` returned
-  ``operation_errc::empty_task``, which is removed
+  ``operation_errc::empty_task``, which is removed. ``nullptr`` itself
+  given to any of them does not compile
 
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30

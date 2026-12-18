@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -47,6 +48,7 @@ concept watches_int = requires(const dross::observable<int>& value, F function) 
 static_assert(watches_int<void (*)(const int&)>);
 static_assert(watches_int<void (*)(const int&, const int&)>);
 static_assert(! watches_int<void (*)()>);
+static_assert(! watches_int<std::nullptr_t>);
 static_assert(! watches_int<void (*)(const std::string&)>);
 
 // Changes a function was given, from whichever thread called it.

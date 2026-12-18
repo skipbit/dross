@@ -3,6 +3,7 @@
 #include <dross/thread/runloop.h>
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 
@@ -102,6 +103,13 @@ public:
     [[nodiscard]] static timer repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, const runloop& loop);
 
     /**
+     * @brief Refuses nullptr, which is an empty callback.
+     */
+    static timer repeating(std::chrono::milliseconds interval, std::nullptr_t) = delete;
+
+    static timer repeating(std::chrono::milliseconds interval, std::nullptr_t, const runloop& loop) = delete;
+
+    /**
      * @brief Install a timer that fires once on runloop::current().
      * @param delay How long to wait before firing; zero means "immediately"
      * @param callback Called with the timer itself when it fires
@@ -118,6 +126,13 @@ public:
      * invalid when loop has already finished
      */
     [[nodiscard]] static timer once(std::chrono::milliseconds delay, std::function<void(timer)> callback, const runloop& loop);
+
+    /**
+     * @brief Refuses nullptr, which is an empty callback.
+     */
+    static timer once(std::chrono::milliseconds delay, std::nullptr_t) = delete;
+
+    static timer once(std::chrono::milliseconds delay, std::nullptr_t, const runloop& loop) = delete;
 
     /**
      * @brief Copy constructor, giving another handle to the same timer.

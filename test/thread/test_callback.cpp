@@ -1,6 +1,7 @@
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "dross/type/error.h"
 #include "test_support.h"
 #include "thread/operation_queue_access.h"
 #include "thread/time_source.h"
@@ -9,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -21,6 +23,19 @@ namespace {
 using dross_test::event;
 using dross_test::kTimeout;
 using dross_test::reset_main_loop;
+
+template <typename Body, typename Callback>
+concept thread_with_callback = requires(Body body, Callback callback) { dross::thread::create(body, callback); };
+
+template <typename Task, typename Callback>
+concept queued_with_callback = requires(dross::operation_queue& queue, Task task, Callback callback) { queue.enqueue(task, callback); };
+
+static_assert(thread_with_callback<int (*)(), void (*)(int)>);
+static_assert(! thread_with_callback<std::nullptr_t, void (*)(int)>);
+static_assert(! thread_with_callback<int (*)(), std::nullptr_t>);
+static_assert(queued_with_callback<int (*)(), void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback<std::nullptr_t, void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback<int (*)(), std::nullptr_t>);
 
 constexpr std::chrono::milliseconds kShortIdle{ 20 };
 

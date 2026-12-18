@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -152,6 +153,11 @@ public:
     [[nodiscard]] static std::expected<thread, error> create(std::function<void()> body);
 
     /**
+     * @brief Refuses nullptr, which is an empty body.
+     */
+    static std::expected<thread, error> create(std::nullptr_t) = delete;
+
+    /**
      * @brief Start a thread that runs body, and call callback with what body
      * returned once the thread's loop has ended.
      * @param body The function the new thread runs first
@@ -269,6 +275,11 @@ public:
      * loop has stopped.
      */
     [[nodiscard]] std::optional<runloop::task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Refuses nullptr, which is an empty task.
+     */
+    std::optional<runloop::task_id> perform(std::nullptr_t) = delete;
 
     /**
      * @brief Take a task perform() queued off this thread before it starts.

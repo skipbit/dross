@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -21,6 +22,27 @@ namespace {
 
 using dross_test::kTimeout;
 using dross_test::reset_main_loop;
+
+template <typename F>
+concept repeating_callback = requires(std::chrono::milliseconds interval, F callback) { dross::timer::repeating(interval, callback); };
+
+template <typename F>
+concept repeating_callback_on_a_loop = requires(std::chrono::milliseconds interval, F callback, const dross::runloop& loop) { dross::timer::repeating(interval, callback, loop); };
+
+template <typename F>
+concept once_callback = requires(std::chrono::milliseconds delay, F callback) { dross::timer::once(delay, callback); };
+
+template <typename F>
+concept once_callback_on_a_loop = requires(std::chrono::milliseconds delay, F callback, const dross::runloop& loop) { dross::timer::once(delay, callback, loop); };
+
+static_assert(repeating_callback<void (*)(dross::timer)>);
+static_assert(! repeating_callback<std::nullptr_t>);
+static_assert(repeating_callback_on_a_loop<void (*)(dross::timer)>);
+static_assert(! repeating_callback_on_a_loop<std::nullptr_t>);
+static_assert(once_callback<void (*)(dross::timer)>);
+static_assert(! once_callback<std::nullptr_t>);
+static_assert(once_callback_on_a_loop<void (*)(dross::timer)>);
+static_assert(! once_callback_on_a_loop<std::nullptr_t>);
 
 // Runs loop in short slices until predicate() is true or bound passes.
 // Short slices, rather than one run_for(bound), keep a test fast once its

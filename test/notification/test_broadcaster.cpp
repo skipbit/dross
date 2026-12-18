@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -78,6 +79,12 @@ struct has_member final {
 };
 
 inline constexpr dross::topic<has_member> kHasMember{ "com.example.test.has_member" };
+
+template <typename F>
+concept hears_count = requires(dross::listener& ears, F function) { ears.subscribe(kCount, function, dross::delivery::direct()); };
+
+static_assert(hears_count<void (*)(const int&)>);
+static_assert(! hears_count<std::nullptr_t>);
 
 // Subscribes and unwraps, failing the test when subscribing fails.
 template <typename T, typename F>

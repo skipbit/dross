@@ -32,6 +32,12 @@ using dross_test::lock_check;
 using dross_test::lock_probe;
 using dross_test::reset_main_loop;
 
+template <typename F>
+concept runloop_task = requires(dross::runloop& loop, F task) { loop.perform(task); };
+
+static_assert(runloop_task<void (*)()>);
+static_assert(! runloop_task<std::nullptr_t>);
+
 // Posts a task to its loop each time it is destroyed. Kept small and copied
 // without throwing, for the same reason as lock_check.
 struct post_on_destroy final {
