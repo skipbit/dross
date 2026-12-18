@@ -101,7 +101,7 @@ namespace dross {
  * // Result: {"a", "b", "c"}
  * @endcode
  */
-std::vector<std::string> split(const std::string& s, const std::string& delimiter);
+[[nodiscard]] std::vector<std::string> split(const std::string& s, const std::string& delimiter);
 
 /**
  * @brief Join string tokens into a single string using a delimiter.
@@ -121,7 +121,7 @@ std::vector<std::string> split(const std::string& s, const std::string& delimite
  * // Result: "usr/local/bin"
  * @endcode
  */
-std::string join(const std::vector<std::string>& tokens, const std::string& delimiter);
+[[nodiscard]] std::string join(const std::vector<std::string>& tokens, const std::string& delimiter);
 
 /**
  * @brief Convert a boolean to string representation (STL-style).
@@ -136,7 +136,7 @@ std::string join(const std::vector<std::string>& tokens, const std::string& deli
  * auto str = dross::to_string(flag);  // "true"
  * @endcode
  */
-std::string to_string(const boolean& b);
+[[nodiscard]] std::string to_string(const boolean& b);
 
 /**
  * @brief Convert a number to string representation (STL-style).
@@ -152,7 +152,7 @@ std::string to_string(const boolean& b);
  * auto str = dross::to_string(n);  // "42.5"
  * @endcode
  */
-std::string to_string(const number& n);
+[[nodiscard]] std::string to_string(const number& n);
 
 /**
  * @brief Convert a string to string representation (STL-style).
@@ -167,7 +167,7 @@ std::string to_string(const number& n);
  * auto str = dross::to_string(text);  // "Hello, 世界!"
  * @endcode
  */
-std::string to_string(const string& s);
+[[nodiscard]] std::string to_string(const string& s);
 
 /**
  * @brief Convert binary data to string representation (STL-style).
@@ -184,7 +184,7 @@ std::string to_string(const string& s);
  * auto str = dross::to_string(binary_data);  // "Hello, 世界!"
  * @endcode
  */
-std::string to_string(const data& d);
+[[nodiscard]] std::string to_string(const data& d);
 
 /**
  * @brief Convert a timestamp to string representation (STL-style).
@@ -200,7 +200,7 @@ std::string to_string(const data& d);
  * auto str = dross::to_string(meeting);  // "2024-01-21T15:30:00+09:00"
  * @endcode
  */
-std::string to_string(const timestamp& ts);
+[[nodiscard]] std::string to_string(const timestamp& ts);
 
 /**
  * @brief Convert a timezone to string representation (STL-style).
@@ -218,7 +218,7 @@ std::string to_string(const timestamp& ts);
  * auto utc_str = dross::to_string(utc);  // "Z"
  * @endcode
  */
-std::string to_string(const timezone& tz);
+[[nodiscard]] std::string to_string(const timezone& tz);
 
 /**
  * @brief Concept defining requirements for concatenatable container types.
@@ -265,7 +265,7 @@ concept container_type = requires(T a) {
  * @endcode
  */
 template <container_type T, typename... Ts>
-T concat(const T& first, const Ts&... rest)
+[[nodiscard]] T concat(const T& first, const Ts&... rest)
 {
     T result = first;
     (result.insert(result.end(), rest.begin(), rest.end()), ...);

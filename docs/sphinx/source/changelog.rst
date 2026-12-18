@@ -252,7 +252,9 @@ Changed
   ``[[nodiscard]]``
 
 - The member functions of the value types that only read the value, such
-  as ``size()``, ``is<T>()`` and ``get_if<T>()``, are ``[[nodiscard]]``.
+  as ``size()``, ``is<T>()`` and ``get_if<T>()``, are ``[[nodiscard]]``,
+  and so are the functions ``split()``, ``join()``, ``concat()`` and
+  ``to_string()``.
   ``array::append`` takes the two iterators of a range by const reference
 
 - The constructors of ``boolean``, ``number`` and ``timestamp`` from a
