@@ -2,20 +2,19 @@
 
 #include "dross/notification/notification.h"
 #include "dross/type/error.h"
+#include "misuse.h"
 #include "notification/broadcaster_access.h"
 #include "notification/broadcaster_storage.h"
 #include "notification/notification_storage.h"
 #include "notification/publisher.h"
 #include "notification/topic_address.h"
 
-#include <cstdio>
-#include <cstdlib>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <typeinfo>
 #include <utility>
 
@@ -154,8 +153,7 @@ notification broadcaster::notify_any(std::string_view name,
 {
     publisher* const outside = _store->outside();
     if ((outside != nullptr) && (write == nullptr)) {
-        std::ignore = std::fputs("dross: broadcaster::notify: a published broadcaster sends a type without dross::value_traits\n", stderr);
-        std::abort();
+        stop_for_misuse("broadcaster::notify", "a published broadcaster sends a type without dross::value_traits");
     }
     const auto where = topic_address::of(name, type);
     const auto subscribers = _store->subscribers(where);

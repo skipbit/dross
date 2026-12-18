@@ -24,8 +24,8 @@ namespace dross::ipc {
  * - They may start before the function the events were given to has
  *   returned
  * - The library checks the order. A part that breaks it ends the process:
- *   a line naming the rule goes to standard error, then std::abort() is
- *   called
+ *   a line naming the rule goes to standard error, then
+ *   std::terminate() is called
  *
  * Lifetime:
  * - The part holds the events by the std::shared_ptr it was given, until

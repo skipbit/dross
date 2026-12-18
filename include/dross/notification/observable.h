@@ -154,8 +154,8 @@ private:
  *
  * Misuse:
  * - get() from a thread that does not own the observable writes a line to
- *   standard error and calls std::abort(). The value is not guarded by a
- *   lock, so reading it there would be a data race
+ *   standard error and calls std::terminate(). The value is not guarded by
+ *   a lock, so reading it there would be a data race
  * - get() on a moved-from observable does the same, since there is no value
  *   to read
  *

@@ -6,19 +6,17 @@
 #include "dross/notification/error.h"
 #include "dross/notification/subscription.h"
 #include "dross/type/error.h"
+#include "misuse.h"
 #include "notification/broadcaster_access.h"
 #include "notification/delivery_access.h"
 #include "notification/remote_broadcaster.h"
 #include "notification/subscription_access.h"
 #include "notification/topic_address.h"
 
-#include <cstdio>
-#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <typeinfo>
 #include <utility>
 
@@ -80,8 +78,7 @@ listener listener::create(const broadcaster& source)
 std::expected<listener, error> listener::connect(std::shared_ptr<ipc::message_connector> part)
 {
     if (! part) {
-        std::ignore = std::fputs("dross: listener::create: the place gave no connector\n", stderr);
-        std::abort();
+        stop_for_misuse("listener::create", "the place gave no connector");
     }
     return remote_broadcaster::connect(std::move(part)).transform([](std::shared_ptr<remote_broadcaster> remote) {
         return listener{ std::make_shared<storage>(std::move(remote)) };

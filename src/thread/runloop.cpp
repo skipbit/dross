@@ -1,5 +1,6 @@
 #include "dross/thread/runloop.h"
 
+#include "misuse.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
 #include "thread/runloop_access.h"
@@ -13,9 +14,8 @@
 #include <chrono>
 #include <compare>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -23,7 +23,6 @@
 #include <mutex>
 #include <optional>
 #include <ostream>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -385,11 +384,9 @@ void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_tas
     try {
         (*work)();
     } catch (const std::exception& thrown) {
-        std::ignore = std::fprintf(stderr, "dross: runloop: a task or a timer's callback let an exception out: %s\n", thrown.what());
-        std::abort();
+        stop_for_misuse("runloop", "a task or a timer's callback let an exception out", thrown.what());
     } catch (...) {
-        std::ignore = std::fputs("dross: runloop: a task or a timer's callback let an exception out\n", stderr);
-        std::abort();
+        stop_for_misuse("runloop", "a task or a timer's callback let an exception out");
     }
     work = nullptr;  // release the captures outside the lock
     lock.lock();

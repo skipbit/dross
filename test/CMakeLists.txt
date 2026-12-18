@@ -34,6 +34,7 @@ set(TEST_NAME ${PROJECT_NAME}_test)
 dross_add_test_executable(${TEST_NAME})
 
 target_sources(${TEST_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_misuse.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_environment.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_path.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_xdg.cpp

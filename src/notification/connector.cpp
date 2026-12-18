@@ -5,13 +5,12 @@
 #include "dross/type/error.h"
 #include "ipc/backoff.h"
 #include "ipc/part_calls.h"
+#include "misuse.h"
 #include "thread/start_thread.h"
 
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -244,8 +243,7 @@ void connector::run(const std::shared_ptr<state>& shared, const std::shared_ptr<
         auto events = std::make_shared<attempt>(shared, above);
         auto made = part->connect(events);
         if (made && ! *made) {
-            std::ignore = std::fputs("dross: message_connector::connect: returned a null channel\n", stderr);
-            std::abort();
+            stop_for_misuse("message_connector::connect", "returned a null channel");
         }
         guard.lock();
         if (shared->stopping) {

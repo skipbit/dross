@@ -3,13 +3,11 @@
 #include "dross/ipc/message_acceptor.h"
 #include "dross/type/error.h"
 #include "ipc/grpc/grpc_place.h"
+#include "misuse.h"
 
-#include <cstdio>
-#include <cstdlib>
 #include <grpcpp/security/server_credentials.h>
 #include <memory>
 #include <string>
-#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -19,8 +17,7 @@ grpc_address::grpc_address(std::string address, std::shared_ptr<grpc::ServerCred
     , _credentials{ std::move(credentials) }
 {
     if (! _credentials) {
-        std::ignore = std::fputs("dross: grpc_address: the credentials are null\n", stderr);
-        std::abort();
+        stop_for_misuse("grpc_address", "the credentials are null");
     }
 }
 

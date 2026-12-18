@@ -7,18 +7,16 @@
 #include "ipc/grpc/stream_state.h"
 #include "messages.grpc.pb.h"
 #include "messages.pb.h"
+#include "misuse.h"
 
 #include <atomic>
 #include <chrono>
-#include <cstdio>
-#include <cstdlib>
 #include <grpcpp/grpcpp.h>
 #include <grpcpp/support/server_callback.h>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <system_error>
-#include <tuple>
 #include <utility>
 
 namespace dross::ipc {
@@ -90,8 +88,7 @@ public:
         const reaction_scope scope;
         auto events = above->accepted(std::move(channel));
         if (! events) {
-            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
-            std::abort();
+            stop_for_misuse("message_acceptor_events::accepted", "returned null");
         }
         return events;
     }
