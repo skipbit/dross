@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <string>
 
 namespace dross {
 
@@ -49,6 +50,9 @@ private:
     explicit part_calls(const char* events) noexcept;
 
     call enter(const char* name, bool last);
+
+    // The call to name, as the message gives it.
+    [[nodiscard]] std::string event(const char* name) const;
 
     const char* const _events;
     std::atomic<bool> _calling{ false };

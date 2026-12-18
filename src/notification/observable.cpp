@@ -3,12 +3,11 @@
 #include "dross/notification/delivery.h"
 #include "dross/notification/subscription.h"
 #include "dross/thread/runloop.h"
+#include "misuse.h"
 #include "notification/delivery_access.h"
 #include "notification/notification_access.h"
 #include "notification/subscription_access.h"
 
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -254,12 +253,10 @@ observable_core::~observable_core() = default;
 const void* observable_core::get() const
 {
     if (! _store) {
-        std::ignore = std::fputs("dross: observable::get: called on an observable that has been moved from\n", stderr);
-        std::abort();
+        stop_for_misuse("observable::get", "called on an observable that has been moved from");
     }
     if (! _store->owned_here()) {
-        std::ignore = std::fputs("dross: observable::get: called from a thread that does not own the observable\n", stderr);
-        std::abort();
+        stop_for_misuse("observable::get", "called from a thread that does not own the observable");
     }
     return _store->value();
 }

@@ -8,18 +8,16 @@
 #include "dross/type/error.h"
 #include "ipc/transport.h"
 #include "ipc/unix_transport.h"
+#include "misuse.h"
 
 #include <condition_variable>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <system_error>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -136,8 +134,7 @@ private:
         }
         auto events = above->accepted(std::make_shared<unix_channel>(self, id));
         if (! events) {
-            std::ignore = std::fputs("dross: message_acceptor_events::accepted: returned null\n", stderr);
-            std::abort();
+            stop_for_misuse("message_acceptor_events::accepted", "returned null");
         }
         // An acceptor destroyed inside accepted() keeps nothing more, so the
         // events are let go here, after the lock.

@@ -4,6 +4,7 @@
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
 #include "dross/type/error.h"
+#include "misuse.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -21,8 +22,6 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <exception>
 #include <functional>
@@ -328,11 +327,9 @@ protected:
         try {
             value = (*task.call)();
         } catch (const std::exception& thrown) {
-            std::ignore = std::fprintf(stderr, "dross: operation_queue: a task let an exception out: %s\n", thrown.what());
-            std::abort();
+            stop_for_misuse("operation_queue", "a task let an exception out", thrown.what());
         } catch (...) {
-            std::ignore = std::fputs("dross: operation_queue: a task let an exception out\n", stderr);
-            std::abort();
+            stop_for_misuse("operation_queue", "a task let an exception out");
         }
         operation_access::finish(task.result, std::move(value));
         report(task.ended, task.result);

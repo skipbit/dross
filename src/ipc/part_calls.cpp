@@ -1,9 +1,9 @@
 #include "ipc/part_calls.h"
 
+#include "misuse.h"
+
 #include <atomic>
-#include <cstdio>
-#include <cstdlib>
-#include <tuple>
+#include <string>
 
 namespace dross {
 
@@ -45,17 +45,20 @@ part_calls::call part_calls::last(const char* name)
 part_calls::call part_calls::enter(const char* name, const bool last)
 {
     if (_calling.exchange(true)) {
-        std::ignore = std::fprintf(stderr, "dross: %s::%s: called while another call was under way\n", _events, name);
-        std::abort();
+        stop_for_misuse(event(name).c_str(), "called while another call was under way");
     }
     if (const char* ended = _last.load(); ended != nullptr) {
-        std::ignore = std::fprintf(stderr, "dross: %s::%s: called after %s()\n", _events, name, ended);
-        std::abort();
+        stop_for_misuse(event(name).c_str(), ("called after " + std::string{ ended } + "()").c_str());
     }
     if (last) {
         _last.store(name);
     }
     return call{ _calling };
+}
+
+std::string part_calls::event(const char* name) const
+{
+    return std::string{ _events } + "::" + name;
 }
 
 }  // namespace dross

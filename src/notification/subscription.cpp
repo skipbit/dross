@@ -1,14 +1,13 @@
 #include "dross/notification/subscription.h"
 
 #include "dross/thread/runloop.h"
+#include "misuse.h"
 #include "notification/delivery_target.h"
 #include "notification/subscription_access.h"
 #include "notification/subscription_storage.h"
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
 
-#include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <functional>
 #include <memory>
@@ -106,11 +105,9 @@ void subscription::storage::call(const void* value, const sending& sent) const
     try {
         _function(value);
     } catch (const std::exception& thrown) {
-        std::ignore = std::fprintf(stderr, "dross: subscription: a subscriber's function let an exception out: %s\n", thrown.what());
-        std::abort();
+        stop_for_misuse("subscription", "a subscriber's function let an exception out", thrown.what());
     } catch (...) {
-        std::ignore = std::fputs("dross: subscription: a subscriber's function let an exception out\n", stderr);
-        std::abort();
+        stop_for_misuse("subscription", "a subscriber's function let an exception out");
     }
 }
 
