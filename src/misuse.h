@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdio>
-#include <cstdlib>
+#include <exception>
 #include <tuple>
 
 namespace dross {
@@ -16,7 +16,7 @@ namespace dross {
 
 // Stops the program for a misuse: writes one line to standard error, naming
 // where it was found and the rule that was broken, with detail after them
-// when there is one, and calls std::abort().
+// when there is one, and calls std::terminate().
 [[noreturn]] DROSS_MISUSE_HIDDEN inline void stop_for_misuse(const char* where, const char* rule, const char* detail = nullptr) noexcept
 {
     if (detail == nullptr) {
@@ -24,7 +24,7 @@ namespace dross {
     } else {
         std::ignore = std::fprintf(stderr, "dross: %s: %s: %s\n", where, rule, detail);
     }
-    std::abort();
+    std::terminate();
 }
 
 #undef DROSS_MISUSE_HIDDEN

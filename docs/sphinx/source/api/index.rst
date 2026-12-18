@@ -85,6 +85,20 @@ Example:
         handle_error(result.error());
     }
 
+Misuse
+------
+
+A call that breaks what the documentation requires of its caller, such as
+``observable::get()`` from a thread that does not own the observable, is a
+misuse rather than a failure, and stops the program. The library writes one
+line to standard error naming the rule that was broken, then calls
+``std::terminate()``.
+
+A handler set with ``std::set_terminate()`` runs before the program ends, on
+the thread the misuse was found on. When the misuse is a function that let an
+exception out, ``std::current_exception()`` gives that exception there. The
+library may be in the middle of its work, so the handler is not to call dross.
+
 Memory Management
 -----------------
 
