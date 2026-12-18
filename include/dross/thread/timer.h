@@ -3,6 +3,7 @@
 #include <dross/thread/runloop.h>
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 
@@ -38,9 +39,9 @@ namespace dross {
  *   valid() false at once. The loop drops its own reference to an
  *   invalidated timer
  * - A one-shot timer invalidates itself once it has fired
- * - A factory call with an empty callback, or a loop that has already
- *   finished, does not install anything: it returns a handle that is
- *   already invalid, the same as one invalidate() has already been called on
+ * - A factory call with a loop that has already finished does not install
+ *   anything: it returns a handle that is already invalid, the same as one
+ *   invalidate() has already been called on
  *
  * Firing:
  * - repeating() installs a timer that fires every interval until it is
@@ -66,6 +67,9 @@ namespace dross {
  * - The callback lets no exception out. One that does is a misuse, and the
  *   program stops, the same as for a task; see runloop
  *
+ * Misuse:
+ * - An empty callback given to repeating() or once() stops the program
+ *
  * @code
  * dross::timer heartbeat = dross::timer::repeating(
  *     std::chrono::milliseconds{100},
@@ -83,8 +87,7 @@ public:
      * @param interval How long to wait between fires; zero means "every
      * iteration"
      * @param callback Called with the timer itself each time it fires
-     * @return A handle to the installed timer, or a handle that is already
-     * invalid when callback is empty
+     * @return A handle to the installed timer
      */
     [[nodiscard]] static timer repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback);
 
@@ -95,16 +98,22 @@ public:
      * @param callback Called with the timer itself each time it fires
      * @param loop The loop to install on
      * @return A handle to the installed timer, or a handle that is already
-     * invalid when callback is empty or loop has already finished
+     * invalid when loop has already finished
      */
     [[nodiscard]] static timer repeating(std::chrono::milliseconds interval, std::function<void(timer)> callback, const runloop& loop);
+
+    /**
+     * @brief Refuses nullptr, which is an empty callback.
+     */
+    static timer repeating(std::chrono::milliseconds interval, std::nullptr_t) = delete;
+
+    static timer repeating(std::chrono::milliseconds interval, std::nullptr_t, const runloop& loop) = delete;
 
     /**
      * @brief Install a timer that fires once on runloop::current().
      * @param delay How long to wait before firing; zero means "immediately"
      * @param callback Called with the timer itself when it fires
-     * @return A handle to the installed timer, or a handle that is already
-     * invalid when callback is empty
+     * @return A handle to the installed timer
      */
     [[nodiscard]] static timer once(std::chrono::milliseconds delay, std::function<void(timer)> callback);
 
@@ -114,9 +123,16 @@ public:
      * @param callback Called with the timer itself when it fires
      * @param loop The loop to install on
      * @return A handle to the installed timer, or a handle that is already
-     * invalid when callback is empty or loop has already finished
+     * invalid when loop has already finished
      */
     [[nodiscard]] static timer once(std::chrono::milliseconds delay, std::function<void(timer)> callback, const runloop& loop);
+
+    /**
+     * @brief Refuses nullptr, which is an empty callback.
+     */
+    static timer once(std::chrono::milliseconds delay, std::nullptr_t) = delete;
+
+    static timer once(std::chrono::milliseconds delay, std::nullptr_t, const runloop& loop) = delete;
 
     /**
      * @brief Copy constructor, giving another handle to the same timer.

@@ -45,6 +45,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/type/data.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/dictionary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/error.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/type/function_check.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/number.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/string.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/timestamp.cpp

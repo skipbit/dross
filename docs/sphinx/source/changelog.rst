@@ -72,7 +72,8 @@ Added
   ``delivery`` says, with the value after the change, or with the values
   before and after it. A ``set()`` from another thread, directly or through
   the ``proxy`` that ``make_proxy()`` gives, takes effect on the owner's run
-  loop. ``get()`` from a thread that does not own it stops the program
+  loop. ``get()`` from a thread that does not own it stops the program, and
+  so does an empty function given to ``when_changed()``
 
 - ``notification::cancel()``, which stops every delivery of one
   notification that has not started, and ``notify_options``, whose
@@ -84,8 +85,7 @@ Added
   the process, and a ``listener`` made from it subscribes to them, each
   subscriber called where its ``delivery`` says. Topics that share a name
   but carry different types do not reach each other's subscribers.
-  ``listener::subscribe()`` returns ``notification_errc::empty_function``
-  for an empty function
+  An empty function given to ``listener::subscribe()`` stops the program
 
 - ``delivery`` and ``subscription``, in a new notification module
   (``<dross/notification.h>``). A ``delivery`` names where a subscriber's
@@ -227,6 +227,16 @@ Changed
   and finds the exception with ``std::current_exception()``. The exception
   used to propagate out of the call that ran it, which could catch it, and
   ended the program through ``std::terminate()`` on a thread dross started
+
+- An empty function, a null function pointer or an empty
+  ``std::function``, given to ``runloop::perform()``,
+  ``thread::perform()``, ``thread::create()``, ``timer::once()``,
+  ``timer::repeating()`` or ``operation_queue::enqueue()`` stops the
+  program in that call, with a line on standard error, as a misuse.
+  ``perform()`` used to return false, a thread ran nothing, a timer came
+  back already invalid, and ``enqueue()`` returned
+  ``operation_errc::empty_task``, which is removed. ``nullptr`` itself
+  given to any of them does not compile
 
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30

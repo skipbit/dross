@@ -1,6 +1,7 @@
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
+#include "dross/type/error.h"
 #include "test_support.h"
 #include "thread/operation_queue_access.h"
 #include "thread/time_source.h"
@@ -9,17 +10,32 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <thread>
+#include <tuple>
 
 namespace {
 
 using dross_test::event;
 using dross_test::kTimeout;
 using dross_test::reset_main_loop;
+
+template <typename Body, typename Callback>
+concept thread_with_callback = requires(Body body, Callback callback) { dross::thread::create(body, callback); };
+
+template <typename Task, typename Callback>
+concept queued_with_callback = requires(dross::operation_queue& queue, Task task, Callback callback) { queue.enqueue(task, callback); };
+
+static_assert(thread_with_callback<int (*)(), void (*)(int)>);
+static_assert(! thread_with_callback<std::nullptr_t, void (*)(int)>);
+static_assert(! thread_with_callback<int (*)(), std::nullptr_t>);
+static_assert(queued_with_callback<int (*)(), void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback<std::nullptr_t, void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback<int (*)(), std::nullptr_t>);
 
 constexpr std::chrono::milliseconds kShortIdle{ 20 };
 
@@ -210,35 +226,23 @@ TEST(thread_callback_test, the_callback_is_dropped_once_the_creating_thread_has_
     EXPECT_FALSE(*called);
 }
 
-TEST(thread_callback_test, an_empty_callback_is_not_called_and_the_body_still_runs)
+TEST(thread_callback_test, an_empty_callback_stops_the_program)
 {
-    reset_main_loop();
-    auto ran = std::make_shared<std::atomic<bool>>(false);
-
-    auto worker = dross::thread::create([ran]() {
-        *ran = true;
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const auto body = []() {
         return 1;
-    }, std::function<void(int)>{});
-    ASSERT_TRUE(worker.has_value());
-    worker->join();
-    dross::runloop::main().run_pending();
+    };
 
-    EXPECT_TRUE(*ran);
+    EXPECT_DEATH(std::ignore = dross::thread::create(body, std::function<void(int)>{}), "dross: thread::create: the callback is empty");
 }
 
-TEST(thread_callback_test, an_empty_body_runs_nothing_and_the_callback_is_not_called)
+TEST(thread_callback_test, an_empty_body_stops_the_program)
 {
-    reset_main_loop();
-    bool called = false;
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const auto callback = [](int) {
+    };
 
-    auto worker = dross::thread::create(std::function<int()>{}, [&called](int) {
-        called = true;
-    });
-    ASSERT_TRUE(worker.has_value());
-    worker->join();
-    dross::runloop::main().run_pending();
-
-    EXPECT_FALSE(called);
+    EXPECT_DEATH(std::ignore = dross::thread::create(std::function<int()>{}, callback), "dross: thread::create: the body is empty");
 }
 
 namespace {
@@ -493,17 +497,17 @@ TEST(queue_callback_test, a_refused_task_never_calls_its_callback)
     EXPECT_FALSE(*called);
 }
 
-TEST(queue_callback_test, an_empty_callback_is_refused_and_the_task_never_runs)
+TEST(queue_callback_test, an_empty_task_or_callback_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto queue = dross::operation_queue::create(1).value();
-    auto ran = std::make_shared<std::atomic<bool>>(false);
+    const auto task = []() {
+    };
+    const auto callback = [](const std::expected<void, dross::error>&) {
+    };
+    const std::function<void(std::expected<void, dross::error>)> empty;
 
-    const auto result = queue.enqueue([ran]() {
-        *ran = true;
-    }, std::function<void(std::expected<void, dross::error>)>{});
-
-    ASSERT_FALSE(result.has_value());
-    EXPECT_TRUE(result.error() == dross::operation_errc::empty_task);
-    EXPECT_TRUE(queue.wait_for(kTimeout));
-    EXPECT_FALSE(*ran);
+    EXPECT_DEATH(std::ignore = queue.enqueue(std::function<void()>{}, callback), "dross: operation_queue::enqueue: the task is empty");
+    EXPECT_DEATH(std::ignore = queue.enqueue(task, empty), "dross: operation_queue::enqueue: the callback is empty");
+    EXPECT_DEATH(std::ignore = queue.enqueue(task, empty, queue), "dross: operation_queue::enqueue: the callback is empty");
 }

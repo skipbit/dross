@@ -62,6 +62,9 @@ class timer;
  * - A task that calls pthread_exit(), or runs on a thread that is
  *   cancelled, is not supported: the program stops the same way
  *
+ * Misuse:
+ * - An empty task given to perform() stops the program
+ *
  * @code
  * #include <thread>
  * #include <tuple>
@@ -177,20 +180,24 @@ public:
 
     /**
      * @brief Add a task for the owning thread to run.
-     * @param task The task, which must be callable
+     * @param task The task, not empty
      * @return The id cancel() takes the task off with, once it was queued
      *
      * The task is queued and this returns at once; it does not wait for the
      * task to run. Tasks run in the order they were added.
      *
-     * Returns no id when the task can never run:
-     * - the owning thread has ended
-     * - the task is empty
+     * Returns no id once the owning thread has ended, as the task can then
+     * never run.
      *
      * A loop that is merely not running at the moment still accepts tasks,
      * because it may run later.
      */
     [[nodiscard]] std::optional<task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Refuses nullptr, which is an empty task.
+     */
+    std::optional<task_id> perform(std::nullptr_t) = delete;
 
     /**
      * @brief Take a task perform() queued off the loop before it starts.

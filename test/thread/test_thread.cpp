@@ -25,6 +25,17 @@ namespace {
 
 using dross_test::kTimeout;
 
+template <typename F>
+concept thread_task = requires(dross::thread& worker, F task) { worker.perform(task); };
+
+template <typename F>
+concept thread_body = requires(F body) { dross::thread::create(body); };
+
+static_assert(thread_task<void (*)()>);
+static_assert(! thread_task<std::nullptr_t>);
+static_assert(thread_body<void (*)()>);
+static_assert(! thread_body<std::nullptr_t>);
+
 // A value the system destroys as the OS thread ends, after the C++
 // thread-local destructors on that thread have run, slowly enough that a
 // join that does not wait for the thread itself returns first.
@@ -338,11 +349,18 @@ TEST(thread_test, a_run_inside_a_one_shot_threads_body_takes_its_quit)
     EXPECT_TRUE(second_run_ran.load());
 }
 
-TEST(thread_test, a_one_shot_thread_with_an_empty_body_ends)
+TEST(thread_test, starting_a_thread_with_an_empty_body_stops_the_program)
 {
-    auto worker = dross::thread::create(std::function<void()>{}).value();
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EXPECT_DEATH(std::ignore = dross::thread::create(std::function<void()>{}), "dross: thread::create: the body is empty");
+}
 
-    EXPECT_TRUE(worker.join_for(kTimeout));
+TEST(thread_test, performing_an_empty_task_stops_the_program)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    dross::thread self = dross::thread::current();
+
+    EXPECT_DEATH(std::ignore = self.perform(std::function<void()>{}), "dross: thread::perform: the task is empty");
 }
 
 TEST(thread_test, a_loop_thread_the_system_will_not_start_is_reported)

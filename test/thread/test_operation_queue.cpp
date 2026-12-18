@@ -115,6 +115,7 @@ struct answer {
 static_assert(dross::operation_task_type<int (*)()>);
 static_assert(dross::operation_task_type<void (*)()>);
 static_assert(! dross::operation_task_type<void (*)(int)>);
+static_assert(! dross::operation_task_type<std::nullptr_t>);
 static_assert(! dross::operation_task_type<std::unique_ptr<int> (*)()>);
 
 bool all_end(std::vector<dross::thread>& workers)
@@ -1097,29 +1098,21 @@ TEST(operation_queue_test, a_task_can_wait_for_the_result_of_one_it_enqueued)
     EXPECT_EQ(outer->get_as<int>(), 7);
 }
 
-TEST(operation_queue_test, enqueue_reports_an_empty_function_without_queueing_it)
+TEST(operation_queue_test, an_empty_function_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto queue = dross::operation_queue::create(1).value();
 
-    const auto returning = queue.enqueue(std::function<int()>{});
-    const auto returning_nothing = queue.enqueue(std::function<void()>{});
-
-    ASSERT_FALSE(returning.has_value());
-    EXPECT_TRUE(returning.error() == dross::operation_errc::empty_task);
-    ASSERT_FALSE(returning_nothing.has_value());
-    EXPECT_TRUE(returning_nothing.error() == dross::operation_errc::empty_task);
-    EXPECT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_DEATH(std::ignore = queue.enqueue(std::function<int()>{}), "dross: operation_queue::enqueue: the task is empty");
+    EXPECT_DEATH(std::ignore = queue.enqueue(std::function<void()>{}), "dross: operation_queue::enqueue: the task is empty");
 }
 
-TEST(operation_queue_test, enqueue_reports_a_null_function_pointer_without_queueing_it)
+TEST(operation_queue_test, a_null_function_pointer_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto queue = dross::operation_queue::create(1).value();
 
-    const auto result = queue.enqueue(static_cast<int (*)()>(nullptr));
-
-    ASSERT_FALSE(result.has_value());
-    EXPECT_TRUE(result.error() == dross::operation_errc::empty_task);
-    EXPECT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_DEATH(std::ignore = queue.enqueue(static_cast<int (*)()>(nullptr)), "dross: operation_queue::enqueue: the task is empty");
 }
 
 TEST(operation_queue_test, enqueue_runs_a_task_whose_operator_bool_means_something_else)
@@ -1146,8 +1139,9 @@ TEST(operation_queue_test, enqueue_runs_a_task_whose_operator_bool_means_somethi
     EXPECT_EQ(result->get_as<int>(), 7);
 }
 
-TEST(operation_queue_test, enqueue_reports_an_empty_function_of_any_signature)
+TEST(operation_queue_test, an_empty_function_of_any_signature_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     // Calling a std::function<const int()> gives an int, so the signature
     // cannot be read back from what the task returns. Named through an alias,
     // as Clang warns of a const return type written out.
@@ -1155,14 +1149,8 @@ TEST(operation_queue_test, enqueue_reports_an_empty_function_of_any_signature)
     auto queue = dross::operation_queue::create(1).value();
     const std::function<int()> held;
 
-    const auto returning_const = queue.enqueue(std::function<const_int()>{});
-    const auto from_a_const_lvalue = queue.enqueue(held);
-
-    ASSERT_FALSE(returning_const.has_value());
-    EXPECT_TRUE(returning_const.error() == dross::operation_errc::empty_task);
-    ASSERT_FALSE(from_a_const_lvalue.has_value());
-    EXPECT_TRUE(from_a_const_lvalue.error() == dross::operation_errc::empty_task);
-    EXPECT_TRUE(queue.wait_for(kTimeout));
+    EXPECT_DEATH(std::ignore = queue.enqueue(std::function<const_int()>{}), "dross: operation_queue::enqueue: the task is empty");
+    EXPECT_DEATH(std::ignore = queue.enqueue(held), "dross: operation_queue::enqueue: the task is empty");
 }
 
 int seven()

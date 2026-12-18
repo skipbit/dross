@@ -2,9 +2,11 @@
 
 #include "dross/thread/runloop.h"
 #include "dross/type/error.h"
+#include "dross/type/function_check.h"
 
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -106,6 +108,10 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * Thread safety:
  * - Every operation is free of data races when called from any thread
  *
+ * Misuse:
+ * - An empty body or callback given to create(), or an empty task given to
+ *   perform(), stops the program
+ *
  * @code
  * auto worker = dross::thread::create();
  * if (worker) {
@@ -147,6 +153,11 @@ public:
     [[nodiscard]] static std::expected<thread, error> create(std::function<void()> body);
 
     /**
+     * @brief Refuses nullptr, which is an empty body.
+     */
+    static std::expected<thread, error> create(std::nullptr_t) = delete;
+
+    /**
      * @brief Start a thread that runs body, and call callback with what body
      * returned once the thread's loop has ended.
      * @param body The function the new thread runs first
@@ -158,9 +169,7 @@ public:
      * callback is queued on the calling thread's loop, or, when the caller
      * is a worker of an operation_queue, on that queue, even once its last
      * handle has gone. The calling thread's loop runs it only while that
-     * thread runs its loop, and drops it once that thread has ended. An
-     * empty body runs nothing and callback is not called; an empty callback
-     * is not called either.
+     * thread runs its loop, and drops it once that thread has ended.
      *
      * @code
      * int expensive_work();
@@ -259,13 +268,18 @@ public:
 
     /**
      * @brief Add a task for this thread to run.
-     * @param task The task, which must be callable
+     * @param task The task, not empty
      * @return The id cancel() takes the task off with, once it was queued
      *
-     * Delegates to the thread's run loop. Returns no id when the task is
-     * empty, or once the thread's loop has stopped.
+     * Delegates to the thread's run loop. Returns no id once the thread's
+     * loop has stopped.
      */
     [[nodiscard]] std::optional<runloop::task_id> perform(std::function<void()> task);
+
+    /**
+     * @brief Refuses nullptr, which is an empty task.
+     */
+    std::optional<runloop::task_id> perform(std::nullptr_t) = delete;
 
     /**
      * @brief Take a task perform() queued off this thread before it starts.
@@ -398,8 +412,7 @@ private:
     explicit thread(std::shared_ptr<storage> store) noexcept;
 
     // Turns body and callback into one function for the new thread: it runs
-    // body and returns callback bound to what body returned, or an empty
-    // function when callback is empty. Empty when body is.
+    // body and returns callback bound to what body returned.
     template <typename Body, typename Callback>
     static std::function<std::function<void()>()> bind_ending(Body&& body, Callback&& callback);
 
@@ -431,12 +444,10 @@ std::function<std::function<void()>()> thread::bind_ending(Body&& body, Callback
 {
     using value_type = thread_body_result_t<Body>;
 
-    // Held as std::function, which is empty when made from an empty
-    // std::function or a null pointer to a function.
+    function_check::require(body, "thread::create", "the body is empty");
+    function_check::require(callback, "thread::create", "the callback is empty");
+
     std::function<value_type()> run{ std::forward<Body>(body) };
-    if (! run) {
-        return {};
-    }
     if constexpr (std::is_void_v<value_type>) {
         std::function<void()> back{ std::forward<Callback>(callback) };
         return [run, back]() {
@@ -446,10 +457,6 @@ std::function<std::function<void()>()> thread::bind_ending(Body&& body, Callback
     } else {
         std::function<void(value_type)> back{ std::forward<Callback>(callback) };
         return [run, back]() -> std::function<void()> {
-            if (! back) {
-                run();
-                return {};
-            }
             return [back, value = run()]() mutable {
                 back(std::move(value));
             };

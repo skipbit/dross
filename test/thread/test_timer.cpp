@@ -9,17 +9,40 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 
 namespace {
 
 using dross_test::kTimeout;
 using dross_test::reset_main_loop;
+
+template <typename F>
+concept repeating_callback = requires(std::chrono::milliseconds interval, F callback) { dross::timer::repeating(interval, callback); };
+
+template <typename F>
+concept repeating_callback_on_a_loop = requires(std::chrono::milliseconds interval, F callback, const dross::runloop& loop) { dross::timer::repeating(interval, callback, loop); };
+
+template <typename F>
+concept once_callback = requires(std::chrono::milliseconds delay, F callback) { dross::timer::once(delay, callback); };
+
+template <typename F>
+concept once_callback_on_a_loop = requires(std::chrono::milliseconds delay, F callback, const dross::runloop& loop) { dross::timer::once(delay, callback, loop); };
+
+static_assert(repeating_callback<void (*)(dross::timer)>);
+static_assert(! repeating_callback<std::nullptr_t>);
+static_assert(repeating_callback_on_a_loop<void (*)(dross::timer)>);
+static_assert(! repeating_callback_on_a_loop<std::nullptr_t>);
+static_assert(once_callback<void (*)(dross::timer)>);
+static_assert(! once_callback<std::nullptr_t>);
+static_assert(once_callback_on_a_loop<void (*)(dross::timer)>);
+static_assert(! once_callback_on_a_loop<std::nullptr_t>);
 
 // Runs loop in short slices until predicate() is true or bound passes.
 // Short slices, rather than one run_for(bound), keep a test fast once its
@@ -507,15 +530,13 @@ TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_progra
         "dross: runloop: a task or a timer's callback let an exception out: from a timer");
 }
 
-TEST(timer_test, an_empty_callback_is_not_installed)
+TEST(timer_test, an_empty_callback_stops_the_program)
 {
-    reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    const std::function<void(dross::timer)> empty;
 
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, std::function<void(dross::timer)>{}, loop);
-
-    EXPECT_FALSE(t.valid());
-    EXPECT_EQ(loop.timer_count(), 0U);
+    EXPECT_DEATH(std::ignore = dross::timer::once(std::chrono::milliseconds{ 0 }, empty), "dross: timer::once: the callback is empty");
+    EXPECT_DEATH(std::ignore = dross::timer::repeating(std::chrono::milliseconds{ 0 }, empty), "dross: timer::repeating: the callback is empty");
 }
 
 TEST(timer_test, installing_on_a_finished_loop_returns_an_invalid_handle)

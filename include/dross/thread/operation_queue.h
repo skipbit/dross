@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dross/thread/operation.h"
+#include "dross/type/function_check.h"
 
 #include <any>
 #include <chrono>
@@ -143,6 +144,10 @@ struct operation_options final {
  *   stops the program, on a worker and on the main queue alike, the same as
  *   for a task given to thread::perform()
  *
+ * Misuse:
+ * - An empty task or callback, a null function pointer or an empty
+ *   std::function, given to enqueue() stops the program
+ *
  * @code
  * int expensive_work();
  * void show(int answer);
@@ -237,8 +242,7 @@ public:
      * @param task The task
      * @param options How to run it
      * @return The result, not yet filled in, or the reason the task was not
-     * queued: operation_errc::empty_task for a null function pointer or an
-     * empty std::function, operation_errc::invalid_priority for a priority
+     * queued: operation_errc::invalid_priority for a priority
      * operation_priority does not name, operation_errc::foreign_dependency
      * when options.after names a result from another queue, or
      * operation_errc::queue_stopped when the queue has no worker and the
@@ -261,8 +265,7 @@ public:
      * operation_errc::cancelled when the task was cancelled before it
      * started
      * @param options How to run the task
-     * @return What enqueue(task, options) returns, or
-     * operation_errc::empty_task for an empty callback, as for an empty task
+     * @return What enqueue(task, options) returns
      *
      * callback is called only for a task the queue accepted, once its result
      * is filled in. It is queued on the calling thread's loop, or, when the
@@ -390,26 +393,6 @@ private:
 
     explicit operation_queue(std::shared_ptr<storage> store) noexcept;
 
-    // A std::function of any signature. A class derived from one is not,
-    // since std::function never takes such a class as empty either.
-    template <typename F>
-    struct is_std_function : std::false_type { };
-
-    template <typename R, typename... Args>
-    struct is_std_function<std::function<R(Args...)>> : std::true_type { };
-
-    // Empty the way std::function takes a task as empty; a task of any other
-    // type is never empty.
-    template <typename F>
-    static bool is_empty(const F& task) noexcept
-    {
-        if constexpr (std::is_function_v<std::remove_pointer_t<F>> || is_std_function<F>::value) {
-            return (task == nullptr);
-        } else {
-            return false;
-        }
-    }
-
     // task wrapped for enqueue_any(): it returns what task returned, or an
     // empty std::any for a task that returns nothing.
     template <typename F>
@@ -439,9 +422,7 @@ private:
 template <operation_task_type F>
 std::expected<operation_result, error> operation_queue::enqueue(F&& task, const operation_options& options)
 {
-    if (is_empty<std::decay_t<F>>(task)) {
-        return std::unexpected(error{ operation_errc::empty_task });
-    }
+    function_check::require(task, "operation_queue::enqueue", "the task is empty");
     return enqueue_any(wrap(std::forward<F>(task)), options);
 }
 
@@ -481,12 +462,10 @@ std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C
 {
     using value_type = operation_task_result_t<F>;
 
-    // Held as std::function, which is empty when made from an empty
-    // std::function or a null pointer to a function.
+    function_check::require(task, "operation_queue::enqueue", "the task is empty");
+    function_check::require(callback, "operation_queue::enqueue", "the callback is empty");
+
     std::function<void(std::expected<value_type, error>)> back{ std::forward<C>(callback) };
-    if (is_empty<std::decay_t<F>>(task) || (! back)) {
-        return std::unexpected(error{ operation_errc::empty_task });
-    }
     return enqueue_ending(wrap(std::forward<F>(task)), [back](const operation_result& result) {
         back(result.get_as<value_type>());
     }, destination, options);

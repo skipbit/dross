@@ -3,6 +3,7 @@
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
 #include "dross/type/error.h"
+#include "dross/type/function_check.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
 #include "thread/native.h"
@@ -283,7 +284,7 @@ void thread::storage::run_on_new_thread(const std::shared_ptr<storage>& self, co
     // Called directly rather than queued, so quit() never drops body and a
     // run() inside body is the outermost one. Tasks performed while body
     // runs wait on the loop until it returns.
-    if (one_shot && body) {
+    if (one_shot) {
         body();
     }
 
@@ -570,15 +571,12 @@ std::expected<thread, error> thread::create()
 
 std::expected<thread, error> thread::create(std::function<void()> body)
 {
+    function_check::require(body, "thread::create", "the body is empty");
     return thread_access::start(std::move(body), time_source::steady());
 }
 
 std::expected<thread, error> thread::create_ending(std::function<std::function<void()>()> body, const operation_queue* destination)
 {
-    if (! body) {
-        return create(std::function<void()>{});
-    }
-
     callback_destination to = callback_destination::chosen(destination);
 
     // Filled in by body and read once the loop has ended, both on the new
@@ -588,9 +586,7 @@ std::expected<thread, error> thread::create_ending(std::function<std::function<v
         *ending = body();
     };
     auto hand_on = [ending, to = std::move(to)]() mutable {
-        if (*ending) {
-            to.deliver(std::move(*ending));
-        }
+        to.deliver(std::move(*ending));
     };
     auto started = storage::start_one_shot_thread(std::move(run), std::move(hand_on), time_source::steady());
     return started.transform([](std::shared_ptr<storage> store) {
@@ -635,6 +631,7 @@ thread& thread::operator=(const thread& other) = default;
 
 std::optional<runloop::task_id> thread::perform(std::function<void()> task)
 {
+    function_check::require(task, "thread::perform", "the task is empty");
     return _store->perform(std::move(task));
 }
 

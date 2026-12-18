@@ -61,9 +61,9 @@
  * Errors:
  * - perform() returns no id when the task cannot be queued, which the
  *   caller can act on
- * - A timer factory call that cannot install, because callback is empty or
- *   loop has already finished, returns a handle that is already invalid
- *   rather than failing outright
+ * - A timer factory call that cannot install, because loop has already
+ *   finished, returns a handle that is already invalid rather than failing
+ *   outright
  * - operation_result::get_as() returns an error of operation_errc, rather
  *   than a value, for a result that is not finished, was cancelled, or is
  *   not of the type asked for
@@ -71,6 +71,9 @@
  *   timer's callback let no exception out. One that does is a misuse: a
  *   line goes to standard error, with what() for a std::exception, and the
  *   program stops
+ * - An empty task, body or callback, a null function pointer or an empty
+ *   std::function, is a misuse too, and stops the program in the call it is
+ *   given to
  * - A task that calls pthread_exit(), or runs on a thread that is
  *   cancelled, is not supported, and stops the program the same way. A
  *   dross::thread ends by quit(), or when its body returns

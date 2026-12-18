@@ -18,8 +18,6 @@ public:
     {
         // Converting first would cut value to the 8 bits of notification_errc.
         switch (value) {
-        case static_cast<int>(notification_errc::empty_function):
-            return "subscriber function is empty";
         case static_cast<int>(notification_errc::type_not_convertible):
             return "type has no dross::value_traits to cross between processes";
         default:
