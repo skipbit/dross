@@ -1,8 +1,16 @@
-#include <dross/type.h>
+#include "dross/type.h"
 
-#include <numeric>
+#include "dross/type/boolean.h"
+#include "dross/type/data.h"
+#include "dross/type/number.h"
+#include "dross/type/string.h"
+#include "dross/type/timestamp.h"
+#include "dross/type/timezone.h"
+
 #include <ranges>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace dross {
 
@@ -27,15 +35,18 @@ std::vector<std::string> split(const std::string& s, const std::string& delimite
     return tokens;
 }
 
-std::string join(const std::vector<std::string>& c, const std::string& delimiter)
+std::string join(const std::vector<std::string>& tokens, const std::string& delimiter)
 {
-    if (c.empty()) {
+    if (tokens.empty()) {
         return "";
     }
 
-    return std::accumulate(std::next(c.begin()), c.end(), c.front(), [&delimiter](const std::string& a, const std::string& b) {
-        return a + delimiter + b;
-    });
+    std::string result = tokens.front();
+    for (const auto& token : tokens | std::views::drop(1)) {
+        result += delimiter;
+        result += token;
+    }
+    return result;
 }
 
 std::string to_string(const boolean& b)
