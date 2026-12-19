@@ -167,7 +167,8 @@ private:
                                             when_idle idle);
 
     // With nothing to take: waits until the earlier of deadline and the next
-    // timer due, or a wake. False when that time has already passed.
+    // timer due, or a wake. False only when deadline has already passed; a
+    // timer already due is work for next() to take.
     [[nodiscard]] bool wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
 
     // Runs one task or timer fire with the lock released, and takes the

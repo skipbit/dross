@@ -502,6 +502,60 @@ TEST(timer_test, a_slow_fire_does_not_shorten_another_timers_next_interval)
     }
 }
 
+// A timer may come due at any point of the loop's own work, such as between
+// looking for a due timer and starting to wait. Each step of the clock puts
+// that moment somewhere else.
+TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_a_run)
+{
+    for (std::chrono::microseconds step{ 50 }; step < std::chrono::microseconds{ 1000 }; step += std::chrono::microseconds{ 50 }) {
+        SCOPED_TRACE(step.count());
+        dross::runloop loop = dross::runloop_access::standalone(std::make_shared<dross_test::ticking_time_source>(step));
+
+        int fire_count = 0;
+        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [&fire_count, &loop](dross::timer) {
+            ++fire_count;
+            if (fire_count == 5) {
+                loop.quit();
+            }
+        }, loop);
+
+        EXPECT_EQ(loop.run(), 5U);
+        EXPECT_EQ(fire_count, 5);
+    }
+}
+
+TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_run_one)
+{
+    for (std::chrono::microseconds step{ 50 }; step < std::chrono::microseconds{ 1000 }; step += std::chrono::microseconds{ 50 }) {
+        SCOPED_TRACE(step.count());
+        dross::runloop loop = dross::runloop_access::standalone(std::make_shared<dross_test::ticking_time_source>(step));
+
+        int fire_count = 0;
+        dross::timer t = dross::timer::once(std::chrono::milliseconds{ 1 }, [&fire_count](dross::timer) {
+            ++fire_count;
+        }, loop);
+
+        EXPECT_TRUE(loop.run_one());
+        EXPECT_EQ(fire_count, 1);
+    }
+}
+
+TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_run_for_early)
+{
+    for (std::chrono::microseconds step{ 50 }; step < std::chrono::microseconds{ 1000 }; step += std::chrono::microseconds{ 50 }) {
+        SCOPED_TRACE(step.count());
+        const auto clock = std::make_shared<dross_test::ticking_time_source>(step);
+        dross::runloop loop = dross::runloop_access::standalone(clock);
+
+        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [](dross::timer) {
+        }, loop);
+
+        const auto started = clock->now();
+        loop.run_for(std::chrono::milliseconds{ 20 });
+        EXPECT_GE(clock->now() - started, std::chrono::milliseconds{ 20 });
+    }
+}
+
 TEST(timer_test, a_callback_that_lets_an_exception_out_stops_the_program)
 {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
