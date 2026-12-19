@@ -22,6 +22,11 @@ foreach(component IN LISTS dross_FIND_COMPONENTS)
     elseif(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/drossGrpcTargets.cmake")
         set(dross_grpc_REASON "this dross was built without DROSS_WITH_GRPC.")
     else()
+        # A gRPC built with the protobuf in its source tree does not find
+        # protobuf itself.
+        if(NOT TARGET protobuf::libprotobuf)
+            find_package(Protobuf CONFIG QUIET)
+        endif()
         find_package(gRPC @DROSS_GRPC_MINIMUM_VERSION@ CONFIG QUIET)
         if(gRPC_FOUND)
             include("${CMAKE_CURRENT_LIST_DIR}/drossGrpcTargets.cmake")

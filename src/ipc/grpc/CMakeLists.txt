@@ -2,7 +2,12 @@
 # comes from the user's environment: dross neither fetches nor builds it.
 
 # gRPC's own package finds protobuf, through protobuf's package or CMake's
-# FindProtobuf, depending on how gRPC was installed.
+# FindProtobuf, unless gRPC was built with the protobuf in its source tree.
+# That gRPC leaves it to whoever looks for gRPC, so protobuf's package is
+# tried first.
+if (NOT TARGET protobuf::libprotobuf)
+    find_package(Protobuf CONFIG QUIET)
+endif()
 find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG)
 if (NOT gRPC_FOUND)
     message(FATAL_ERROR
