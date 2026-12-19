@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <new>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -414,4 +415,90 @@ TEST(observable_allocation_test, running_out_of_memory_in_set_leaves_later_chang
         EXPECT_EQ(seen.front(), -(nth + 1));
     }
     EXPECT_GT(failed, 0);
+}
+
+namespace {
+
+dross::value nested_value(const int levels)
+{
+    dross::value v{ dross::string{ "text long enough to be allocated on its own" } };
+    for (int level = 0; level < levels; ++level) {
+        dross::array a;
+        a.append(std::move(v));
+        dross::dictionary d;
+        d["key"] = std::move(a);
+        v = std::move(d);
+    }
+    return v;
+}
+
+// Makes each allocation of an operation fail in turn until it runs through,
+// and returns how many failed.
+template <typename Function>
+int fail_each_allocation(Function function)
+{
+    for (int nth = 0;; ++nth) {
+        dross_test::fail_allocation_after(nth);
+        try {
+            function();
+            dross_test::fail_allocation_after(-1);
+            return nth;
+        } catch (const std::bad_alloc&) {
+            dross_test::fail_allocation_after(-1);
+        }
+    }
+}
+
+}  // namespace
+
+TEST(nesting_allocation_test, destroying_a_deeply_nested_value_allocates_nothing)
+{
+    std::optional<dross::value> v{ nested_value(200) };
+    expect_no_allocation("destroying", [&v] {
+        v.reset();
+    });
+}
+
+TEST(nesting_allocation_test, comparing_a_value_of_ordinary_depth_allocates_nothing)
+{
+    const dross::value v = nested_value(30);
+    const dross::value same{ v };
+    bool equal = false;
+    expect_no_allocation("comparing", [&] {
+        equal = (v == same);
+    });
+    EXPECT_TRUE(equal);
+}
+
+TEST(nesting_allocation_test, a_failed_allocation_leaves_deeply_nested_values_usable)
+{
+    const dross::value original = nested_value(100);
+    const dross::value same{ original };
+
+    const long held_before = dross_test::allocations() - dross_test::deallocations();
+    // A failed allocation is counted too, though there is nothing to free.
+    long failed = 0;
+    {
+        const int failed_copies = fail_each_allocation([&original] {
+            const dross::value copy{ original };
+        });
+        EXPECT_GT(failed_copies, 0);
+
+        const int failed_comparisons = fail_each_allocation([&original, &same] {
+            EXPECT_TRUE(original == same);
+        });
+        EXPECT_GT(failed_comparisons, 0);
+
+        dross::value target{ original };
+        const int failed_assignments = fail_each_allocation([&original, &target] {
+            target = original;
+        });
+        EXPECT_GT(failed_assignments, 0);
+        EXPECT_TRUE(target == original);
+        failed = failed_copies + failed_comparisons + failed_assignments;
+    }
+    EXPECT_EQ(dross_test::allocations() - dross_test::deallocations() - failed, held_before);
+
+    const dross::value copy{ original };
+    EXPECT_TRUE(copy == same);
 }

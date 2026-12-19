@@ -1,6 +1,7 @@
 #include "dross/type/array.h"
 
 #include "dross/type/value.h"
+#include "type/nesting.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -12,7 +13,15 @@
 
 namespace dross {
 
-class array::storage {
+// Hidden from the library's exported symbol table, as the node it is built
+// on is.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_ARRAY_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_ARRAY_STORAGE_HIDDEN
+#endif
+
+class DROSS_ARRAY_STORAGE_HIDDEN array::storage final : public nesting::node {
 public:
     std::vector<value> contents;
 
@@ -22,6 +31,8 @@ public:
     {
     }
 };
+
+#undef DROSS_ARRAY_STORAGE_HIDDEN
 
 class array::iterator::impl {
 public:
@@ -49,7 +60,7 @@ array::array()
 }
 
 array::array(const array& other)
-    : _store(std::make_unique<storage>(*(other._store)))
+    : _store(nesting::copy(*(other._store)))
 {
 }
 
@@ -66,7 +77,10 @@ array::array(const std::initializer_list<value>& values)
 {
 }
 
-array::~array() = default;
+array::~array()
+{
+    nesting::destroy(std::move(_store));
+}
 
 bool array::empty() const
 {
@@ -80,7 +94,7 @@ size_t array::length() const
 
 bool array::equals(const array& other) const
 {
-    return _store->contents == other._store->contents;
+    return nesting::equal(*_store, *(other._store));
 }
 
 size_t array::index_of(const value& v) const
@@ -170,7 +184,7 @@ bool array::operator!=(const array& other) const
 
 array& array::operator=(const array& other)
 {
-    _store->contents = other._store->contents;
+    nesting::assign(*_store, *(other._store));
     return *this;
 }
 

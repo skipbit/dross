@@ -1,6 +1,7 @@
 #include "dross/type/dictionary.h"
 
 #include "dross/type/value.h"
+#include "type/nesting.h"
 
 #include <cstddef>
 #include <map>
@@ -10,10 +11,20 @@
 
 namespace dross {
 
-class dictionary::storage {
+// Hidden from the library's exported symbol table, as the node it is built
+// on is.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_DICTIONARY_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_DICTIONARY_STORAGE_HIDDEN
+#endif
+
+class DROSS_DICTIONARY_STORAGE_HIDDEN dictionary::storage final : public nesting::node {
 public:
-    std::map<std::string, dross::value> properties;
+    std::map<std::string, dross::value> contents;
 };
+
+#undef DROSS_DICTIONARY_STORAGE_HIDDEN
 
 dictionary::dictionary()
     : _store(std::make_unique<storage>())
@@ -21,7 +32,7 @@ dictionary::dictionary()
 }
 
 dictionary::dictionary(const dictionary& other)
-    : _store(std::make_unique<storage>(*(other._store)))
+    : _store(nesting::copy(*(other._store)))
 {
 }
 
@@ -33,26 +44,29 @@ dictionary::dictionary(dictionary&& other) noexcept
     other._store = std::make_unique<storage>();
 }
 
-dictionary::~dictionary() = default;
+dictionary::~dictionary()
+{
+    nesting::destroy(std::move(_store));
+}
 
 bool dictionary::equals(const dictionary& other) const
 {
-    return _store->properties == other._store->properties;
+    return nesting::equal(*_store, *(other._store));
 }
 
 bool dictionary::contains(const std::string& key) const
 {
-    return _store->properties.contains(key);
+    return _store->contents.contains(key);
 }
 
 bool dictionary::empty() const
 {
-    return _store->properties.empty();
+    return _store->contents.empty();
 }
 
 size_t dictionary::size() const
 {
-    return _store->properties.size();
+    return _store->contents.size();
 }
 
 bool dictionary::operator==(const dictionary& other) const
@@ -67,7 +81,7 @@ bool dictionary::operator!=(const dictionary& other) const
 
 dictionary& dictionary::operator=(const dictionary& other)
 {
-    _store->properties = other._store->properties;
+    nesting::assign(*_store, *(other._store));
     return *this;
 }
 
@@ -77,19 +91,19 @@ dictionary& dictionary::operator=(dictionary&& other) noexcept
         // Handing our storage to the source keeps both usable without
         // allocating, and releases what it held here.
         _store.swap(other._store);
-        other._store->properties.clear();
+        other._store->contents.clear();
     }
     return *this;
 }
 
 value& dictionary::operator[](const std::string& key)
 {
-    return _store->properties[key];
+    return _store->contents[key];
 }
 
 const value& dictionary::operator[](const std::string& key) const
 {
-    return _store->properties.at(key);
+    return _store->contents.at(key);
 }
 
 class dictionary::iterator::impl {
@@ -233,32 +247,32 @@ bool operator==(const dictionary::const_iterator& lhs, const dictionary::const_i
 
 dictionary::iterator dictionary::begin()
 {
-    return iterator(std::make_unique<iterator::impl>(_store->properties.begin()));
+    return iterator(std::make_unique<iterator::impl>(_store->contents.begin()));
 }
 
 dictionary::iterator dictionary::end()
 {
-    return iterator(std::make_unique<iterator::impl>(_store->properties.end()));
+    return iterator(std::make_unique<iterator::impl>(_store->contents.end()));
 }
 
 dictionary::const_iterator dictionary::begin() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->properties.cbegin()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cbegin()));
 }
 
 dictionary::const_iterator dictionary::end() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->properties.cend()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cend()));
 }
 
 dictionary::const_iterator dictionary::cbegin() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->properties.cbegin()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cbegin()));
 }
 
 dictionary::const_iterator dictionary::cend() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->properties.cend()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cend()));
 }
 
 }  // namespace dross
