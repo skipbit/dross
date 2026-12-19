@@ -6,8 +6,15 @@ All notable changes to the dross project will be documented here.
 The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`_,
 and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0.html>`_.
 
-Unreleased
-----------
+0.3.0 - 2026-12-19
+------------------
+
+This release is not ABI compatible with 0.2.x, and the soname changes to
+``libdross.so.0.3``. Rebuild code that links against the library.
+
+Code written for 0.2.x may need changes too: threads and operation
+queues are now made with ``create()``, and some functions are renamed
+or removed. The entries under Changed say what to write instead.
 
 Added
 ~~~~~
@@ -270,8 +277,8 @@ Changed
   ``[[nodiscard]]``
 
 - The member functions of the value types that only read the value, such
-  as ``size()``, ``is<T>()`` and ``get_if<T>()``, are ``[[nodiscard]]``,
-  and so are the functions ``split()``, ``join()``, ``concat()`` and
+  as ``size()``, ``is<T>()`` and ``as<T>()``, are ``[[nodiscard]]``, and
+  so are the functions ``split()``, ``join()``, ``concat()`` and
   ``to_string()``.
   ``array::append`` takes the two iterators of a range by const reference
 
@@ -285,22 +292,20 @@ Changed
   can be moved. ``boolean::T()``, ``boolean::F()`` and
   ``timestamp::time_part::midnight`` are removed: ``boolean{ true }``,
   ``boolean{ false }`` and ``timestamp{}.time()`` give the same values.
-  ``timestamp::format_type`` and ``value_errc`` are held in one byte
+  ``timestamp::format_type`` is held in one byte
 
 - The member functions of ``operation_result``, ``operation_queue``,
   ``runloop``, ``thread`` and ``timer`` that only read state, such as
-  ``is_suspended()`` and ``interval()``, are ``[[nodiscard]]``, and so are
+  ``is_running()`` and ``interval()``, are ``[[nodiscard]]``, and so are
   those that tell whether they took effect or give what was asked for:
-  ``perform()``, ``cancel()``, ``resume()``, ``join_for()``,
-  ``wait_for()``, ``enqueue()``, ``main()``, ``current()``, ``all()`` and
-  ``get_as()``. Code that drops such a result on purpose writes
-  ``std::ignore = loop.perform(task);``. ``run()``, ``run_one()``,
-  ``run_pending()`` and ``run_for()`` are not marked.
+  ``perform()``, ``cancel()``, ``join_for()``, ``wait_for()``,
+  ``enqueue()`` and ``get_as()``. Code that drops such a result on
+  purpose writes ``std::ignore = loop.perform(task);``. ``run()``,
+  ``run_one()``, ``run_pending()`` and ``run_for()`` are not marked.
   ``operation_queue::enqueue()`` takes its ``operation_options``, and
   ``timer::once()`` and ``timer::repeating()`` take their ``runloop``, by
-  const reference. ``operation_id`` and ``runloop::task_id`` are trivially
-  copyable, and ``operation_errc`` and ``operation_priority`` are held in
-  one byte
+  const reference. ``operation_id`` is trivially copyable, and
+  ``operation_errc`` and ``operation_priority`` are held in one byte
 
 Fixed
 ~~~~~
@@ -327,9 +332,9 @@ Fixed
   never released
 
 - ``toml::deserialize()`` refuses tables and arrays nested deeper than
-  128, as ``cbor::deserialize()`` does. Each level used to take more of
-  the stack, so a document nested some 100,000 deep stopped the program.
-  ``toml::serialize()`` refuses them too, so what it writes reads back
+  128. Each level used to take more of the stack, so a document nested
+  some 100,000 deep stopped the program. ``toml::serialize()`` refuses
+  them too, so what it writes reads back
 
 0.2.0 - 2026-11-03
 ------------------
