@@ -238,6 +238,13 @@ Changed
   ``operation_errc::empty_task``, which is removed. ``nullptr`` itself
   given to any of them does not compile
 
+- ``operation_queue::enqueue()`` given a priority ``operation_priority``
+  does not name, or a result from another queue in
+  ``operation_options::after``, stops the program, with a line on standard
+  error, as a misuse. It used to return
+  ``operation_errc::invalid_priority`` and
+  ``operation_errc::foreign_dependency``, which are removed
+
 - ``toml::serialize`` reads the values it writes without copying them.
   With libstdc++, writing one key holding 1000 numbers takes 30
   allocations instead of 7,036

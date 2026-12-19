@@ -73,7 +73,9 @@
  *   program stops
  * - An empty task, body or callback, a null function pointer or an empty
  *   std::function, is a misuse too, and stops the program in the call it is
- *   given to
+ *   given to. So is a priority operation_priority does not name, or a
+ *   result from another queue to run after, given to
+ *   operation_queue::enqueue()
  * - A task that calls pthread_exit(), or runs on a thread that is
  *   cancelled, is not supported, and stops the program the same way. A
  *   dross::thread ends by quit(), or when its body returns

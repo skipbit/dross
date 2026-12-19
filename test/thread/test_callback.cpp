@@ -486,13 +486,16 @@ TEST(queue_callback_test, a_refused_task_never_calls_its_callback)
     auto queue = dross::operation_queue::create(1).value();
     auto called = std::make_shared<std::atomic<bool>>(false);
 
-    const auto result = queue.enqueue([]() {
-    }, [called](std::expected<void, dross::error>) {
-        *called = true;
-    }, queue, { .priority = static_cast<dross::operation_priority>(99) });
+    const auto result = [&queue, called]() {
+        const dross_test::failing_thread_starts failing{ 1 };
+        return queue.enqueue([]() {
+        }, [called](std::expected<void, dross::error>) {
+            *called = true;
+        }, queue);
+    }();
 
     ASSERT_FALSE(result.has_value());
-    EXPECT_TRUE(result.error() == dross::operation_errc::invalid_priority);
+    EXPECT_TRUE(result.error() == dross::operation_errc::queue_stopped);
     EXPECT_TRUE(queue.wait_for(kTimeout));
     EXPECT_FALSE(*called);
 }
