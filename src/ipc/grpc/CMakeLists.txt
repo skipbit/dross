@@ -3,16 +3,23 @@
 
 # gRPC's own package finds protobuf, through protobuf's package or CMake's
 # FindProtobuf, unless gRPC was built with the protobuf in its source tree.
-# That gRPC leaves it to whoever looks for gRPC, so protobuf's package is
-# tried first.
-if (NOT TARGET protobuf::libprotobuf)
+# That gRPC leaves it to whoever looks for gRPC, and is found once protobuf
+# is. gRPC is looked for first, so that it picks its protobuf when it can.
+find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG QUIET)
+if (NOT gRPC_FOUND AND NOT TARGET protobuf::libprotobuf)
     find_package(Protobuf CONFIG QUIET)
+    find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG)
 endif()
-find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG)
 if (NOT gRPC_FOUND)
     message(FATAL_ERROR
         "DROSS_WITH_GRPC is on, but gRPC ${DROSS_GRPC_MINIMUM_VERSION} or later was not found. "
         "Install gRPC, or point CMAKE_PREFIX_PATH at where it is installed.")
+endif()
+# The second look reports gRPC as found even when protobuf is still missing.
+if (NOT TARGET protobuf::libprotobuf)
+    message(FATAL_ERROR
+        "DROSS_WITH_GRPC is on, but the protobuf that gRPC ${gRPC_VERSION} needs was not found. "
+        "Install it, or point CMAKE_PREFIX_PATH at where it is installed.")
 endif()
 
 # Protobuf's own package accepts a version asked of find_package() only with
