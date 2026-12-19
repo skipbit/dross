@@ -156,9 +156,6 @@ TEST_F(grpc_notification_test, a_listener_hears_a_broadcaster_published_at_the_a
     listening one{ target(), kCount };
 
     EXPECT_TRUE(notify_until_heard(*news, kCount, *one.got, 42));
-    EXPECT_TRUE(one.got->wait_for([&] {
-        return one.got->links_of(dross::link_event::kind::connected) == 1;
-    }));
 }
 
 TEST_F(grpc_notification_test, a_listener_made_before_the_broadcaster_hears_it_once_it_comes)
@@ -168,6 +165,9 @@ TEST_F(grpc_notification_test, a_listener_made_before_the_broadcaster_hears_it_o
     ASSERT_TRUE(news.has_value());
 
     EXPECT_TRUE(notify_until_heard(*news, kCount, *one.got, 7));
+    EXPECT_TRUE(one.got->wait_for([&] {
+        return one.got->links_of(dross::link_event::kind::connected) == 1;
+    }));
 }
 
 TEST_F(grpc_notification_test, each_listener_hears_only_the_names_it_subscribed_to)
