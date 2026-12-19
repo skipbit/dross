@@ -24,13 +24,17 @@ endif()
 
 # Protobuf's own package accepts a version asked of find_package() only with
 # the major of its C++ numbering, so the minimum is compared here instead.
-if (Protobuf_VERSION VERSION_LESS DROSS_PROTOBUF_MINIMUM_VERSION)
+# The version is unknown when a project that contains dross provides protobuf
+# itself.
+if (NOT DEFINED Protobuf_VERSION)
+    message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf of unknown version")
+elseif (Protobuf_VERSION VERSION_LESS DROSS_PROTOBUF_MINIMUM_VERSION)
     message(FATAL_ERROR
         "DROSS_WITH_GRPC needs protobuf ${DROSS_PROTOBUF_MINIMUM_VERSION} or later, "
         "but gRPC ${gRPC_VERSION} came with protobuf ${Protobuf_VERSION}.")
+else()
+    message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf ${Protobuf_VERSION}")
 endif()
-
-message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf ${Protobuf_VERSION}")
 
 add_library(dross_grpc)
 
