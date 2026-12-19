@@ -2,23 +2,39 @@
 # comes from the user's environment: dross neither fetches nor builds it.
 
 # gRPC's own package finds protobuf, through protobuf's package or CMake's
-# FindProtobuf, depending on how gRPC was installed.
-find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG)
+# FindProtobuf, unless gRPC was built with the protobuf in its source tree.
+# That gRPC leaves it to whoever looks for gRPC, and is found once protobuf
+# is. gRPC is looked for first, so that it picks its protobuf when it can.
+find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG QUIET)
+if (NOT gRPC_FOUND AND NOT TARGET protobuf::libprotobuf)
+    find_package(Protobuf CONFIG QUIET)
+    find_package(gRPC ${DROSS_GRPC_MINIMUM_VERSION} CONFIG)
+endif()
 if (NOT gRPC_FOUND)
     message(FATAL_ERROR
         "DROSS_WITH_GRPC is on, but gRPC ${DROSS_GRPC_MINIMUM_VERSION} or later was not found. "
         "Install gRPC, or point CMAKE_PREFIX_PATH at where it is installed.")
 endif()
+# The second look reports gRPC as found even when protobuf is still missing.
+if (NOT TARGET protobuf::libprotobuf)
+    message(FATAL_ERROR
+        "DROSS_WITH_GRPC is on, but the protobuf that gRPC ${gRPC_VERSION} needs was not found. "
+        "Install it, or point CMAKE_PREFIX_PATH at where it is installed.")
+endif()
 
 # Protobuf's own package accepts a version asked of find_package() only with
 # the major of its C++ numbering, so the minimum is compared here instead.
-if (Protobuf_VERSION VERSION_LESS DROSS_PROTOBUF_MINIMUM_VERSION)
+# The version is unknown when a project that contains dross provides protobuf
+# itself.
+if (NOT DEFINED Protobuf_VERSION)
+    message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf of unknown version")
+elseif (Protobuf_VERSION VERSION_LESS DROSS_PROTOBUF_MINIMUM_VERSION)
     message(FATAL_ERROR
         "DROSS_WITH_GRPC needs protobuf ${DROSS_PROTOBUF_MINIMUM_VERSION} or later, "
         "but gRPC ${gRPC_VERSION} came with protobuf ${Protobuf_VERSION}.")
+else()
+    message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf ${Protobuf_VERSION}")
 endif()
-
-message(STATUS "gRPC part: gRPC ${gRPC_VERSION}, protobuf ${Protobuf_VERSION}")
 
 add_library(dross_grpc)
 
