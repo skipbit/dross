@@ -147,6 +147,8 @@ struct operation_options final {
  * Misuse:
  * - An empty task or callback, a null function pointer or an empty
  *   std::function, given to enqueue() stops the program
+ * - A priority that operation_priority does not name, or a result from
+ *   another queue in operation_options::after, stops the program too
  *
  * @code
  * int expensive_work();
@@ -175,7 +177,10 @@ public:
      * max_concurrency is zero, or std::errc::not_enough_memory when there is
      * no memory to make it
      *
-     * Starts no worker; the first task does.
+     * Starts no worker; the first task does. Zero is an error and not a
+     * misuse, as the number may come from a setting, or from
+     * std::thread::hardware_concurrency(), which returns zero when it cannot
+     * tell.
      */
     [[nodiscard]] static std::expected<operation_queue, error> create(std::size_t max_concurrency);
 
@@ -241,10 +246,7 @@ public:
      * what it returns.
      * @param task The task
      * @param options How to run it
-     * @return The result, not yet filled in, or the reason the task was not
-     * queued: operation_errc::invalid_priority for a priority
-     * operation_priority does not name, operation_errc::foreign_dependency
-     * when options.after names a result from another queue, or
+     * @return The result, not yet filled in, or
      * operation_errc::queue_stopped when the queue has no worker and the
      * system will not start one
      *

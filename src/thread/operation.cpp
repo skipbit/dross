@@ -43,10 +43,6 @@ public:
             return "operation result is not of the requested type";
         case static_cast<int>(operation_errc::queue_stopped):
             return "operation queue has stopped";
-        case static_cast<int>(operation_errc::invalid_priority):
-            return "operation priority is not one operation_priority names";
-        case static_cast<int>(operation_errc::foreign_dependency):
-            return "operation is to run after a result from another queue";
         default:
             return "unknown operation error";
         }

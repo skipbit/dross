@@ -1196,26 +1196,18 @@ TEST(operation_queue_test, enqueue_takes_a_class_derived_from_std_function_as_no
     EXPECT_TRUE(queue.wait_for(kTimeout));
 }
 
-TEST(operation_queue_test, a_priority_operation_priority_does_not_name_is_not_queued)
+TEST(operation_queue_test, a_priority_operation_priority_does_not_name_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto queue = dross::operation_queue::create(1).value();
-    auto ran = std::make_shared<std::atomic<int>>(0);
-    const auto count = [ran]() {
-        ran->fetch_add(1);
+    const auto nothing = []() {
     };
 
     for (const int value : { 3, -1 }) {
         const dross::operation_options options{ .priority = static_cast<dross::operation_priority>(value) };
-        const auto result = queue.enqueue(count, options);
-        ASSERT_FALSE(result.has_value()) << "priority " << value;
-        EXPECT_TRUE(result.error() == dross::operation_errc::invalid_priority) << "priority " << value;
+        EXPECT_DEATH(std::ignore = queue.enqueue(nothing, options), "dross: operation_queue::enqueue: the priority is not one operation_priority names")
+            << "priority " << value;
     }
-    const auto after = queue.enqueue(count);
-    ASSERT_TRUE(after.has_value());
-    ASSERT_TRUE(queue.wait_for(kTimeout));
-
-    EXPECT_EQ(ran->load(), 1);
-    EXPECT_TRUE(after->get_as<void>().has_value());
 }
 
 TEST(operation_queue_test, cancel_takes_a_waiting_task_off_the_queue)
@@ -1894,25 +1886,20 @@ TEST(operation_queue_test, cancel_takes_off_a_task_still_waiting_for_what_it_run
     }
 }
 
-TEST(operation_queue_test, a_result_from_another_queue_is_refused)
+TEST(operation_queue_test, running_after_a_result_from_another_queue_stops_the_program)
 {
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto queue = dross::operation_queue::create(1).value();
     auto other = dross::operation_queue::create(1).value();
-    const auto elsewhere = other.enqueue([]() {
-        return 1;
-    });
-    ASSERT_TRUE(elsewhere.has_value());
-    auto ran = std::make_shared<std::atomic<int>>(0);
-    const auto count = [ran]() {
-        ran->fetch_add(1);
+    const auto nothing = []() {
     };
+    const auto here = queue.enqueue(nothing);
+    const auto elsewhere = other.enqueue(nothing);
+    ASSERT_TRUE(here.has_value());
+    ASSERT_TRUE(elsewhere.has_value());
+    const dross::operation_options options{ .after = { *here, *elsewhere } };
 
-    const auto result = queue.enqueue(count, { .after = { *elsewhere } });
-
-    ASSERT_FALSE(result.has_value());
-    EXPECT_TRUE(result.error() == dross::operation_errc::foreign_dependency);
-    ASSERT_TRUE(queue.wait_for(kTimeout));
-    EXPECT_EQ(ran->load(), 0);
+    EXPECT_DEATH(std::ignore = queue.enqueue(nothing, options), "dross: operation_queue::enqueue: a result to run after is from another queue");
 }
 
 TEST(operation_queue_test, wait_for_waits_for_a_task_still_waiting_for_what_it_runs_after)

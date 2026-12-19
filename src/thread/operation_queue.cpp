@@ -109,10 +109,10 @@ public:
     std::expected<operation_result, error> enqueue(std::function<std::any()> task, const operation_options& options, ending ended)
     {
         if (! names_a_priority(options.priority)) {
-            return std::unexpected(error(operation_errc::invalid_priority));
+            stop_for_misuse("operation_queue::enqueue", "the priority is not one operation_priority names");
         }
         if (! all_from_here(options.after)) {
-            return std::unexpected(error(operation_errc::foreign_dependency));
+            stop_for_misuse("operation_queue::enqueue", "a result to run after is from another queue");
         }
         auto held = std::make_unique<std::function<std::any()>>(std::move(task));
         std::optional<operation_result> result;
