@@ -48,6 +48,39 @@ private:
     mutable std::atomic<time_point> _now{ time_point{} + std::chrono::hours{ 1 } };
 };
 
+// A time source that moves on by one step each time it is read, so time passes
+// between any two reads, as it does with a real clock. A wait for a deadline
+// moves the time to that deadline and returns.
+//
+// For a loop driven from one thread.
+class ticking_time_source final : public dross::time_source {
+public:
+    explicit ticking_time_source(const std::chrono::nanoseconds step)
+        : _step{ step }
+    {
+    }
+
+    time_point now() const override
+    {
+        _clock.advance(_step);
+        return _clock.now();
+    }
+
+    void wait(std::unique_lock<std::mutex>& lock, std::condition_variable& wake) const override
+    {
+        _clock.wait(lock, wake);
+    }
+
+    void wait_until(std::unique_lock<std::mutex>& lock, std::condition_variable& wake, time_point deadline) const override
+    {
+        _clock.wait_until(lock, wake, deadline);
+    }
+
+private:
+    const std::chrono::nanoseconds _step;
+    mutable manual_time_source _clock;
+};
+
 // A loop of its own, reading the time from a clock the test advances.
 struct manual_loop {
     std::shared_ptr<manual_time_source> clock = std::make_shared<manual_time_source>();

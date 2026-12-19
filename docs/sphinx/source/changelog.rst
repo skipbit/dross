@@ -305,6 +305,12 @@ Changed
 Fixed
 ~~~~~
 
+- A timer that comes due just as its run loop is about to wait no longer
+  ends the run. ``runloop::run()`` used to return then without ``quit()``,
+  and a ``thread`` ended, dropping its tasks and timers.
+  ``runloop::run_one()`` returned false with nothing run, and
+  ``runloop::run_for()`` returned before its time was up
+
 - Converting a ``timestamp`` to ``std::chrono::system_clock::time_point``,
   and subtracting one ``timestamp`` from another, result in the nearer end
   of the clock where ``system_clock`` cannot hold the result, instead of

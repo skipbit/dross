@@ -276,13 +276,18 @@ bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
 bool runloop::storage::wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline)
 {
     const auto current = now();
+    if (deadline <= current) {
+        return false;
+    }
 
     // The earlier of the caller's own deadline and the next timer due,
     // so a timer installed after this call started still wakes it: see
     // install_timer()'s notify below.
     const auto wait_deadline = std::min(deadline, _timers.earliest());
     if (wait_deadline <= current) {
-        return false;
+        // A timer came due after next() last looked for one, so there is
+        // work to take rather than a wait to begin.
+        return true;
     }
 
     // No predicate here on purpose: recomputing wait_deadline from
