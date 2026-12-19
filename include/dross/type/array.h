@@ -29,6 +29,10 @@ class value;
  * - Search operations: O(n) linear scan
  * - Memory usage: Proportional to number of elements
  *
+ * Nesting:
+ * - Values can nest to any depth: copying, assigning, comparing and
+ *   destroying them does not use more of the stack the deeper they go
+ *
  * Thread safety:
  * - Const operations are thread-safe
  * - Non-const operations require external synchronization

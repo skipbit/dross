@@ -92,6 +92,10 @@ concept value_number_type = number_type<T> && (! std::same_as<T, bool>) && (! ch
  * - Reading with get_if<T>(): O(1), without copying
  * - Memory usage: Size of largest possible type plus small overhead
  *
+ * Nesting:
+ * - Values can nest to any depth: copying, assigning, comparing and
+ *   destroying them does not use more of the stack the deeper they go
+ *
  * Thread safety:
  * - Const operations are thread-safe
  * - Non-const operations require external synchronization
