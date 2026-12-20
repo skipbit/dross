@@ -1,9 +1,14 @@
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 #include "ipc/unix_socket.h"
 
 #include <cerrno>
+#include <cstddef>
 #include <fcntl.h>
+#include <optional>
+#include <span>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include <utility>
 
@@ -21,7 +26,7 @@ namespace {
         return std::unexpected(last_error("fcntl"));
     }
     const int status = ::fcntl(fd, F_GETFL);
-    if ((status < 0) || (::fcntl(fd, F_SETFL, status | O_NONBLOCK) != 0)) {
+    if ((status < 0) || (::fcntl(fd, F_SETFL, static_cast<unsigned int>(status) | O_NONBLOCK) != 0)) {
         return std::unexpected(last_error("fcntl"));
     }
     const int on = 1;
