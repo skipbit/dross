@@ -481,7 +481,7 @@ public:
     [[nodiscard]] const T* get_if() const& noexcept;
 
     template <class T>
-    const T* get_if() const&& = delete;
+    [[nodiscard]] const T* get_if() const&& = delete;
 
 private:
     template <class T>
