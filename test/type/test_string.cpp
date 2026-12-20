@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <limits>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -14,7 +13,7 @@
 
 TEST(string_test, default_constructor)
 {
-    dross::string s;
+    const dross::string s;
     EXPECT_EQ(s.length(), 0);
     EXPECT_EQ(s, "");
     EXPECT_EQ(s, std::string());
@@ -22,22 +21,22 @@ TEST(string_test, default_constructor)
 
 TEST(string_test, const_char_constructor)
 {
-    dross::string s{ "abc" };
+    const dross::string s{ "abc" };
     EXPECT_EQ(s, "abc");
     EXPECT_EQ(s.length(), 3);
 }
 
 TEST(string_test, std_string_constructor)
 {
-    std::string stdstr = "hello world";
-    dross::string s{ stdstr };
+    const std::string stdstr = "hello world";
+    const dross::string s{ stdstr };
     EXPECT_EQ(s, stdstr);
     EXPECT_EQ(s.length(), 11);
 }
 
 TEST(string_test, copy_constructor)
 {
-    dross::string original{ "test string" };
+    const dross::string original{ "test string" };
     dross::string copy(original);
 
     EXPECT_EQ(original, copy);
@@ -52,8 +51,8 @@ TEST(string_test, copy_constructor)
 
 TEST(string_test, empty_string_constructor)
 {
-    dross::string s1{ "" };
-    dross::string s2{ std::string() };
+    const dross::string s1{ "" };
+    const dross::string s2{ std::string() };
 
     EXPECT_EQ(s1.length(), 0);
     EXPECT_EQ(s2.length(), 0);
@@ -66,9 +65,9 @@ TEST(string_test, empty_string_constructor)
 
 TEST(string_test, equals_method_string)
 {
-    dross::string s1{ "hello" };
-    dross::string s2{ "hello" };
-    dross::string s3{ "world" };
+    const dross::string s1{ "hello" };
+    const dross::string s2{ "hello" };
+    const dross::string s3{ "world" };
 
     EXPECT_TRUE(s1.equals(s2));
     EXPECT_FALSE(s1.equals(s3));
@@ -77,9 +76,9 @@ TEST(string_test, equals_method_string)
 
 TEST(string_test, equals_method_std_string)
 {
-    dross::string s{ "hello" };
-    std::string stdstr1{ "hello" };
-    std::string stdstr2{ "world" };
+    const dross::string s{ "hello" };
+    const std::string stdstr1{ "hello" };
+    const std::string stdstr2{ "world" };
 
     EXPECT_TRUE(s.equals(stdstr1));
     EXPECT_FALSE(s.equals(stdstr2));
@@ -87,7 +86,7 @@ TEST(string_test, equals_method_std_string)
 
 TEST(string_test, equals_method_const_char)
 {
-    dross::string s{ "hello" };
+    const dross::string s{ "hello" };
 
     EXPECT_TRUE(s.equals("hello"));
     EXPECT_FALSE(s.equals("world"));
@@ -96,9 +95,9 @@ TEST(string_test, equals_method_const_char)
 
 TEST(string_test, equality_operators_string)
 {
-    dross::string s1{ "test" };
-    dross::string s2{ "test" };
-    dross::string s3{ "different" };
+    const dross::string s1{ "test" };
+    const dross::string s2{ "test" };
+    const dross::string s3{ "different" };
 
     EXPECT_TRUE(s1 == s2);
     EXPECT_FALSE(s1 == s3);
@@ -108,9 +107,9 @@ TEST(string_test, equality_operators_string)
 
 TEST(string_test, equality_operators_std_string)
 {
-    dross::string s{ "test" };
-    std::string stdstr1{ "test" };
-    std::string stdstr2{ "different" };
+    const dross::string s{ "test" };
+    const std::string stdstr1{ "test" };
+    const std::string stdstr2{ "different" };
 
     EXPECT_TRUE(s == stdstr1);
     EXPECT_FALSE(s == stdstr2);
@@ -120,7 +119,7 @@ TEST(string_test, equality_operators_std_string)
 
 TEST(string_test, equality_operators_const_char)
 {
-    dross::string s{ "test" };
+    const dross::string s{ "test" };
 
     EXPECT_TRUE(s == "test");
     EXPECT_FALSE(s == "different");
@@ -149,7 +148,7 @@ TEST(string_test, assignment_operator_string)
 TEST(string_test, assignment_operator_std_string)
 {
     dross::string s{ "original" };
-    std::string stdstr{ "new value" };
+    const std::string stdstr{ "new value" };
 
     s = stdstr;
     EXPECT_EQ(s, stdstr);
@@ -168,7 +167,7 @@ TEST(string_test, assignment_operator_const_char)
 TEST(string_test, self_assignment)
 {
     dross::string s{ "test string" };
-    dross::string& ref = s;
+    const dross::string& ref = s;
     s = ref;  // Self-assignment through reference
 
     EXPECT_EQ(s, "test string");
@@ -182,7 +181,7 @@ TEST(string_test, self_assignment)
 TEST(string_test, compound_assignment_string)
 {
     dross::string s1{ "hello" };
-    dross::string s2{ " world" };
+    const dross::string s2{ " world" };
 
     s1 += s2;
     EXPECT_EQ(s1, "hello world");
@@ -192,7 +191,7 @@ TEST(string_test, compound_assignment_string)
 TEST(string_test, compound_assignment_std_string)
 {
     dross::string s{ "hello" };
-    std::string stdstr{ " world" };
+    const std::string stdstr{ " world" };
 
     s += stdstr;
     EXPECT_EQ(s, "hello world");
@@ -239,8 +238,8 @@ TEST(string_test, compound_assignment_empty_string)
 
 TEST(string_test, std_string_conversion)
 {
-    dross::string s{ "test conversion" };
-    std::string stdstr = s;
+    const dross::string s{ "test conversion" };
+    const std::string stdstr = s;
 
     EXPECT_EQ(stdstr, "test conversion");
     EXPECT_EQ(stdstr.length(), 15);
@@ -248,8 +247,8 @@ TEST(string_test, std_string_conversion)
 
 TEST(string_test, explicit_std_string_conversion)
 {
-    dross::string s{ "explicit test" };
-    std::string stdstr = static_cast<std::string>(s);
+    const dross::string s{ "explicit test" };
+    const std::string stdstr = static_cast<std::string>(s);
 
     EXPECT_EQ(stdstr, "explicit test");
 }
@@ -257,8 +256,8 @@ TEST(string_test, explicit_std_string_conversion)
 TEST(string_test, conversion_preserves_content)
 {
     const std::string original = "preserve this content!";
-    dross::string s{ original };
-    std::string converted = s;
+    const dross::string s{ original };
+    const std::string converted = s;
 
     EXPECT_EQ(original, converted);
 }
@@ -314,18 +313,18 @@ TEST(string_test, length_method)
 
 TEST(string_test, unicode_characters)
 {
-    dross::string s{ "Hello, 世界! 🌍" };
+    const dross::string s{ "Hello, 世界! 🌍" };
 
     EXPECT_TRUE(s.length() > 0);
     EXPECT_EQ(s, "Hello, 世界! 🌍");
 
-    std::string converted = s;
+    const std::string converted = s;
     EXPECT_EQ(converted, "Hello, 世界! 🌍");
 }
 
 TEST(string_test, special_characters)
 {
-    dross::string s{ "\n\t\r\\\"" };
+    const dross::string s{ "\n\t\r\\\"" };
 
     EXPECT_EQ(s.length(), 5);
     EXPECT_EQ(s, "\n\t\r\\\"");
@@ -337,7 +336,7 @@ TEST(string_test, null_character)
     str_with_null += '\0';
     str_with_null += "world";
 
-    dross::string s{ str_with_null };
+    const dross::string s{ str_with_null };
 
     EXPECT_EQ(s.length(), str_with_null.length());
     EXPECT_EQ(std::string(s), str_with_null);
@@ -349,8 +348,8 @@ TEST(string_test, null_character)
 
 TEST(string_test, very_long_string)
 {
-    std::string long_str(10000, 'A');
-    dross::string s{ long_str };
+    const std::string long_str(10000, 'A');
+    const dross::string s{ long_str };
 
     EXPECT_EQ(s.length(), 10000);
     EXPECT_EQ(std::string(s), long_str);
@@ -405,7 +404,7 @@ TEST(string_test, compound_assignment_to_empty)
 
 TEST(string_test, deep_copy_verification)
 {
-    dross::string original{ "original content" };
+    const dross::string original{ "original content" };
     dross::string copy = original;
 
     // Modify copy
@@ -421,7 +420,7 @@ TEST(string_test, assignment_chain)
 {
     dross::string s1{ "first" };
     dross::string s2{ "second" };
-    dross::string s3{ "third" };
+    const dross::string s3{ "third" };
 
     s1 = s2 = s3;
 
@@ -452,7 +451,7 @@ TEST(string_test, large_concatenation)
     EXPECT_EQ(s.length(), 1000);
     EXPECT_TRUE(s.starts_with("012345"));
 
-    std::string converted = s;
+    const std::string converted = s;
     EXPECT_EQ(converted.length(), 1000);
 }
 
@@ -473,7 +472,7 @@ TEST(string_test, mixed_operations)
     dross::string s{ "base" };
 
     s += " + ";
-    dross::string& ref = s;
+    const dross::string& ref = s;
     s = ref;  // Self assignment through reference
     s += "more";
 
@@ -487,24 +486,24 @@ TEST(string_test, mixed_operations)
 
 namespace {
 
-const std::string long_text = "a string long enough that it does not fit in the small string buffer";
+constexpr const char* kLongText = "a string long enough that it does not fit in the small string buffer";
 
 }  // namespace
 
 TEST(string_test, move_construction_takes_the_text)
 {
-    dross::string original{ long_text };
+    dross::string original{ kLongText };
     const dross::string moved(std::move(original));
-    EXPECT_EQ(moved, long_text);
+    EXPECT_EQ(moved, kLongText);
     EXPECT_EQ(original.length(), 0u);
 }
 
 TEST(string_test, move_assignment_takes_the_text)
 {
-    dross::string original{ long_text };
+    dross::string original{ kLongText };
     dross::string target{ "old" };
     target = std::move(original);
-    EXPECT_EQ(target, long_text);
+    EXPECT_EQ(target, kLongText);
     EXPECT_EQ(original.length(), 0u);
 }
 
@@ -516,16 +515,16 @@ TEST(string_test, moving_cannot_throw)
 
 TEST(string_test, move_assigning_to_itself_keeps_the_text)
 {
-    dross::string s{ long_text };
+    dross::string s{ kLongText };
     dross::string& same = s;
     s = std::move(same);
-    EXPECT_EQ(s, long_text);
+    EXPECT_EQ(s, kLongText);
 }
 
 // Every operation with no precondition has to work on a moved-from string.
 TEST(string_test, moved_from_can_be_used_as_an_empty_string)
 {
-    dross::string original{ long_text };
+    dross::string original{ kLongText };
     const dross::string moved(std::move(original));
 
     EXPECT_EQ(original.length(), 0u);
@@ -536,13 +535,13 @@ TEST(string_test, moved_from_can_be_used_as_an_empty_string)
 
 TEST(string_test, moved_from_can_be_assigned_and_appended_to)
 {
-    dross::string original{ long_text };
+    dross::string original{ kLongText };
     dross::string moved(std::move(original));
 
     original += "more";
     EXPECT_EQ(original, "more");
-    original = long_text;
-    EXPECT_EQ(original, long_text);
+    original = kLongText;
+    EXPECT_EQ(original, kLongText);
 
     dross::string emptied;
     moved = std::move(emptied);

@@ -1,0 +1,21 @@
+---
+# What the tests relax of the checks in the parent directory. A test shows
+# what a moved-from object still does, and that a copy equals its original,
+# so it uses what it moved from and makes copies it does not change.
+# bugprone-unchecked-optional-access does not see that ASSERT_TRUE leaves the
+# test when an optional is empty.
+# clang-analyzer takes about four fifths of the time on a test; the sanitizers
+# run the tests instead.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access,
+  -bugprone-use-after-move,
+  -clang-analyzer-*,
+  -hicpp-invalid-access-moved,
+  -performance-unnecessary-copy-initialization
+CheckOptions:
+  # Moving a trivially copyable type only copies it, and a test shows that too.
+  - key: hicpp-move-const-arg.CheckTriviallyCopyableMove
+    value: 'false'
+  - key: performance-move-const-arg.CheckTriviallyCopyableMove
+    value: 'false'

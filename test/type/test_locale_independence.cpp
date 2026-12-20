@@ -15,17 +15,17 @@ namespace {
 // not depend on which locales the machine has installed.
 class grouping_numpunct final : public std::numpunct<char> {
 protected:
-    char do_decimal_point() const override
+    [[nodiscard]] char do_decimal_point() const override
     {
         return ',';
     }
 
-    char do_thousands_sep() const override
+    [[nodiscard]] char do_thousands_sep() const override
     {
         return '.';
     }
 
-    std::string do_grouping() const override
+    [[nodiscard]] std::string do_grouping() const override
     {
         return "\3";
     }
@@ -45,7 +45,9 @@ public:
     }
 
     scoped_grouping_locale(const scoped_grouping_locale&) = delete;
+    scoped_grouping_locale(scoped_grouping_locale&&) = delete;
     scoped_grouping_locale& operator=(const scoped_grouping_locale&) = delete;
+    scoped_grouping_locale& operator=(scoped_grouping_locale&&) = delete;
 
 private:
     std::locale _previous;

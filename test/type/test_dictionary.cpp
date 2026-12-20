@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <concepts>
+#include <cstddef>
 #include <functional>
 #include <iterator>
 #include <ranges>
@@ -22,7 +23,7 @@
 
 TEST(dictionary_test, default_constructor)
 {
-    dross::dictionary d;
+    const dross::dictionary d;
     EXPECT_TRUE(d.empty());
     EXPECT_EQ(d.size(), 0);
 }
@@ -51,7 +52,7 @@ TEST(dictionary_test, copy_constructor)
 
 TEST(dictionary_test, empty_dictionary)
 {
-    dross::dictionary d;
+    const dross::dictionary d;
     EXPECT_TRUE(d.empty());
     EXPECT_EQ(d.size(), 0);
     EXPECT_FALSE(d.contains("anything"));
@@ -120,8 +121,8 @@ TEST(dictionary_test, equality_different_order)
 
 TEST(dictionary_test, equality_empty_dictionaries)
 {
-    dross::dictionary d1;
-    dross::dictionary d2;
+    const dross::dictionary d1;
+    const dross::dictionary d2;
 
     EXPECT_TRUE(d1 == d2);
     EXPECT_TRUE(d1.equals(d2));
@@ -161,7 +162,7 @@ TEST(dictionary_test, self_assignment)
     d["test"] = dross::value("value");
     d["number"] = dross::value(123);
 
-    dross::dictionary& ref = d;
+    const dross::dictionary& ref = d;
     d = ref;  // Self-assignment through reference
 
     EXPECT_EQ(d.size(), 2);
@@ -186,7 +187,7 @@ TEST(dictionary_test, subscript_operator_mutable)
     EXPECT_EQ(d.size(), 1);
 
     // Access existing
-    dross::value& val = d["new_key"];
+    const dross::value& val = d["new_key"];
     EXPECT_EQ(dross::value_cast<dross::number>(val), dross::number(100));
 }
 
@@ -326,8 +327,7 @@ TEST(dictionary_test, iterator_dereference)
     d["key"] = dross::value(42);
 
     auto it = d.begin();
-    auto pair = *it;
-    (void)pair;  // Suppress unused variable warning
+    [[maybe_unused]] const auto pair = *it;
 
     // Test that dereferencing works and we can access key-value pairs
     EXPECT_NE(it, d.end());
@@ -341,9 +341,8 @@ TEST(dictionary_test, range_based_for_loop)
     d["third"] = dross::value(3);
 
     size_t count = 0;
-    for (const auto& pair : d) {
+    for ([[maybe_unused]] const auto& pair : d) {
         count++;
-        (void)pair;  // Suppress unused variable warning
         // Verify we can access the key-value pair
         // Note: exact usage depends on iterator implementation
     }
@@ -359,9 +358,8 @@ TEST(dictionary_test, const_range_based_for_loop)
     const dross::dictionary& const_d = d;
 
     size_t count = 0;
-    for (const auto& pair : const_d) {
+    for ([[maybe_unused]] const auto& pair : const_d) {
         count++;
-        (void)pair;  // Suppress unused variable warning
     }
     EXPECT_EQ(count, 2);
 }
@@ -539,8 +537,8 @@ TEST(dictionary_test, nested_dictionaries)
 
 TEST(dictionary_test, dictionary_with_arrays)
 {
-    dross::array arr1{ 1, 2, 3 };
-    dross::array arr2{ "a", "b", "c" };
+    const dross::array arr1{ 1, 2, 3 };
+    const dross::array arr2{ "a", "b", "c" };
 
     dross::dictionary d;
     d["numbers"] = dross::value(arr1);
@@ -574,7 +572,7 @@ TEST(dictionary_test, empty_string_key)
 TEST(dictionary_test, very_long_key)
 {
     dross::dictionary d;
-    std::string long_key(1000, 'x');
+    const std::string long_key(1000, 'x');
 
     d[long_key] = dross::value("long key value");
     EXPECT_TRUE(d.contains(long_key));
@@ -697,7 +695,7 @@ TEST(dictionary_test, many_keys)
     const size_t count = 1000;
 
     for (size_t i = 0; i < count; ++i) {
-        std::string key = "key_" + std::to_string(i);
+        const std::string key = "key_" + std::to_string(i);
         d[key] = dross::value(static_cast<int>(i));
     }
 
@@ -705,7 +703,7 @@ TEST(dictionary_test, many_keys)
 
     // Verify all keys exist and have correct values
     for (size_t i = 0; i < count; ++i) {
-        std::string key = "key_" + std::to_string(i);
+        const std::string key = "key_" + std::to_string(i);
         EXPECT_TRUE(d.contains(key));
         EXPECT_EQ(dross::value_cast<dross::number>(d[key]), dross::number(static_cast<int>(i)));
     }
@@ -717,7 +715,7 @@ TEST(dictionary_test, repeated_operations)
 
     // Add, modify, check pattern
     for (int i = 0; i < 100; ++i) {
-        std::string key = "item_" + std::to_string(i);
+        const std::string key = "item_" + std::to_string(i);
         d[key] = dross::value(i);
         EXPECT_TRUE(d.contains(key));
 
@@ -732,7 +730,7 @@ TEST(dictionary_test, repeated_operations)
 TEST(dictionary_test, large_value_strings)
 {
     dross::dictionary d;
-    std::string large_value(10000, 'A');
+    const std::string large_value(10000, 'A');
 
     d["large"] = dross::value(large_value);
     EXPECT_TRUE(d.contains("large"));

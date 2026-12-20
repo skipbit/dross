@@ -1,10 +1,11 @@
 #include "dross/type/array.h"
 #include "dross/type/dictionary.h"
-#include "dross/type/number.h"
 #include "dross/type/value.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <utility>
 
 namespace {
@@ -14,9 +15,9 @@ constexpr int kTooDeepForTheStack = 500'000;
 
 // The library recurses down to 64 levels, so these are on both sides of
 // where it stops and of twice that.
-constexpr int kAroundTheRecursionLimit[] = { 1, 2, 63, 64, 65, 66, 127, 128, 129, 130, 200 };
+constexpr std::array kAroundTheRecursionLimit{ 1, 2, 63, 64, 65, 66, 127, 128, 129, 130, 200 };
 
-enum class shape {
+enum class shape : std::uint8_t {
     arrays,
     dictionaries,
     both

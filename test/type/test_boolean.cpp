@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <compare>
 #include <cstddef>
 #include <sstream>
 #include <string>
@@ -15,7 +16,7 @@
 
 TEST(boolean_test, default_constructor)
 {
-    dross::boolean b;
+    const dross::boolean b;
     EXPECT_FALSE(b.value());
     EXPECT_EQ(b, false);
     EXPECT_EQ(static_cast<std::string>(b), "false");
@@ -23,8 +24,8 @@ TEST(boolean_test, default_constructor)
 
 TEST(boolean_test, bool_constructor)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     EXPECT_TRUE(b_true.value());
     EXPECT_FALSE(b_false.value());
@@ -34,10 +35,10 @@ TEST(boolean_test, bool_constructor)
 
 TEST(boolean_test, int_constructor)
 {
-    dross::boolean b_zero{ 0 };
-    dross::boolean b_one{ 1 };
-    dross::boolean b_negative{ -42 };
-    dross::boolean b_large{ 999999 };
+    const dross::boolean b_zero{ 0 };
+    const dross::boolean b_one{ 1 };
+    const dross::boolean b_negative{ -42 };
+    const dross::boolean b_large{ 999999 };
 
     EXPECT_FALSE(b_zero.value());
     EXPECT_TRUE(b_one.value());
@@ -48,15 +49,15 @@ TEST(boolean_test, int_constructor)
 TEST(boolean_test, string_constructor)
 {
     // Case variations
-    dross::boolean b_true1{ "true" };
-    dross::boolean b_true2{ "TRUE" };
-    dross::boolean b_true3{ "True" };
-    dross::boolean b_true4{ "1" };
+    const dross::boolean b_true1{ "true" };
+    const dross::boolean b_true2{ "TRUE" };
+    const dross::boolean b_true3{ "True" };
+    const dross::boolean b_true4{ "1" };
 
-    dross::boolean b_false1{ "false" };
-    dross::boolean b_false2{ "FALSE" };
-    dross::boolean b_false3{ "False" };
-    dross::boolean b_false4{ "0" };
+    const dross::boolean b_false1{ "false" };
+    const dross::boolean b_false2{ "FALSE" };
+    const dross::boolean b_false3{ "False" };
+    const dross::boolean b_false4{ "0" };
 
     // All true variations
     EXPECT_TRUE(b_true1.value());
@@ -74,11 +75,11 @@ TEST(boolean_test, string_constructor)
 TEST(boolean_test, string_constructor_invalid)
 {
     // Invalid strings default to false
-    dross::boolean b1{ "yes" };
-    dross::boolean b2{ "no" };
-    dross::boolean b3{ "invalid" };
-    dross::boolean b4{ "" };
-    dross::boolean b5{ "2" };
+    const dross::boolean b1{ "yes" };
+    const dross::boolean b2{ "no" };
+    const dross::boolean b3{ "invalid" };
+    const dross::boolean b4{ "" };
+    const dross::boolean b5{ "2" };
 
     EXPECT_FALSE(b1.value());
     EXPECT_FALSE(b2.value());
@@ -89,8 +90,8 @@ TEST(boolean_test, string_constructor_invalid)
 
 TEST(boolean_test, const_char_constructor)
 {
-    dross::boolean b_true{ "true" };
-    dross::boolean b_false{ "false" };
+    const dross::boolean b_true{ "true" };
+    const dross::boolean b_false{ "false" };
 
     EXPECT_TRUE(b_true.value());
     EXPECT_FALSE(b_false.value());
@@ -99,10 +100,10 @@ TEST(boolean_test, const_char_constructor)
 namespace {
 
 template <typename L, typename R>
-concept compares_with = requires(const L l, const R r) { l == r; };
+concept compares_with_type = requires(const L l, const R r) { l == r; };
 
 template <typename T>
-concept checks_equality_with = requires(const dross::boolean b, const T t) { b.equals(t); };
+concept checks_equality_with_type = requires(const dross::boolean b, const T t) { b.equals(t); };
 
 }  // namespace
 
@@ -125,8 +126,8 @@ TEST(boolean_test, integers_are_read_whole)
 {
     static_assert(! std::is_constructible_v<dross::boolean, double>);
 
-    const long long wide = 1LL << 32;
-    const std::size_t size = std::size_t{ 1 } << 32;
+    const long long wide = 0x1'0000'0000;
+    const std::size_t size = 0x1'0000'0000;
     EXPECT_TRUE(dross::boolean(wide).value());
     EXPECT_TRUE(dross::boolean(size).value());
     EXPECT_FALSE(dross::boolean(0L).value());
@@ -142,31 +143,31 @@ TEST(boolean_test, pointers_are_refused)
     static_assert(! std::is_constructible_v<dross::boolean, const void*>);
     static_assert(! std::is_assignable_v<dross::boolean&, int*>);
     static_assert(! std::is_assignable_v<dross::boolean&, const char*>);
-    static_assert(! compares_with<dross::boolean, int*>);
-    static_assert(! compares_with<dross::boolean, const char*>);
-    static_assert(! checks_equality_with<int*>);
+    static_assert(! compares_with_type<dross::boolean, int*>);
+    static_assert(! compares_with_type<dross::boolean, const char*>);
+    static_assert(! checks_equality_with_type<int*>);
     static_assert(! std::is_constructible_v<dross::boolean, std::nullptr_t>);
     static_assert(! std::is_assignable_v<dross::boolean&, std::nullptr_t>);
-    static_assert(! compares_with<dross::boolean, std::nullptr_t>);
-    static_assert(! checks_equality_with<std::nullptr_t>);
-    static_assert(compares_with<dross::boolean, bool>);
-    static_assert(checks_equality_with<bool>);
+    static_assert(! compares_with_type<dross::boolean, std::nullptr_t>);
+    static_assert(! checks_equality_with_type<std::nullptr_t>);
+    static_assert(compares_with_type<dross::boolean, bool>);
+    static_assert(checks_equality_with_type<bool>);
 
-    char buffer[] = "false";
-    const dross::boolean from_buffer(buffer);
+    std::string buffer = "false";
+    const dross::boolean from_buffer(buffer.data());
     EXPECT_FALSE(from_buffer.value());
 
     // A literal 0 also converts to std::nullptr_t; refusing nullptr must not
     // take 0 away from the bool overloads.
     dross::boolean flag(true);
-    flag = 0;
+    flag = 0;  // NOLINT(modernize-use-bool-literals,readability-implicit-bool-conversion): the literal 0 is what is tested
     EXPECT_FALSE(flag.value());
     EXPECT_TRUE(flag.equals(0));
 }
 
 TEST(boolean_test, copy_constructor)
 {
-    dross::boolean original{ true };
+    const dross::boolean original{ true };
     dross::boolean copy(original);
 
     EXPECT_EQ(original, copy);
@@ -222,7 +223,7 @@ TEST(boolean_test, move_assigning_to_itself_keeps_the_value)
 TEST(boolean_test, moved_from_can_be_used_as_false)
 {
     dross::boolean original{ true };
-    dross::boolean moved(std::move(original));
+    const dross::boolean moved(std::move(original));
 
     EXPECT_EQ(original, false);
     original = true;
@@ -235,12 +236,12 @@ TEST(boolean_test, moved_from_can_be_used_as_false)
 
 TEST(boolean_test, string_conversion)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     // Implicit string conversion
-    std::string s_true = b_true;
-    std::string s_false = b_false;
+    const std::string s_true = b_true;
+    const std::string s_false = b_false;
     EXPECT_EQ(s_true, "true");
     EXPECT_EQ(s_false, "false");
 
@@ -255,9 +256,9 @@ TEST(boolean_test, string_conversion)
 
 TEST(boolean_test, equals_method)
 {
-    dross::boolean b1{ true };
-    dross::boolean b2{ true };
-    dross::boolean b3{ false };
+    const dross::boolean b1{ true };
+    const dross::boolean b2{ true };
+    const dross::boolean b3{ false };
 
     EXPECT_TRUE(b1.equals(b2));
     EXPECT_FALSE(b1.equals(b3));
@@ -269,8 +270,8 @@ TEST(boolean_test, equals_method)
 
 TEST(boolean_test, equality_operators)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     EXPECT_TRUE(b_true == b_true);
     EXPECT_TRUE(b_false == b_false);
@@ -285,8 +286,8 @@ TEST(boolean_test, equality_operators)
 
 TEST(boolean_test, equality_with_bool)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     EXPECT_TRUE(b_true == true);
     EXPECT_FALSE(b_true == false);
@@ -301,8 +302,8 @@ TEST(boolean_test, equality_with_bool)
 
 TEST(boolean_test, three_way_comparison)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     // false < true
     EXPECT_LT(b_false, b_true);
@@ -332,7 +333,7 @@ TEST(boolean_test, assignment_operators)
     dross::boolean b;
 
     // Assign from boolean
-    dross::boolean b_true{ true };
+    const dross::boolean b_true{ true };
     b = b_true;
     EXPECT_TRUE(b.value());
     EXPECT_EQ(b, b_true);
@@ -353,8 +354,8 @@ TEST(boolean_test, assignment_operators)
 
 TEST(boolean_test, logical_not)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     EXPECT_EQ(! b_true, false);
     EXPECT_EQ(! b_false, true);
@@ -364,8 +365,8 @@ TEST(boolean_test, logical_not)
 
 TEST(boolean_test, logical_and)
 {
-    dross::boolean t{ true };
-    dross::boolean f{ false };
+    const dross::boolean t{ true };
+    const dross::boolean f{ false };
 
     EXPECT_EQ(t && t, true);
     EXPECT_EQ(t && f, false);
@@ -375,8 +376,8 @@ TEST(boolean_test, logical_and)
 
 TEST(boolean_test, logical_or)
 {
-    dross::boolean t{ true };
-    dross::boolean f{ false };
+    const dross::boolean t{ true };
+    const dross::boolean f{ false };
 
     EXPECT_EQ(t || t, true);
     EXPECT_EQ(t || f, true);
@@ -386,9 +387,9 @@ TEST(boolean_test, logical_or)
 
 TEST(boolean_test, complex_logical_expressions)
 {
-    dross::boolean a{ true };
-    dross::boolean b{ false };
-    dross::boolean c{ true };
+    const dross::boolean a{ true };
+    const dross::boolean b{ false };
+    const dross::boolean c{ true };
 
     // (a && b) || c
     EXPECT_EQ((a && b) || c, true);
@@ -409,8 +410,8 @@ TEST(boolean_test, complex_logical_expressions)
 
 TEST(boolean_test, bool_conversion)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     // Implicit conversion in conditionals
     if (b_true) {
@@ -426,8 +427,8 @@ TEST(boolean_test, bool_conversion)
     }
 
     // Explicit conversion
-    bool native_true = static_cast<bool>(b_true);
-    bool native_false = static_cast<bool>(b_false);
+    const bool native_true = static_cast<bool>(b_true);
+    const bool native_false = static_cast<bool>(b_false);
 
     EXPECT_TRUE(native_true);
     EXPECT_FALSE(native_false);
@@ -455,7 +456,7 @@ TEST(boolean_test, chain_operations)
 {
     dross::boolean a{ true };
     dross::boolean b{ false };
-    dross::boolean c{ true };
+    const dross::boolean c{ true };
 
     // Chain assignments
     a = b = c;
@@ -470,8 +471,8 @@ TEST(boolean_test, chain_operations)
 
 TEST(boolean_test, stream_output)
 {
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     std::ostringstream oss_true;
     oss_true << b_true;
@@ -495,8 +496,8 @@ TEST(boolean_test, stl_style_to_string)
 {
     using dross::to_string;  // ADL demonstration
 
-    dross::boolean b_true{ true };
-    dross::boolean b_false{ false };
+    const dross::boolean b_true{ true };
+    const dross::boolean b_false{ false };
 
     // STL-style conversion
     EXPECT_EQ(to_string(b_true), "true");

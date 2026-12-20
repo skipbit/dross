@@ -273,7 +273,7 @@ private:
     static number rounds_to_infinity()
     {
         using limits = std::numeric_limits<bound_type>;
-        number result{ (std::uint64_t{ 1 } << (limits::digits + 1)) - 1 };
+        number result{ (std::uint64_t{ 1 } << static_cast<unsigned int>(limits::digits + 1)) - 1 };
         const number two{ 2 };
         for (int i = 0; i < limits::max_exponent - limits::digits - 1; ++i) {
             result = result * two;

@@ -10,6 +10,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 TEST(number_test, default_constructor_is_zero)
 {
@@ -123,7 +124,7 @@ TEST(number_test, arithmetic_keeps_floating_point)
         SCOPED_TRACE(std::string(n));
         EXPECT_TRUE(n.is_floating_point());
     }
-    for (const dross::number& n : { i + i, i - i, i * i, dross::number(4) / i, dross::number(5) % i }) {
+    for (const dross::number& n : { i + i, i - dross::number(2), i * i, dross::number(4) / i, dross::number(5) % i }) {
         SCOPED_TRACE(std::string(n));
         EXPECT_FALSE(n.is_floating_point());
     }
@@ -346,7 +347,7 @@ TEST(number_test, nan_arithmetic)
 
     const auto result1 = valid + nan_value;
     const auto result2 = nan_value * valid;
-    const auto result3 = nan_value / nan_value;
+    const auto result3 = nan_value / dross::number::nan();
 
     EXPECT_TRUE(result1.is_nan());
     EXPECT_TRUE(result2.is_nan());
@@ -560,7 +561,7 @@ TEST(number_test, one_third_precision)
     const dross::number n2{ "3" };
     const dross::number result = n1 / n2;
 
-    std::string result_str = std::string(result);
+    const std::string result_str = std::string(result);
     EXPECT_TRUE(result_str.find("0.33333") == 0);  // Should start with 0.33333
 }
 
@@ -571,7 +572,7 @@ TEST(number_test, division_with_remainder)
     const dross::number n2{ "3" };
     const dross::number result = n1 / n2;
 
-    std::string result_str = std::string(result);
+    const std::string result_str = std::string(result);
     EXPECT_TRUE(result_str.find("3.33333") == 0);  // Should start with 3.33333
 }
 
@@ -647,7 +648,7 @@ TEST(number_test, division_modulo_relationship)
     const dross::number remainder = a % b;
 
     // Convert quotient to integer (floor division)
-    int q_int = static_cast<int>(quotient);
+    const int q_int = static_cast<int>(quotient);
     const dross::number q_floor{ std::to_string(q_int) };
 
     const dross::number reconstructed = q_floor * b + remainder;
@@ -680,27 +681,27 @@ TEST(number_test, copy_constructor_nan)
 
 namespace {
 
-const std::string long_number = "1234567890123456789012345678901234567890.5";
+constexpr const char* kLongNumber = "1234567890123456789012345678901234567890.5";
 
 }  // namespace
 
 TEST(number_test, move_construction_takes_the_value)
 {
-    dross::number original{ long_number };
+    dross::number original{ kLongNumber };
     const dross::number moved(std::move(original));
 
-    EXPECT_EQ(std::string(moved), long_number);
+    EXPECT_EQ(std::string(moved), kLongNumber);
     EXPECT_TRUE(moved.is_floating_point());
     EXPECT_EQ(std::string(original), "0");
 }
 
 TEST(number_test, move_assignment_takes_the_value)
 {
-    dross::number original{ long_number };
+    dross::number original{ kLongNumber };
     dross::number target{ "7" };
     target = std::move(original);
 
-    EXPECT_EQ(std::string(target), long_number);
+    EXPECT_EQ(std::string(target), kLongNumber);
     EXPECT_TRUE(target.is_floating_point());
     EXPECT_EQ(std::string(original), "0");
     EXPECT_FALSE(original.is_floating_point());
@@ -709,7 +710,7 @@ TEST(number_test, move_assignment_takes_the_value)
 TEST(number_test, move_assignment_onto_a_longer_value_leaves_zero)
 {
     dross::number original{ "7" };
-    dross::number target{ long_number };
+    dross::number target{ kLongNumber };
     target = std::move(original);
 
     EXPECT_EQ(std::string(target), "7");
@@ -726,11 +727,11 @@ TEST(number_test, moving_cannot_throw)
 
 TEST(number_test, move_assigning_to_itself_keeps_the_value)
 {
-    dross::number n{ long_number };
+    dross::number n{ kLongNumber };
     dross::number& same = n;
     n = std::move(same);
 
-    EXPECT_EQ(std::string(n), long_number);
+    EXPECT_EQ(std::string(n), kLongNumber);
 }
 
 TEST(number_test, moving_keeps_nan)
@@ -745,8 +746,8 @@ TEST(number_test, moving_keeps_nan)
 // Every operation with no precondition has to work on a moved-from number.
 TEST(number_test, moved_from_can_be_used_as_zero)
 {
-    dross::number original{ long_number };
-    dross::number moved(std::move(original));
+    dross::number original{ kLongNumber };
+    const dross::number moved(std::move(original));
 
     EXPECT_EQ(original, dross::number(0));
     EXPECT_EQ(original + dross::number(1), dross::number(1));
@@ -794,7 +795,7 @@ TEST(number_test, assignment_operator_numeric_types)
 TEST(number_test, self_assignment)
 {
     dross::number n{ "12345" };
-    dross::number& ref = n;
+    const dross::number& ref = n;
     n = ref;  // Self-assignment through reference
 
     EXPECT_EQ(std::string(n), "12345");
@@ -822,11 +823,9 @@ TEST(number_test, conversion_overflow)
     const dross::number large{ "9999999999999999999999999999999" };
     // Conversion behavior is implementation-defined for overflow
     // Just ensure it doesn't crash
-    volatile int i = static_cast<int>(large);
-    (void)i;
+    [[maybe_unused]] const volatile auto i = static_cast<int>(large);
 
-    volatile long long ll = static_cast<long long>(large);
-    (void)ll;
+    [[maybe_unused]] const volatile auto ll = static_cast<long long>(large);
 }
 
 TEST(number_test, conversion_nan_to_numeric)
@@ -834,13 +833,10 @@ TEST(number_test, conversion_nan_to_numeric)
     const dross::number nan = dross::number::nan();
 
     // NaN conversions should return 0 or implementation-defined value
-    volatile int i = static_cast<int>(nan);
-    volatile double d = static_cast<double>(nan);
-    volatile long long ll = static_cast<long long>(nan);
+    [[maybe_unused]] const volatile auto i = static_cast<int>(nan);
+    [[maybe_unused]] const volatile auto d = static_cast<double>(nan);
+    [[maybe_unused]] const volatile auto ll = static_cast<long long>(nan);
 
-    (void)i;
-    (void)d;
-    (void)ll;
     // Just ensure conversions don't crash
 }
 
@@ -1003,8 +999,8 @@ TEST(number_test, scientific_notation_string_conversion)
     const dross::number n2{ "3.14e-5" };
 
     // String conversion should maintain precision
-    std::string str1 = std::string(n1);
-    std::string str2 = std::string(n2);
+    const std::string str1 = std::string(n1);
+    const std::string str2 = std::string(n2);
 
     // Parse back and ensure equality
     const dross::number parsed1{ str1 };
@@ -1103,8 +1099,8 @@ TEST(number_test, scientific_notation_boundary_values)
     EXPECT_DOUBLE_EQ(static_cast<double>(zero_exp), 123.0);
 
     // Test that very large/small values are finite
-    double large_val = static_cast<double>(very_large);
-    double small_val = static_cast<double>(very_small);
+    const auto large_val = static_cast<double>(very_large);
+    const auto small_val = static_cast<double>(very_small);
 
     EXPECT_TRUE(std::isfinite(large_val));
     EXPECT_TRUE(std::isfinite(small_val));
@@ -1119,7 +1115,7 @@ TEST(number_test, scientific_notation_boundary_values)
 TEST(number_test, decimal_precision_preservation)
 {
     const dross::number n{ "3.14159265358979323846" };
-    std::string str = std::string(n);
+    const std::string str = std::string(n);
 
     // Should preserve the full precision
     EXPECT_EQ(str, "3.14159265358979323846");
@@ -1182,7 +1178,7 @@ TEST(number_test, very_small_decimals)
     EXPECT_LT(n1, n2);
 
     // Check that arithmetic preserves precision
-    std::string sum_str = std::string(sum);
+    const std::string sum_str = std::string(sum);
     EXPECT_EQ(sum_str, "0.000000000000000003");
 }
 
@@ -1340,8 +1336,8 @@ TEST(number_test, unified_parsing_int_conversion_clamping)
     const dross::number too_small{ "-99999999999999999999" };
 
     // Should clamp to int limits
-    int large_result = static_cast<int>(too_large);
-    int small_result = static_cast<int>(too_small);
+    const int large_result = static_cast<int>(too_large);
+    const int small_result = static_cast<int>(too_small);
 
     EXPECT_EQ(large_result, std::numeric_limits<int>::max());
     EXPECT_EQ(small_result, std::numeric_limits<int>::min());
@@ -1403,8 +1399,8 @@ TEST(number_test, unified_parsing_fractional_precision)
     const dross::number trailing_zeros{ "1.23000000000000000000" };
 
     // Test that high precision is preserved in string representation
-    std::string hp_str = std::string(high_precision);
-    std::string tz_str = std::string(trailing_zeros);
+    const std::string hp_str = std::string(high_precision);
+    const std::string tz_str = std::string(trailing_zeros);
 
     // Should preserve significant digits
     EXPECT_TRUE(hp_str.find("0.123456789") == 0);
@@ -1416,46 +1412,36 @@ TEST(number_test, unified_parsing_fractional_precision)
 TEST(number_test, unified_parsing_consistency_with_legacy)
 {
     // Test that new parsing produces same results as legacy for valid inputs
-    std::vector<std::string> test_cases = { "0", "123", "-456", "3.14", "-2.71", "0.5", "999999999999999999", "-888888888888888888" };
+    const std::vector<std::string> test_cases = { "0", "123", "-456", "3.14", "-2.71", "0.5", "999999999999999999", "-888888888888888888" };
 
     for (const auto& test_case : test_cases) {
-        dross::number n{ test_case };
+        const dross::number n{ test_case };
 
         // Should not be NaN for valid inputs
         EXPECT_FALSE(n.is_nan()) << "Failed for input: " << test_case;
 
         // Conversions should work consistently
-        volatile int i = static_cast<int>(n);
-        volatile double d = static_cast<double>(n);
-        volatile long long ll = static_cast<long long>(n);
-
-        (void)i;
-        (void)d;
-        (void)ll;
+        [[maybe_unused]] const volatile auto i = static_cast<int>(n);
+        [[maybe_unused]] const volatile auto d = static_cast<double>(n);
+        [[maybe_unused]] const volatile auto ll = static_cast<long long>(n);
     }
 }
 
 TEST(number_test, unified_parsing_error_handling)
 {
     // Test that invalid inputs are handled consistently
-    std::vector<std::string> invalid_cases = { "", " ", "abc", "1.2.3", "1a2", "a1", "1a", "+", "-", ".", "..", "1.", "..1" };
+    const std::vector<std::string> invalid_cases = { "", " ", "abc", "1.2.3", "1a2", "a1", "1a", "+", "-", ".", "..", "1.", "..1" };
 
     for (const auto& invalid_case : invalid_cases) {
-        dross::number n{ invalid_case };
+        const dross::number n{ invalid_case };
 
         // Most should be NaN, but some edge cases might be handled differently
         // Just ensure no crashes occur
-        volatile bool is_nan = n.is_nan();
-        volatile bool is_int = n.is_integer();
-        volatile int i = static_cast<int>(n);
-        volatile double d = static_cast<double>(n);
-        volatile long long ll = static_cast<long long>(n);
-
-        (void)is_nan;
-        (void)is_int;
-        (void)i;
-        (void)d;
-        (void)ll;
+        [[maybe_unused]] const volatile auto is_nan = n.is_nan();
+        [[maybe_unused]] const volatile auto is_int = n.is_integer();
+        [[maybe_unused]] const volatile auto i = static_cast<int>(n);
+        [[maybe_unused]] const volatile auto d = static_cast<double>(n);
+        [[maybe_unused]] const volatile auto ll = static_cast<long long>(n);
     }
 }
 

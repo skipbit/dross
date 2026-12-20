@@ -18,17 +18,20 @@
 namespace {
 
 // Long enough to be kept on the heap, where a read after it is freed shows.
-const dross::value kText{ dross::string{ "a text long enough to be kept on the heap" } };
+dross::value a_text()
+{
+    return dross::string{ "a text long enough to be kept on the heap" };
+}
 
 dross::value a_list()
 {
-    return dross::array{ kText, dross::value{ 2 }, kText };
+    return dross::array{ a_text(), dross::value{ 2 }, a_text() };
 }
 
 dross::value a_table()
 {
     dross::dictionary d;
-    d["text"] = kText;
+    d["text"] = a_text();
     d["number"] = 1;
     return d;
 }
@@ -45,7 +48,7 @@ std::vector<dross::value> one_of_each_type()
     return { dross::value{},
              dross::value{ dross::boolean{ true } },
              dross::value{ 7 },
-             kText,
+             a_text(),
              a_list(),
              a_table(),
              dross::value{ dross::timestamp::now() },
@@ -112,7 +115,7 @@ TEST(aliasing_test, a_value_is_assigned_what_a_value_inside_itself_holds)
 {
     expect_assignable_from_inside(dross::boolean{ true });
     expect_assignable_from_inside(dross::number{ 7 });
-    expect_assignable_from_inside(kText.as<dross::string>());
+    expect_assignable_from_inside(a_text().as<dross::string>());
     expect_assignable_from_inside(a_list().as<dross::array>());
     expect_assignable_from_inside(a_table().as<dross::dictionary>());
     expect_assignable_from_inside(dross::timestamp::now());
@@ -145,10 +148,10 @@ TEST(aliasing_test, an_entry_is_assigned_the_dictionary_that_holds_it)
 
 TEST(aliasing_test, an_array_is_appended_its_own_elements)
 {
-    dross::array a{ kText, dross::value{ 2 }, kText };
+    dross::array a{ a_text(), dross::value{ 2 }, a_text() };
 
     a.append(a.begin(), a.end());
-    EXPECT_EQ(a, (dross::array{ kText, dross::value{ 2 }, kText, kText, dross::value{ 2 }, kText }));
+    EXPECT_EQ(a, (dross::array{ a_text(), dross::value{ 2 }, a_text(), a_text(), dross::value{ 2 }, a_text() }));
 
     a.append(a.cbegin(), a.cend());
     EXPECT_EQ(a.length(), 12);

@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cerrno>
 #include <compare>
+#include <cstdint>
 #include <ios>
 #include <sstream>
 #include <string>
@@ -16,19 +18,19 @@
 // lookup.
 namespace library_errors {
 
-enum class failure {
+enum class failure : std::uint8_t {
     first = 1,
     second = 2
 };
 
 class failure_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "library_errors";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         return (value == static_cast<int>(failure::first)) ? "first failure" : "second failure";
     }
@@ -36,8 +38,8 @@ public:
 
 const std::error_category& failure_category()
 {
-    static const failure_category_type the_category;
-    return the_category;
+    static const failure_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(failure f)
@@ -56,17 +58,17 @@ namespace http_errors {
 
 class http_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "http";
     }
 
-    std::string message(int value) const override
+    [[nodiscard]] std::string message(int value) const override
     {
         return "http " + std::to_string(value);
     }
 
-    bool equivalent(int value, const std::error_condition& condition) const noexcept override
+    [[nodiscard]] bool equivalent(int value, const std::error_condition& condition) const noexcept override
     {
         return (value == 400) && (condition == std::errc::invalid_argument);
     }
@@ -74,8 +76,8 @@ public:
 
 const std::error_category& http_category()
 {
-    static const http_category_type the_category;
-    return the_category;
+    static const http_category_type kCategory;
+    return kCategory;
 }
 
 }  // namespace http_errors
@@ -83,7 +85,7 @@ const std::error_category& http_category()
 // An error code enum whose codes are in generic_category().
 namespace posix_errors {
 
-enum class posix_code {
+enum class posix_code : std::uint8_t {
     no_such_file = ENOENT
 };
 
@@ -101,23 +103,23 @@ struct std::is_error_code_enum<posix_errors::posix_code> : std::true_type { };
 // through equivalent(), the way a library outside std groups codes.
 namespace library_conditions {
 
-enum class condition {
+enum class condition : std::uint8_t {
     io_failure = 1
 };
 
 class condition_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "library_conditions";
     }
 
-    std::string message(int) const override
+    [[nodiscard]] std::string message(int) const override
     {
         return "io failure";
     }
 
-    bool equivalent(const std::error_code& code, int value) const noexcept override
+    [[nodiscard]] bool equivalent(const std::error_code& code, int value) const noexcept override
     {
         return (value == static_cast<int>(condition::io_failure)) && (code == std::errc::io_error);
     }
@@ -125,8 +127,8 @@ public:
 
 const std::error_category& condition_category()
 {
-    static const condition_category_type the_category;
-    return the_category;
+    static const condition_category_type kCategory;
+    return kCategory;
 }
 
 std::error_condition make_error_condition(condition c)
@@ -144,28 +146,28 @@ struct std::is_error_condition_enum<library_conditions::condition> : std::true_t
 // equivalent() differs from a match on the category and the value.
 namespace dual_errors {
 
-enum class dual {
+enum class dual : std::uint8_t {
     one = 1
 };
 
 class dual_category_type final : public std::error_category {
 public:
-    const char* name() const noexcept override
+    [[nodiscard]] const char* name() const noexcept override
     {
         return "dual_errors";
     }
 
-    std::string message(int) const override
+    [[nodiscard]] std::string message(int) const override
     {
         return "dual";
     }
 
-    bool equivalent(int, const std::error_condition&) const noexcept override
+    [[nodiscard]] bool equivalent(int, const std::error_condition&) const noexcept override
     {
         return true;
     }
 
-    bool equivalent(const std::error_code&, int) const noexcept override
+    [[nodiscard]] bool equivalent(const std::error_code&, int) const noexcept override
     {
         return true;
     }
@@ -173,8 +175,8 @@ public:
 
 const std::error_category& dual_category()
 {
-    static const dual_category_type the_category;
-    return the_category;
+    static const dual_category_type kCategory;
+    return kCategory;
 }
 
 std::error_code make_error_code(dual d)
@@ -355,12 +357,12 @@ TEST(error_test, equality_operator_compares_the_underlying_error_code)
 
 TEST(error_test, equality_agrees_with_three_way_comparison)
 {
-    const dross::error errors[] = {
+    const auto errors = std::to_array<dross::error>({
         dross::error(1, std::generic_category()),
         dross::error(2, std::generic_category()),
         dross::error(1, std::system_category()),
         dross::error(std::io_errc::stream),
-    };
+    });
 
     for (const auto& a : errors) {
         for (const auto& b : errors) {
@@ -516,18 +518,18 @@ TEST(error_test, compares_with_a_type_derived_from_std_error_condition)
 
 TEST(error_test, comparison_with_an_error_condition_agrees_with_std_error_code)
 {
-    const std::error_code codes[] = {
+    const auto codes = std::to_array<std::error_code>({
         { EIO, std::system_category() },
         { ENOENT, std::system_category() },
         { EIO, std::generic_category() },
         { 400, http_errors::http_category() },
-    };
-    const std::error_condition conditions[] = {
+    });
+    const auto conditions = std::to_array<std::error_condition>({
         library_conditions::make_error_condition(library_conditions::condition::io_failure),
         std::make_error_condition(std::errc::io_error),
         std::make_error_condition(std::errc::invalid_argument),
         std::make_error_condition(std::errc::no_such_file_or_directory),
-    };
+    });
 
     for (const auto& code : codes) {
         const dross::error e(code.value(), code.category());
