@@ -1,8 +1,10 @@
+#include "dross/ipc/message_acceptor.h"
+#include "dross/ipc/message_connector.h"
 #include "dross/ipc/message_place.h"
+#include "dross/type/error.h"
 
 #include <gtest/gtest.h>
 
-#include <expected>
 #include <memory>
 
 namespace {
@@ -12,16 +14,16 @@ using dross::ipc::message_acceptor_events;
 using dross::ipc::message_connector;
 
 struct listen_only {
-    std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
+    [[nodiscard]] std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
 };
 
 struct connect_only {
-    std::shared_ptr<message_connector> connector() const;
+    [[nodiscard]] std::shared_ptr<message_connector> connector() const;
 };
 
 struct both {
-    std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
-    std::shared_ptr<message_connector> connector() const;
+    [[nodiscard]] std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
+    [[nodiscard]] std::shared_ptr<message_connector> connector() const;
 };
 
 struct neither {
@@ -29,12 +31,16 @@ struct neither {
 
 struct not_copyable {
     not_copyable() = default;
+    ~not_copyable() = default;
     not_copyable(const not_copyable& other) = delete;
-    std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
+    not_copyable(not_copyable&& other) = delete;
+    not_copyable& operator=(const not_copyable& other) = delete;
+    not_copyable& operator=(not_copyable&& other) = delete;
+    [[nodiscard]] std::expected<std::unique_ptr<message_acceptor>, dross::error> listen(std::shared_ptr<message_acceptor_events> events) const;
 };
 
 struct listen_returns_another_type {
-    std::unique_ptr<message_acceptor> listen(std::shared_ptr<message_acceptor_events> events) const;
+    [[nodiscard]] std::unique_ptr<message_acceptor> listen(std::shared_ptr<message_acceptor_events> events) const;
 };
 
 TEST(ipc_message_place, a_place_with_listen_can_be_listened_at)

@@ -1,5 +1,6 @@
 #include "dross/ipc/error.h"
 #include "ipc/frame.h"
+#include "ipc/limits.h"
 
 #include <gtest/gtest.h>
 

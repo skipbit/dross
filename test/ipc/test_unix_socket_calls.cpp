@@ -1,3 +1,5 @@
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/socket_directory.h"
 #include "ipc/unix_socket.h"
 
@@ -10,8 +12,11 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <sys/un.h>
+#include <system_error>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -35,7 +40,7 @@ connection connect_pair(dross::unix_listener& listener, const std::string& name)
     EXPECT_TRUE(connected.has_value());
     auto accepted = listener.accept();
     EXPECT_TRUE(accepted.has_value() && accepted->has_value());
-    return connection{ std::move(**accepted), std::move(*connected) };
+    return connection{ std::move(accepted).value().value(), std::move(connected).value() };
 }
 
 // Leaves a socket file at name with nothing listening on it, as a process
@@ -95,7 +100,7 @@ TEST_F(unix_socket_test, listen_makes_a_socket_file_for_its_owner_alone)
     struct stat found { };
     ASSERT_EQ(::lstat(name.c_str(), &found), 0);
     EXPECT_TRUE(S_ISSOCK(found.st_mode));
-    EXPECT_EQ(found.st_mode & 0777, 0600U);
+    EXPECT_EQ(found.st_mode & 0777U, 0600U);
 }
 
 TEST_F(unix_socket_test, bytes_sent_on_one_end_arrive_on_the_other)
@@ -223,7 +228,7 @@ TEST_F(unix_socket_test, a_moved_listener_keeps_the_socket_file)
     auto listener = dross::unix_listener::listen(path_of(name));
     ASSERT_TRUE(listener.has_value());
     {
-        dross::unix_listener moved{ std::move(*listener) };
+        const dross::unix_listener moved{ std::move(*listener) };
         {
             auto emptied = std::move(listener);
         }
