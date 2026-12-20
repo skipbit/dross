@@ -1,6 +1,7 @@
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
 #include "dross/thread/timer.h"
+#include "dross/type/error.h"
 #include "observed_time_source.h"
 #include "test_support.h"
 #include "thread/thread_access.h"
@@ -23,18 +24,19 @@
 
 namespace {
 
+using dross_test::call_on_destroy;
 using dross_test::kTimeout;
 
 template <typename F>
-concept thread_task = requires(dross::thread& worker, F task) { worker.perform(task); };
+concept thread_task_type = requires(dross::thread& worker, F task) { worker.perform(task); };
 
 template <typename F>
-concept thread_body = requires(F body) { dross::thread::create(body); };
+concept creates_thread_type = requires(F body) { dross::thread::create(body); };
 
-static_assert(thread_task<void (*)()>);
-static_assert(! thread_task<std::nullptr_t>);
-static_assert(thread_body<void (*)()>);
-static_assert(! thread_body<std::nullptr_t>);
+static_assert(thread_task_type<void (*)()>);
+static_assert(! thread_task_type<std::nullptr_t>);
+static_assert(creates_thread_type<void (*)()>);
+static_assert(! creates_thread_type<std::nullptr_t>);
 
 // A value the system destroys as the OS thread ends, after the C++
 // thread-local destructors on that thread have run, slowly enough that a
@@ -42,8 +44,8 @@ static_assert(! thread_body<std::nullptr_t>);
 class os_thread_end_probe final {
 public:
     os_thread_end_probe()
+        : _created{ pthread_key_create(&_key, &os_thread_end_probe::on_destroy) == 0 }
     {
-        _created = (pthread_key_create(&_key, &os_thread_end_probe::on_destroy) == 0);
     }
 
     ~os_thread_end_probe()
@@ -54,7 +56,9 @@ public:
     }
 
     os_thread_end_probe(const os_thread_end_probe& other) = delete;
+    os_thread_end_probe(os_thread_end_probe&& other) = delete;
     os_thread_end_probe& operator=(const os_thread_end_probe& other) = delete;
+    os_thread_end_probe& operator=(os_thread_end_probe&& other) = delete;
 
     bool created() const
     {
@@ -80,7 +84,7 @@ private:
     }
 
     pthread_key_t _key{};
-    bool _created{ false };
+    bool _created;
     std::atomic<bool> _destroyed{ false };
 };
 
@@ -283,7 +287,7 @@ TEST(thread_test, a_one_shot_thread_stays_until_its_timer_fires)
     std::atomic<bool> fired{ false };
     std::optional<dross::timer> kept;
     auto worker = dross::thread::create([&fired, &kept]() {
-        kept = dross::timer::once(std::chrono::milliseconds{ 50 }, [&fired](dross::timer) {
+        kept = dross::timer::once(std::chrono::milliseconds{ 50 }, [&fired](const dross::timer&) {
             fired.store(true);
         });
     }).value();
@@ -296,7 +300,7 @@ TEST(thread_test, a_one_shot_thread_ends_without_a_timer_whose_handles_are_gone)
 {
     std::atomic<bool> fired{ false };
     auto worker = dross::thread::create([&fired]() {
-        const dross::timer dropped = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [&fired](dross::timer) {
+        const dross::timer dropped = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [&fired](const dross::timer&) {
             fired.store(true);
         });
     }).value();
@@ -577,6 +581,7 @@ TEST(thread_test, many_threads_drive_the_registry_and_the_loop_concurrently)
     constexpr int kTasksPerWorker = 25;
 
     std::vector<dross::thread> workers;
+    workers.reserve(kWorkers);
     for (int n = 0; n < kWorkers; ++n) {
         workers.push_back(dross::thread::create().value());
     }
@@ -780,33 +785,25 @@ TEST(thread_test, an_adopted_thread_that_touched_the_loop_first_reports_perform_
 
 TEST(thread_test, current_is_defined_from_a_thread_local_destructor_that_outlives_the_holder)
 {
-    struct destructor_probe final {
-        std::function<void()> on_destroy;
-        ~destructor_probe()
-        {
-            on_destroy();
-        }
-    };
-
     std::optional<bool> performed;
     std::optional<bool> was_finished;
 
     // A plain std::thread, not dross::thread: starting one of those installs
     // this module's own thread-local holder before the body ever runs,
-    // which would construct it before probe below rather than after.
+    // which would construct it before kProbe below rather than after.
     std::thread worker{ [&performed, &was_finished]() {
         // Constructed before this thread ever calls thread::current(), so it
         // is destroyed after that thread's own holder: the same ordering
         // that makes a user's own thread-local destructor run after this
         // library's when the user's was constructed first.
-        thread_local destructor_probe probe{ [&performed, &was_finished]() {
+        thread_local const call_on_destroy kProbe{ [&performed, &was_finished]() {
             dross::thread self = dross::thread::current();
             const auto id = self.perform([]() {
             });
             performed = id.has_value();
             was_finished = self.finished();
         } };
-        static_cast<void>(probe);
+        static_cast<void>(kProbe);
 
         static_cast<void>(dross::thread::current());
     } };

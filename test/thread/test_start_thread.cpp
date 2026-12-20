@@ -78,11 +78,11 @@ bool ignores_the_limit_on_threads()
     std::ifstream status{ "/proc/self/status" };
     std::string line;
     while (std::getline(status, line)) {
-        if (line.rfind("CapEff:", 0) == 0) {
+        if (line.starts_with("CapEff:")) {
             const unsigned long long effective = std::stoull(line.substr(7), nullptr, 16);
-            constexpr unsigned long long sys_admin = 1ULL << 21;
-            constexpr unsigned long long sys_resource = 1ULL << 24;
-            return (effective & (sys_admin | sys_resource)) != 0;
+            constexpr unsigned long long kSysAdmin = 1ULL << 21U;
+            constexpr unsigned long long kSysResource = 1ULL << 24U;
+            return (effective & (kSysAdmin | kSysResource)) != 0;
         }
     }
     return false;

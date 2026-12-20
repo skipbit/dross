@@ -1,3 +1,4 @@
+#include "dross/thread/operation.h"
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
@@ -11,7 +12,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -25,17 +25,17 @@ using dross_test::kTimeout;
 using dross_test::reset_main_loop;
 
 template <typename Body, typename Callback>
-concept thread_with_callback = requires(Body body, Callback callback) { dross::thread::create(body, callback); };
+concept thread_with_callback_type = requires(Body body, Callback callback) { dross::thread::create(body, callback); };
 
 template <typename Task, typename Callback>
-concept queued_with_callback = requires(dross::operation_queue& queue, Task task, Callback callback) { queue.enqueue(task, callback); };
+concept queued_with_callback_type = requires(dross::operation_queue& queue, Task task, Callback callback) { queue.enqueue(task, callback); };
 
-static_assert(thread_with_callback<int (*)(), void (*)(int)>);
-static_assert(! thread_with_callback<std::nullptr_t, void (*)(int)>);
-static_assert(! thread_with_callback<int (*)(), std::nullptr_t>);
-static_assert(queued_with_callback<int (*)(), void (*)(std::expected<int, dross::error>)>);
-static_assert(! queued_with_callback<std::nullptr_t, void (*)(std::expected<int, dross::error>)>);
-static_assert(! queued_with_callback<int (*)(), std::nullptr_t>);
+static_assert(thread_with_callback_type<int (*)(), void (*)(int)>);
+static_assert(! thread_with_callback_type<std::nullptr_t, void (*)(int)>);
+static_assert(! thread_with_callback_type<int (*)(), std::nullptr_t>);
+static_assert(queued_with_callback_type<int (*)(), void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback_type<std::nullptr_t, void (*)(std::expected<int, dross::error>)>);
+static_assert(! queued_with_callback_type<int (*)(), std::nullptr_t>);
 
 constexpr std::chrono::milliseconds kShortIdle{ 20 };
 
@@ -62,7 +62,7 @@ TEST(thread_callback_test, the_callback_gets_what_the_body_returned_on_the_creat
 
     ASSERT_TRUE(creator.perform([saw, &creator_id, &created]() {
         creator_id = std::this_thread::get_id();
-        (void)dross::thread::create([]() {
+        std::ignore = dross::thread::create([]() {
             return 42;
         }, [saw](int value) {
             saw->value = value;
@@ -86,7 +86,7 @@ TEST(thread_callback_test, the_callback_of_a_body_returning_nothing_takes_nothin
     auto saw = std::make_shared<seen>();
 
     ASSERT_TRUE(creator.perform([saw]() {
-        (void)dross::thread::create([]() {
+        std::ignore = dross::thread::create([]() {
         }, [saw]() {
             saw->called.set();
         });
@@ -105,7 +105,7 @@ TEST(thread_callback_test, the_callback_comes_once_the_threads_loop_has_ended)
     auto ran_before_callback = std::make_shared<std::atomic<bool>>(false);
 
     ASSERT_TRUE(creator.perform([saw, task_ran, ran_before_callback]() {
-        (void)dross::thread::create([task_ran]() {
+        std::ignore = dross::thread::create([task_ran]() {
             // Runs on the new thread's loop after body has returned, slowly
             // enough that a callback handed on before the loop ends runs
             // first.
@@ -188,7 +188,7 @@ TEST(thread_callback_test, created_on_a_worker_the_callback_runs_on_its_queue_af
     auto saw = std::make_shared<seen>();
 
     ASSERT_TRUE(queue.enqueue([saw]() {
-        (void)dross::thread::create([]() {
+        std::ignore = dross::thread::create([]() {
             std::this_thread::sleep_for(kWorkerGone);
         }, [saw]() {
             saw->queue = dross::operation_queue::current();
