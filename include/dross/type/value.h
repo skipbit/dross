@@ -305,6 +305,9 @@ public:
      * @brief Move assignment operator.
      * @param other The value to move from
      * @return Reference to this value
+     *
+     * Do not move a value into something it holds: the memory is never
+     * freed. Copy it there instead.
      */
     value& operator=(value&& other) noexcept;
 
@@ -347,6 +350,10 @@ public:
      * @brief Assignment from array, taking its contents.
      * @param arr The array to move from
      * @return Reference to this value
+     *
+     * Do not move an array into one of its own elements, as
+     * a[0] = std::move(a) does: the memory is never freed. Copy it there
+     * instead, with a[0] = a.
      */
     value& operator=(array&& arr);
 
@@ -361,6 +368,10 @@ public:
      * @brief Assignment from dictionary, taking its contents.
      * @param dict The dictionary to move from
      * @return Reference to this value
+     *
+     * Do not move a dictionary into one of its own entries, as
+     * d["k"] = std::move(d) does: the memory is never freed. Copy it there
+     * instead, with d["k"] = d.
      */
     value& operator=(dictionary&& dict);
 
