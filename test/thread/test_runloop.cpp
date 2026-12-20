@@ -26,6 +26,7 @@
 
 namespace {
 
+using dross_test::call_on_destroy;
 using dross_test::event;
 using dross_test::kTimeout;
 using dross_test::lock_check;
@@ -33,14 +34,14 @@ using dross_test::lock_probe;
 using dross_test::reset_main_loop;
 
 template <typename F>
-concept runloop_task = requires(dross::runloop& loop, F task) { loop.perform(task); };
+concept runloop_task_type = requires(dross::runloop& loop, F task) { loop.perform(task); };
 
-static_assert(runloop_task<void (*)()>);
-static_assert(! runloop_task<std::nullptr_t>);
+static_assert(runloop_task_type<void (*)()>);
+static_assert(! runloop_task_type<std::nullptr_t>);
 
 // Posts a task to its loop each time it is destroyed. Kept small and copied
 // without throwing, for the same reason as lock_check.
-struct post_on_destroy final {
+struct post_on_destroy final {  // NOLINT(cppcoreguidelines-special-member-functions): moving has to copy
     std::shared_ptr<dross::runloop> loop;
 
     ~post_on_destroy()
@@ -772,7 +773,7 @@ TEST(runloop_test, a_due_timer_fires_before_a_queued_task)
     std::ignore = loop.perform([&order]() {
         order.push_back(2);
     });
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&order](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&order](const dross::timer&) {
         order.push_back(1);
     }, loop);
 
@@ -788,7 +789,7 @@ TEST(runloop_test, run_pending_does_not_run_a_task_a_timer_posts_in_the_same_cal
 
     int timer_fired = 0;
     int task_ran = 0;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&loop, &timer_fired, &task_ran](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&loop, &timer_fired, &task_ran](const dross::timer&) {
         ++timer_fired;
         std::ignore = loop.perform([&task_ran]() {
             ++task_ran;
@@ -834,7 +835,7 @@ TEST(runloop_test, ending_a_loop_releases_its_queued_tasks_and_timers_on_that_th
         dross::runloop loop = dross::runloop::current();
 
         const auto make_resource = [released, released_on_owner, owner]() {
-            return std::shared_ptr<int>(new int{ 0 }, [released, released_on_owner, owner](int* p) {
+            return std::shared_ptr<int>(new int{ 0 }, [released, released_on_owner, owner](const int* p) {
                 delete p;
                 released->fetch_add(1);
                 if (std::this_thread::get_id() == owner) {
@@ -845,7 +846,7 @@ TEST(runloop_test, ending_a_loop_releases_its_queued_tasks_and_timers_on_that_th
 
         std::ignore = loop.perform([resource = make_resource()]() {
         });
-        kept = dross::timer::once(std::chrono::hours{ 1 }, [resource = make_resource()](dross::timer) {
+        kept = dross::timer::once(std::chrono::hours{ 1 }, [resource = make_resource()](const dross::timer&) {
         }, loop);
 
         // The thread ends here without ever calling run(): neither the task
@@ -860,14 +861,6 @@ TEST(runloop_test, ending_a_loop_releases_its_queued_tasks_and_timers_on_that_th
 
 TEST(runloop_test, current_is_defined_from_a_thread_local_destructor_that_outlives_the_holder)
 {
-    struct destructor_probe final {
-        std::function<void()> on_destroy;
-        ~destructor_probe()
-        {
-            on_destroy();
-        }
-    };
-
     std::optional<bool> performed;
 
     std::thread worker{ [&performed]() {
@@ -877,13 +870,13 @@ TEST(runloop_test, current_is_defined_from_a_thread_local_destructor_that_outliv
         // library's when the user's was constructed first. See
         // current_is_defined_from_a_thread_local_destructor_that_outlives_the_holder
         // in test_thread.cpp for the equivalent covering thread::current().
-        thread_local destructor_probe probe{ [&performed]() {
+        thread_local const call_on_destroy kProbe{ [&performed]() {
             dross::runloop loop = dross::runloop::current();
             const auto id = loop.perform([]() {
             });
             performed = id.has_value();
         } };
-        static_cast<void>(probe);
+        static_cast<void>(kProbe);
 
         static_cast<void>(dross::runloop::current());
     } };
@@ -1042,7 +1035,7 @@ TEST(runloop_test, a_timer_due_while_suspended_fires_once_after_resume)
     dross::runloop& loop = manual.loop;
     int fired = 0;
 
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fired](dross::timer) {
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fired](const dross::timer&) {
         ++fired;
     }, loop);
 

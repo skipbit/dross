@@ -87,7 +87,7 @@ TEST(operation_id_test, serves_as_a_key_of_both_kinds_of_map)
 
     EXPECT_EQ(std::hash<dross::operation_id>{}(first), std::hash<dross::operation_id>{}(dross::operation_id{ first }));
 
-    std::unordered_set<dross::operation_id> unordered{ first, second, first };
+    const std::unordered_set<dross::operation_id> unordered{ first, second, first };
     EXPECT_EQ(unordered.size(), 2U);
 
     std::map<dross::operation_id, int> ordered{ { second, 2 }, { first, 1 } };

@@ -1,9 +1,11 @@
+#include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
 #include "dross/thread/timer.h"
 #include "manual_time_source.h"
 #include "observed_time_source.h"
 #include "test_support.h"
 #include "thread/runloop_access.h"
+#include "thread/time_source.h"
 
 #include <gtest/gtest.h>
 
@@ -17,6 +19,8 @@
 #include <stdexcept>
 #include <thread>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -24,31 +28,31 @@ using dross_test::kTimeout;
 using dross_test::reset_main_loop;
 
 template <typename F>
-concept repeating_callback = requires(std::chrono::milliseconds interval, F callback) { dross::timer::repeating(interval, callback); };
+concept repeating_callback_type = requires(std::chrono::milliseconds interval, F callback) { dross::timer::repeating(interval, callback); };
 
 template <typename F>
-concept repeating_callback_on_a_loop = requires(std::chrono::milliseconds interval, F callback, const dross::runloop& loop) { dross::timer::repeating(interval, callback, loop); };
+concept repeating_callback_on_a_loop_type = requires(std::chrono::milliseconds interval, F callback, const dross::runloop& loop) { dross::timer::repeating(interval, callback, loop); };
 
 template <typename F>
-concept once_callback = requires(std::chrono::milliseconds delay, F callback) { dross::timer::once(delay, callback); };
+concept once_callback_type = requires(std::chrono::milliseconds delay, F callback) { dross::timer::once(delay, callback); };
 
 template <typename F>
-concept once_callback_on_a_loop = requires(std::chrono::milliseconds delay, F callback, const dross::runloop& loop) { dross::timer::once(delay, callback, loop); };
+concept once_callback_on_a_loop_type = requires(std::chrono::milliseconds delay, F callback, const dross::runloop& loop) { dross::timer::once(delay, callback, loop); };
 
-static_assert(repeating_callback<void (*)(dross::timer)>);
-static_assert(! repeating_callback<std::nullptr_t>);
-static_assert(repeating_callback_on_a_loop<void (*)(dross::timer)>);
-static_assert(! repeating_callback_on_a_loop<std::nullptr_t>);
-static_assert(once_callback<void (*)(dross::timer)>);
-static_assert(! once_callback<std::nullptr_t>);
-static_assert(once_callback_on_a_loop<void (*)(dross::timer)>);
-static_assert(! once_callback_on_a_loop<std::nullptr_t>);
+static_assert(repeating_callback_type<void (*)(dross::timer)>);
+static_assert(! repeating_callback_type<std::nullptr_t>);
+static_assert(repeating_callback_on_a_loop_type<void (*)(dross::timer)>);
+static_assert(! repeating_callback_on_a_loop_type<std::nullptr_t>);
+static_assert(once_callback_type<void (*)(dross::timer)>);
+static_assert(! once_callback_type<std::nullptr_t>);
+static_assert(once_callback_on_a_loop_type<void (*)(dross::timer)>);
+static_assert(! once_callback_on_a_loop_type<std::nullptr_t>);
 
 // Runs loop in short slices until predicate() is true or bound passes.
 // Short slices, rather than one run_for(bound), keep a test fast once its
 // predicate is satisfied instead of waiting out the whole bound regardless.
 template <typename Predicate>
-void spin_until(dross::runloop& loop, Predicate&& predicate, std::chrono::milliseconds bound = kTimeout)
+void spin_until(dross::runloop& loop, const Predicate& predicate, std::chrono::milliseconds bound = kTimeout)
 {
     const auto deadline = std::chrono::steady_clock::now() + bound;
     while ((! predicate()) && std::chrono::steady_clock::now() < deadline) {
@@ -64,7 +68,7 @@ TEST(timer_test, a_one_shot_fires_once_and_then_invalidates_itself)
     dross::runloop& loop = manual.loop;
 
     int fire_count = 0;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&fire_count](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&fire_count](const dross::timer&) {
         ++fire_count;
     }, loop);
 
@@ -83,7 +87,7 @@ TEST(timer_test, a_repeating_timer_fires_more_than_once_and_stays_valid)
     dross::runloop& loop = manual.loop;
 
     int fire_count = 0;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](dross::timer) {
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](const dross::timer&) {
         ++fire_count;
     }, loop);
 
@@ -127,7 +131,7 @@ TEST(timer_test, invalidate_before_the_first_fire_means_it_never_fires)
     dross::runloop& loop = manual.loop;
 
     int fire_count = 0;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 50 }, [&fire_count](dross::timer) {
+    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 50 }, [&fire_count](const dross::timer&) {
         ++fire_count;
     }, loop);
 
@@ -145,7 +149,7 @@ TEST(timer_test, invalidate_is_idempotent_and_safe_after_the_timer_has_ended)
     dross::runloop loop = dross::runloop::main();
 
     int fire_count = 0;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&fire_count](dross::timer) {
+    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&fire_count](const dross::timer&) {
         ++fire_count;
     }, loop);
     const dross_test::invalidate_on_exit cleanup{ t };
@@ -162,7 +166,7 @@ TEST(timer_test, invalidate_is_idempotent_and_safe_after_the_timer_has_ended)
     EXPECT_EQ(fire_count, 1);
 
     // Also idempotent before any fire at all.
-    dross::timer t2 = dross::timer::once(std::chrono::milliseconds{ 50 }, [](dross::timer) {
+    dross::timer t2 = dross::timer::once(std::chrono::milliseconds{ 50 }, [](const dross::timer&) {
     }, loop);
     const dross_test::invalidate_on_exit cleanup2{ t2 };
     t2.invalidate();
@@ -177,7 +181,7 @@ TEST(timer_test, dropping_the_last_handle_stops_the_timer)
 
     int fire_count = 0;
     {
-        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](dross::timer) {
+        const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](const dross::timer&) {
             ++fire_count;
         }, loop);
         EXPECT_EQ(loop.timer_count(), 1U);
@@ -197,7 +201,7 @@ TEST(timer_test, a_copy_keeps_the_timer_going_after_the_original_goes)
     int fire_count = 0;
     std::optional<dross::timer> kept;
     {
-        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](dross::timer) {
+        const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count](const dross::timer&) {
             ++fire_count;
         }, loop);
         kept = t;
@@ -220,7 +224,7 @@ TEST(timer_test, a_copy_the_callback_keeps_keeps_the_timer_going)
     int fire_count = 0;
     std::optional<dross::timer> kept;
     {
-        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count, &kept](dross::timer self) {
+        const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [&fire_count, &kept](const dross::timer& self) {
             ++fire_count;
             kept = self;
         }, loop);
@@ -238,12 +242,12 @@ TEST(timer_test, a_copy_the_callback_keeps_keeps_the_timer_going)
 
 TEST(timer_test, invalidate_releases_the_callback_while_a_handle_remains)
 {
-    dross_test::manual_loop manual;
-    dross::runloop& loop = manual.loop;
+    const dross_test::manual_loop manual;
+    const dross::runloop& loop = manual.loop;
 
     auto resource = std::make_shared<int>(0);
     const std::weak_ptr<int> observed = resource;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [held = std::move(resource)](dross::timer) {
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [held = std::move(resource)](const dross::timer&) {
     }, loop);
     EXPECT_FALSE(observed.expired());
 
@@ -259,7 +263,7 @@ TEST(timer_test, a_callback_holding_its_own_handle_is_released_once_the_timer_st
     auto resource = std::make_shared<int>(0);
     const std::weak_ptr<int> observed = resource;
     auto slot = std::make_shared<std::optional<dross::timer>>();
-    *slot = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [slot, held = std::move(resource)](dross::timer) {
+    *slot = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [slot, held = std::move(resource)](const dross::timer&) {
     }, loop);
     const std::weak_ptr<std::optional<dross::timer>> observed_slot = slot;
     dross::timer t = slot->value();
@@ -282,7 +286,7 @@ TEST(timer_test, invalidate_from_inside_the_callback_releases_it_once_the_callba
     auto resource = std::make_shared<int>(0);
     const std::weak_ptr<int> observed = resource;
     bool held_after_invalidate = false;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [held = std::move(resource), &observed, &held_after_invalidate](dross::timer self) {
+    const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 10 }, [held = std::move(resource), &observed, &held_after_invalidate](dross::timer self) {
         self.invalidate();
         held_after_invalidate = ! observed.expired();
     }, loop);
@@ -301,7 +305,7 @@ TEST(timer_test, a_one_shot_releases_its_callback_once_it_has_fired)
 
     auto resource = std::make_shared<int>(0);
     const std::weak_ptr<int> observed = resource;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 10 }, [held = std::move(resource)](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 10 }, [held = std::move(resource)](const dross::timer&) {
     }, loop);
 
     manual.clock->advance(std::chrono::milliseconds{ 10 });
@@ -316,7 +320,7 @@ TEST(timer_test, dropping_the_last_handle_from_another_thread_while_the_loop_is_
     dross::runloop loop = dross::runloop::main();
 
     std::atomic<int> fire_count{ 0 };
-    std::optional<dross::timer> t{ dross::timer::repeating(std::chrono::milliseconds{ 0 }, [&fire_count](dross::timer) {
+    std::optional<dross::timer> t{ dross::timer::repeating(std::chrono::milliseconds{ 0 }, [&fire_count](const dross::timer&) {
         fire_count.fetch_add(1);
     }, loop) };
 
@@ -340,9 +344,9 @@ TEST(timer_test, dropping_the_last_handle_from_another_thread_while_the_loop_is_
 TEST(timer_test, a_copied_handle_names_the_same_timer)
 {
     reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
+    const dross::runloop loop = dross::runloop::main();
 
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 1000 }, [](dross::timer) {
+    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 1000 }, [](const dross::timer&) {
     }, loop);
     const dross_test::invalidate_on_exit cleanup{ t };
     dross::timer copy = t;
@@ -371,7 +375,7 @@ TEST(timer_test, installing_on_an_explicit_loop_runs_on_that_loops_thread)
 
     std::atomic<std::uint64_t> ran_on{ 0 };
     dross_test::event fired;
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&ran_on, &fired](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&ran_on, &fired](const dross::timer&) {
         ran_on.store(dross::thread::current().native_id().value());
         fired.set();
     }, *worker_loop);
@@ -396,12 +400,12 @@ TEST(timer_test, timer_count_rises_on_install_and_falls_on_invalidate_and_after_
 
     EXPECT_EQ(loop.timer_count(), 0U);
 
-    dross::timer repeating = dross::timer::repeating(std::chrono::milliseconds{ 1000 }, [](dross::timer) {
+    dross::timer repeating = dross::timer::repeating(std::chrono::milliseconds{ 1000 }, [](const dross::timer&) {
     }, loop);
     const dross_test::invalidate_on_exit cleanup_repeating{ repeating };
     EXPECT_EQ(loop.timer_count(), 1U);
 
-    dross::timer one_shot = dross::timer::once(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+    dross::timer one_shot = dross::timer::once(std::chrono::milliseconds{ 0 }, [](const dross::timer&) {
     }, loop);
     const dross_test::invalidate_on_exit cleanup_one_shot{ one_shot };
     EXPECT_EQ(loop.timer_count(), 2U);
@@ -422,10 +426,10 @@ TEST(timer_test, run_pending_fires_a_timer_already_due_and_not_one_that_is_not)
 
     int due_fired = 0;
     int later_fired = 0;
-    dross::timer due = dross::timer::once(std::chrono::milliseconds{ 0 }, [&due_fired](dross::timer) {
+    const dross::timer due = dross::timer::once(std::chrono::milliseconds{ 0 }, [&due_fired](const dross::timer&) {
         ++due_fired;
     }, loop);
-    dross::timer later = dross::timer::once(std::chrono::milliseconds{ 1000 }, [&later_fired](dross::timer) {
+    const dross::timer later = dross::timer::once(std::chrono::milliseconds{ 1000 }, [&later_fired](const dross::timer&) {
         ++later_fired;
     }, loop);
 
@@ -446,7 +450,7 @@ TEST(timer_test, a_late_fire_is_not_made_up)
     dross::runloop& loop = manual.loop;
 
     int fire_count = 0;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 50 }, [&fire_count](dross::timer) {
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 50 }, [&fire_count](const dross::timer&) {
         ++fire_count;
     }, loop);
 
@@ -480,12 +484,12 @@ TEST(timer_test, a_slow_fire_does_not_shorten_another_timers_next_interval)
     // the moment fast is claimed would land its next deadline in the past,
     // since slow's callback has by then run long past that boundary.
     auto clock = manual.clock;
-    dross::timer slow = dross::timer::once(std::chrono::milliseconds{ 0 }, [clock](dross::timer) {
+    const dross::timer slow = dross::timer::once(std::chrono::milliseconds{ 0 }, [clock](const dross::timer&) {
         clock->advance(std::chrono::milliseconds{ 200 });
     }, loop);
 
     std::vector<std::chrono::steady_clock::time_point> fires;
-    dross::timer fast = dross::timer::repeating(std::chrono::milliseconds{ 50 }, [clock, &fires](dross::timer) {
+    dross::timer fast = dross::timer::repeating(std::chrono::milliseconds{ 50 }, [clock, &fires](const dross::timer&) {
         fires.push_back(clock->now());
     }, loop);
 
@@ -512,7 +516,7 @@ TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_a_ru
         dross::runloop loop = dross::runloop_access::standalone(std::make_shared<dross_test::ticking_time_source>(step));
 
         int fire_count = 0;
-        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [&fire_count, &loop](dross::timer) {
+        const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [&fire_count, &loop](const dross::timer&) {
             ++fire_count;
             if (fire_count == 5) {
                 loop.quit();
@@ -531,7 +535,7 @@ TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_run_
         dross::runloop loop = dross::runloop_access::standalone(std::make_shared<dross_test::ticking_time_source>(step));
 
         int fire_count = 0;
-        dross::timer t = dross::timer::once(std::chrono::milliseconds{ 1 }, [&fire_count](dross::timer) {
+        const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 1 }, [&fire_count](const dross::timer&) {
             ++fire_count;
         }, loop);
 
@@ -547,7 +551,7 @@ TEST(timer_test, a_timer_coming_due_as_the_loop_starts_to_wait_does_not_end_run_
         const auto clock = std::make_shared<dross_test::ticking_time_source>(step);
         dross::runloop loop = dross::runloop_access::standalone(clock);
 
-        dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [](dross::timer) {
+        const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [](const dross::timer&) {
         }, loop);
 
         const auto started = clock->now();
@@ -562,7 +566,7 @@ TEST(timer_test, a_callback_that_lets_an_exception_out_stops_the_program)
     EXPECT_DEATH(
         {
             dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
-            const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+            const dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 0 }, [](const dross::timer&) {
                 throw std::runtime_error{ "from a timer" };
             }, loop);
             loop.run_pending();
@@ -576,7 +580,7 @@ TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_progra
     EXPECT_DEATH(
         {
             dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
-            const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+            const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](const dross::timer&) {
                 throw std::runtime_error{ "from a timer" };
             }, loop);
             loop.run_pending();
@@ -603,7 +607,7 @@ TEST(timer_test, installing_on_a_finished_loop_returns_an_invalid_handle)
     // The worker thread has ended; its loop is finished.
 
     ASSERT_TRUE(ended_loop.has_value());
-    dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [](const dross::timer&) {
     }, *ended_loop);
 
     EXPECT_FALSE(t.valid());
@@ -613,12 +617,12 @@ TEST(timer_test, installing_on_a_finished_loop_returns_an_invalid_handle)
 TEST(timer_test, a_huge_delay_does_not_overflow)
 {
     reset_main_loop();
-    dross::runloop loop = dross::runloop::main();
+    const dross::runloop loop = dross::runloop::main();
 
     // Exercises deadline::after() with the largest value a caller can give;
     // this is what the address-and-undefined sanitizer job installs to
     // catch a regression of the signed-overflow bug on this addition.
-    dross::timer t = dross::timer::once(std::chrono::milliseconds::max(), [](dross::timer) {
+    const dross::timer t = dross::timer::once(std::chrono::milliseconds::max(), [](const dross::timer&) {
     }, loop);
     const dross_test::invalidate_on_exit cleanup{ t };
 
@@ -637,7 +641,7 @@ TEST(timer_test, installing_a_sooner_timer_cuts_short_a_wait_on_a_later_one)
     // Far enough out that it never comes due while this test runs. With
     // nothing else installed or queued, the loop's only wait with a deadline
     // is parked on this one.
-    dross::timer far = dross::timer::once(std::chrono::hours{ 1 }, [](dross::timer) {
+    dross::timer far = dross::timer::once(std::chrono::hours{ 1 }, [](const dross::timer&) {
     }, loop);
     EXPECT_TRUE(source->await_timed_waits(1));
 
@@ -650,7 +654,7 @@ TEST(timer_test, installing_a_sooner_timer_cuts_short_a_wait_on_a_later_one)
     // parked on a later one is not missed until the later one's own stale
     // timeout.
     dross_test::event soon_fired;
-    dross::timer soon = dross::timer::once(std::chrono::milliseconds{ 0 }, [&soon_fired](dross::timer) {
+    const dross::timer soon = dross::timer::once(std::chrono::milliseconds{ 0 }, [&soon_fired](const dross::timer&) {
         soon_fired.set();
     }, loop);
 
@@ -673,7 +677,7 @@ TEST(timer_test, invalidate_from_another_thread_while_the_loop_is_running_it)
 
     std::atomic<int> fire_count{ 0 };
     dross_test::event fired;
-    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [&fire_count, &fired](dross::timer) {
+    dross::timer t = dross::timer::repeating(std::chrono::milliseconds{ 1 }, [&fire_count, &fired](const dross::timer&) {
         fire_count.fetch_add(1);
         fired.set();
     }, loop);

@@ -468,7 +468,7 @@ std::expected<operation_result, error> operation_queue::enqueue_with(F&& task, C
     function_check::require(callback, "operation_queue::enqueue", "the callback is empty");
 
     std::function<void(std::expected<value_type, error>)> back{ std::forward<C>(callback) };
-    return enqueue_ending(wrap(std::forward<F>(task)), [back](const operation_result& result) {
+    return enqueue_ending(wrap(std::forward<F>(task)), [back = std::move(back)](const operation_result& result) {
         back(result.get_as<value_type>());
     }, destination, options);
 }

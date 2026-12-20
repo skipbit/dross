@@ -1,5 +1,7 @@
+#include "dross/thread/operation.h"
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
+#include "dross/type/error.h"
 #include "test_support.h"
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
@@ -8,12 +10,12 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
-#include <expected>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -126,13 +128,13 @@ TEST(main_queue_test, other_work_on_the_loop_runs_between_tasks)
     auto order = std::make_shared<std::vector<std::string>>();
 
     ASSERT_TRUE(queue.enqueue([order]() {
-        order->push_back("first");
+        order->emplace_back("first");
     }));
     ASSERT_TRUE(queue.enqueue([order]() {
-        order->push_back("second");
+        order->emplace_back("second");
     }));
     ASSERT_TRUE(loop.perform([order]() {
-        order->push_back("other");
+        order->emplace_back("other");
     }));
     drain(loop);
 
@@ -146,10 +148,10 @@ TEST(main_queue_test, a_higher_priority_task_runs_first)
     auto order = std::make_shared<std::vector<std::string>>();
 
     ASSERT_TRUE(queue.enqueue([order]() {
-        order->push_back("low");
+        order->emplace_back("low");
     }, { .priority = dross::operation_priority::low }));
     ASSERT_TRUE(queue.enqueue([order]() {
-        order->push_back("high");
+        order->emplace_back("high");
     }, { .priority = dross::operation_priority::high }));
     drain(loop);
 
@@ -163,13 +165,13 @@ TEST(main_queue_test, a_run_of_the_loop_inside_a_task_does_not_start_the_next)
     auto order = std::make_shared<std::vector<std::string>>();
 
     ASSERT_TRUE(queue.enqueue([loop, queue, order]() mutable {
-        order->push_back("first starts");
+        order->emplace_back("first starts");
         const auto second = queue.enqueue([order]() {
-            order->push_back("second");
+            order->emplace_back("second");
         });
-        order->push_back(second.has_value() ? "second queued" : "second refused");
+        order->emplace_back(second.has_value() ? "second queued" : "second refused");
         loop.run_pending();
-        order->push_back("first ends");
+        order->emplace_back("first ends");
     }));
     drain(loop);
 
@@ -183,7 +185,7 @@ TEST(main_queue_test, a_task_that_lets_an_exception_out_stops_the_program)
         {
             dross::runloop loop = make_loop();
             auto queue = queue_on(loop);
-            (void)queue.enqueue([]() {
+            std::ignore = queue.enqueue([]() {
                 throw std::runtime_error{ "from a task" };
             });
             loop.run_pending();
@@ -198,7 +200,7 @@ TEST(main_queue_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the
         {
             dross::runloop loop = make_loop();
             auto queue = queue_on(loop);
-            (void)queue.enqueue([]() {
+            std::ignore = queue.enqueue([]() {
                 throw 1;
             });
             loop.run_pending();

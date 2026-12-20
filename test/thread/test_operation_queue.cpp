@@ -1,10 +1,13 @@
+#include "dross/thread/operation.h"
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
 #include "dross/thread/timer.h"
+#include "dross/type/error.h"
 #include "observed_time_source.h"
 #include "test_support.h"
 #include "thread/operation_queue_access.h"
+#include "thread/time_source.h"
 
 #include <gtest/gtest.h>
 
@@ -28,6 +31,7 @@
 
 namespace {
 
+using dross_test::call_on_destroy;
 using dross_test::event;
 using dross_test::kTimeout;
 using dross_test::lock_check;
@@ -131,7 +135,7 @@ bool all_end(std::vector<dross::thread>& workers)
 // A value an enqueued task returns, whose destructor probes the queue's
 // lock the same way, so a result held in options.after is checked when it
 // is finally let go.
-struct let_go_check final {
+struct let_go_check final {  // NOLINT(cppcoreguidelines-special-member-functions): moving has to copy
     std::shared_ptr<lock_probe> state;
 
     explicit let_go_check(std::shared_ptr<lock_probe> shared)
@@ -312,7 +316,7 @@ TEST(operation_queue_test, a_worker_with_a_timer_stays_until_the_timer_stops)
     auto queue = dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value();
     auto kept = std::make_shared<std::optional<dross::timer>>();
     const auto installed = queue.enqueue([kept]() {
-        *kept = dross::timer::repeating(kLongIdle, [](dross::timer) {
+        *kept = dross::timer::repeating(kLongIdle, [](const dross::timer&) {
         });
         return std::this_thread::get_id();
     });
@@ -343,7 +347,7 @@ TEST(operation_queue_test, a_worker_with_a_timer_stays_after_the_queue_stops_unt
     std::optional<dross::operation_queue> queue{ dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value() };
     auto kept = std::make_shared<std::optional<dross::timer>>();
     const auto installed = queue->enqueue([kept]() {
-        *kept = dross::timer::repeating(kLongIdle, [](dross::timer) {
+        *kept = dross::timer::repeating(kLongIdle, [](const dross::timer&) {
         });
     });
     ASSERT_TRUE(installed.has_value());
@@ -584,7 +588,7 @@ TEST(operation_queue_test, a_higher_priority_task_starts_first_and_one_priority_
     };
     auto shared = std::make_shared<state>();
     auto queue = dross::operation_queue::create(1).value();
-    const auto record = [shared](std::string name) {
+    const auto record = [shared](const std::string& name) {
         return [shared, name]() {
             const std::lock_guard<std::mutex> guard{ shared->mutex };
             shared->order.push_back(name);
@@ -760,7 +764,7 @@ TEST(operation_queue_test, a_task_can_perform_on_its_worker_and_install_a_timer_
             shared->performed_on_the_worker.store(worker == dross::thread::current());
             shared->performed.set();
         });
-        *kept = dross::timer::once(std::chrono::milliseconds{ 1 }, [shared, worker](dross::timer) {
+        *kept = dross::timer::once(std::chrono::milliseconds{ 1 }, [shared, worker](const dross::timer&) {
             shared->fired_on_the_worker.store(worker == dross::thread::current());
             shared->fired.set();
         });
@@ -1427,27 +1431,19 @@ TEST(operation_queue_test, wait_for_still_waits_for_an_earlier_task_when_a_later
 
 TEST(operation_queue_test, a_cancelled_task_is_destroyed_where_its_captures_may_use_the_queue)
 {
-    // Submits to the queue when the last copy goes, as a scope guard might.
-    struct enqueue_on_destroy final {
-        dross::operation_queue queue;
-        std::shared_ptr<event> submitted;
-
-        ~enqueue_on_destroy()
-        {
-            if (queue.enqueue([]() {
-            })) {
-                submitted->set();
-            }
-        }
-    };
-
     auto queue = dross::operation_queue::create(1).value();
     auto release = std::make_shared<event>();
     auto submitted = std::make_shared<event>();
     ASSERT_TRUE(queue.enqueue([release]() {
         release->wait();
     }));
-    auto guard = std::make_shared<enqueue_on_destroy>(queue, submitted);
+    // Submits to the queue when the last copy goes, as a scope guard might.
+    auto guard = std::make_shared<call_on_destroy>([queue, submitted]() mutable {
+        if (queue.enqueue([]() {
+        })) {
+            submitted->set();
+        }
+    });
     const auto waiting = queue.enqueue([guard]() {
         return 1;
     });
@@ -1536,7 +1532,7 @@ TEST(operation_queue_test, a_result_named_in_after_is_let_go_only_outside_the_qu
         [ran]() {
         ran->store(true);
     },
-        std::move(options)));
+        options));
 
     ASSERT_TRUE(queue.wait_for(kTimeout));
     EXPECT_TRUE(ran->load());
@@ -1702,7 +1698,7 @@ TEST(operation_queue_test, a_task_runs_after_every_result_it_names)
     auto release = std::make_shared<event>();
     auto load_started = std::make_shared<event>();
     auto marker_ran = std::make_shared<event>();
-    const auto record = [shared](std::string name) {
+    const auto record = [shared](const std::string& name) {
         return [shared, name]() {
             const std::lock_guard<std::mutex> guard{ shared->mutex };
             shared->order.push_back(name);

@@ -62,6 +62,28 @@ private:
     dross::timer _which;
 };
 
+// Calls a function as it is destroyed.
+class call_on_destroy final {
+public:
+    explicit call_on_destroy(std::function<void()> function)
+        : _function{ std::move(function) }
+    {
+    }
+
+    ~call_on_destroy()
+    {
+        _function();
+    }
+
+    call_on_destroy(const call_on_destroy& other) = delete;
+    call_on_destroy(call_on_destroy&& other) = delete;
+    call_on_destroy& operator=(const call_on_destroy& other) = delete;
+    call_on_destroy& operator=(call_on_destroy&& other) = delete;
+
+private:
+    std::function<void()> _function;
+};
+
 // Set once, from any thread, and waited for from another.
 class event final {
 public:

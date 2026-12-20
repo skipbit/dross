@@ -79,7 +79,7 @@ TEST(current_queue_test, a_timer_on_a_worker_gets_its_queue)
     auto seen = std::make_shared<bool>(false);
     auto done = std::make_shared<event>();
 
-    const auto fired = dross::timer::once(std::chrono::milliseconds{ 1 }, [mine = *queue, seen, done](dross::timer) {
+    const auto fired = dross::timer::once(std::chrono::milliseconds{ 1 }, [mine = *queue, seen, done](const dross::timer&) {
         *seen = current_is(mine);
         done->set();
     }, *loop->get_as<dross::runloop>());

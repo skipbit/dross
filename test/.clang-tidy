@@ -19,3 +19,7 @@ CheckOptions:
     value: 'false'
   - key: performance-move-const-arg.CheckTriviallyCopyableMove
     value: 'false'
+  # The gtest macros add levels of their own, so the count says little about a
+  # test.
+  - key: readability-function-size.NestingThreshold
+    value: none
