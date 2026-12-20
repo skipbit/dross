@@ -1,5 +1,9 @@
 #include "type/nesting.h"
 
+#include "dross/type/array.h"
+#include "dross/type/dictionary.h"
+#include "dross/type/value.h"
+
 #include <memory>
 
 namespace dross::nesting {
@@ -8,6 +12,11 @@ progress& current() noexcept
 {
     constinit thread_local progress now;
     return now;
+}
+
+bool is_container(const value& v) noexcept
+{
+    return (v.is<array>() || v.is<dictionary>());
 }
 
 void destroy(std::unique_ptr<node> unwanted) noexcept

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dross/type/value.h"
+
 #include <memory>
 #include <vector>
 
@@ -23,7 +25,8 @@ constexpr int kMaximumRecursion = 64;
 /**
  * @brief What the storage of an array and of a dictionary have in common.
  *
- * The storage holds its values in a member named contents.
+ * The storage holds its values in a member named contents, and its
+ * has_containers() tells whether any of them is an array or a dictionary.
  */
 class DROSS_NESTING_HIDDEN node {
 public:
@@ -62,7 +65,6 @@ struct DROSS_NESTING_HIDDEN comparison_job final {
  */
 struct DROSS_NESTING_HIDDEN progress final {
     int copying{ 0 };
-    int assigning{ 0 };
     int comparing{ 0 };
     int destroying{ 0 };
     std::vector<copy_job>* copies{ nullptr };
@@ -108,6 +110,11 @@ private:
 DROSS_NESTING_HIDDEN void destroy(std::unique_ptr<node> unwanted) noexcept;
 
 /**
+ * @brief Tells whether a value holds an array or a dictionary.
+ */
+[[nodiscard]] DROSS_NESTING_HIDDEN bool is_container(const value& v) noexcept;
+
+/**
  * @brief Makes a copy of a storage and everything below it.
  */
 template <typename Storage>
@@ -138,18 +145,23 @@ DROSS_NESTING_HIDDEN std::unique_ptr<Storage> copy(const Storage& from)
 }
 
 /**
- * @brief Copies what one storage holds into another, reusing what is there.
+ * @brief Copies what one storage holds into another.
+ *
+ * Either storage may lie inside the other, so what is there is reused only
+ * when neither holds a container. Otherwise the copy is complete before
+ * anything is replaced.
  */
 template <typename Storage>
 DROSS_NESTING_HIDDEN void assign(Storage& to, const Storage& from)
 {
-    auto& now = current();
-    if (now.assigning >= kMaximumRecursion) {
-        to.contents.swap(copy(from)->contents);
+    if (&to == &from) {
         return;
     }
-    const level here(now.assigning);
-    to.contents = from.contents;
+    if (to.has_containers() || from.has_containers()) {
+        to.contents.swap(copy(from)->contents);
+    } else {
+        to.contents = from.contents;
+    }
 }
 
 /**

@@ -16,6 +16,12 @@ Fixed
   can be copied, assigned, compared and destroyed. Each level used to take
   more of the stack, so a value nested deep enough stopped the program
 
+- A ``value``, ``array`` or ``dictionary`` can be assigned something that
+  lies inside it, or that holds it. ``d = *d["k"].get_if<dictionary>()``
+  used to read freed memory, and ``d["k"] = d`` could leave a wrong value.
+  ``array::append()`` of the array's own range and ``array::remove()`` of
+  one of its own elements went wrong in the same way
+
 0.3.0 - 2026-12-19
 ------------------
 
