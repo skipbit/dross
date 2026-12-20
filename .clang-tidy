@@ -1,6 +1,7 @@
 ---
 # What clang-tidy checks in dross. scripts/tools.sh lint runs it over the
-# sources in src/, and any finding fails the check.
+# sources in src/ and test/type/, and any finding fails the check.
+# test/.clang-tidy relaxes it for the tests.
 
 # Check configuration
 # Note: portability-avoid-pragma-once stays disabled - the project standard
