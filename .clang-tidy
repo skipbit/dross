@@ -172,9 +172,10 @@ CheckOptions:
   # std::chrono::floor, to libc++ detail headers instead of the standard
   # header; ignore those so include-cleaner does not require them. The
   # same goes for socket constants such as SOL_SOCKET, which it maps to the
-  # Linux kernel headers instead of <sys/socket.h>.
+  # Linux kernel headers instead of <sys/socket.h>, and for what Apple's
+  # <fcntl.h> and <sys/types.h> take from headers of their own.
   - key: misc-include-cleaner.IgnoreHeaders
-    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*'
+    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*;sys/_types/.*;sys/fcntl\.h'
   - key: misc-throw-by-value-catch-by-reference.CheckThrowTemporaries
     value: 'true'
   # Headers should contain declarations only - enforce strict separation

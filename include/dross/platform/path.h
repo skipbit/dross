@@ -167,7 +167,7 @@ public:
      * constructor and is ambiguous, so name std::string:
      * path{std::string{"/tmp"}}.
      */
-    path(std::string path_str);  // NOLINT(hicpp-explicit-conversions): a path is made from its text on purpose
+    path(std::string path_str);
 
     /**
      * @brief Construct a path from a std::filesystem::path.
@@ -175,7 +175,7 @@ public:
      *
      * Creates a path object wrapping the given std::filesystem::path.
      */
-    path(std::filesystem::path fs_path);  // NOLINT(hicpp-explicit-conversions): as std::filesystem::path is the same path
+    path(std::filesystem::path fs_path);
 
     /**
      * @brief Check if the path exists in the filesystem.
@@ -274,7 +274,7 @@ public:
      * Provides access to the underlying std::filesystem::path for
      * interoperability with standard library filesystem operations.
      */
-    operator std::filesystem::path() const;  // NOLINT(hicpp-explicit-conversions): passes a path to std::filesystem
+    operator std::filesystem::path() const;
 
 private:
     std::filesystem::path _path;

@@ -1,5 +1,7 @@
 #include "thread/native.h"
 
+#include <cstdint>
+#include <optional>
 #include <pthread.h>
 
 namespace dross::native {

@@ -7,8 +7,10 @@
 #   scripts/tools.sh format        rewrite the sources in place
 #   scripts/tools.sh format-check  fail on a source that is not formatted
 #   scripts/tools.sh lint          run clang-tidy over the sources in src/
+#   scripts/tools.sh lint-macos    run it over those only macOS compiles
 #
-# Outside the container it starts one and runs itself inside it.
+# Outside the container it starts one and runs itself inside it. lint-macos
+# is the exception: it runs on macOS, with the clang and clang-tidy on PATH.
 
 set -euo pipefail
 
@@ -23,7 +25,7 @@ linted_sources() {
   git -C "$root" ls-files -- 'src/*.cpp'
 }
 
-if [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
+if [ "${1:-}" != lint-macos ] && [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
   linted="$(linted_sources)"
   exec env REPO_ROOT="$root" HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
     docker compose -f "$root/docker/docker-compose.yml" run --rm --build \
@@ -70,6 +72,25 @@ print("|".join("^" + re.escape(path) + "$" for path in linted))
 ' build/lint/compile_commands.json
 }
 
+# The sources src/CMakeLists.txt picks for macOS, in the same form. It fails
+# when it finds none there, or one the database does not have.
+macos_sources_regex() {
+  python3 -c '
+import json, os, re, sys
+
+with open(sys.argv[1]) as database_file:
+    database = {os.path.join(entry["directory"], entry["file"]) for entry in json.load(database_file)}
+with open("src/CMakeLists.txt") as build_file:
+    picked = re.search(r"if \(APPLE\)(.*?)else", build_file.read(), re.DOTALL)
+names = re.findall(r"CMAKE_CURRENT_SOURCE_DIR\}/(\S+\.cpp)", picked.group(1)) if picked else []
+sources = [os.path.abspath(os.path.join("src", name)) for name in names]
+missing = [path for path in sources if path not in database]
+if not sources or missing:
+    sys.exit("macOS sources not in the compilation database: " + (" ".join(missing) or "none named"))
+print("|".join("^" + re.escape(path) + "$" for path in sources))
+' build/lint/compile_commands.json
+}
+
 # The HeaderFilterRegex of .clang-tidy, anchored at this checkout. Unanchored,
 # it also takes the headers protoc generates in build/ when a directory above
 # the checkout is named src.
@@ -107,8 +128,17 @@ case "${1:-}" in
     run-clang-tidy -p build/lint -j "$(nproc)" -warnings-as-errors='*' \
       -header-filter="$headers_re" "$files_re"
     ;;
+  lint-macos)
+    clang-tidy --version
+    # The database names the SDK, as clang-tidy does not look for it.
+    CC=clang CXX=clang++ cmake --preset lint --fresh -D CMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)"
+    files_re="$(macos_sources_regex)"
+    headers_re="$(header_filter)"
+    run-clang-tidy -p build/lint -warnings-as-errors='*' \
+      -header-filter="$headers_re" "$files_re"
+    ;;
   *)
-    echo "usage: scripts/tools.sh format | format-check | lint" >&2
+    echo "usage: scripts/tools.sh format | format-check | lint | lint-macos" >&2
     exit 2
     ;;
 esac

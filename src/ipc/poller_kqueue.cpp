@@ -1,22 +1,29 @@
+#include "dross/type/error.h"
 #include "ipc/last_error.h"
 #include "ipc/poller.h"
 
 #include <array>
 #include <cerrno>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <ctime>
 #include <fcntl.h>
 #include <iterator>
-#include <string>
+#include <memory>
+#include <optional>
 #include <sys/event.h>
-#include <sys/types.h>
 #include <tuple>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace dross {
 
 namespace {
+
+// kevent names both a type and a function, so the type needs the keyword.
+using kernel_event = struct kevent;
 
 // The identifier of the user event wake() triggers. User events have their
 // own identifiers, apart from file descriptors.
@@ -47,9 +54,9 @@ public:
     storage(storage&& other) = delete;
     storage& operator=(storage&& other) = delete;
 
-    [[nodiscard]] std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags)
+    [[nodiscard]] std::expected<void, error> apply(const std::uintptr_t ident, const short filter, const unsigned short flags, const unsigned int fflags) const
     {
-        struct kevent change;
+        kernel_event change{};
         EV_SET(&change, ident, filter, flags, fflags, 0, nullptr);
         if (::kevent(_queue, &change, 1, nullptr, 0, nullptr) != 0) {
             return std::unexpected(last_error("kevent"));
@@ -58,14 +65,14 @@ public:
     }
 
     // Removes a filter that may not be there.
-    void drop(const int fd, const short filter) noexcept
+    void drop(const int fd, const short filter) const noexcept
     {
-        struct kevent change;
+        kernel_event change{};
         EV_SET(&change, static_cast<std::uintptr_t>(fd), filter, EV_DELETE, 0, 0, nullptr);
         std::ignore = ::kevent(_queue, &change, 1, nullptr, 0, nullptr);
     }
 
-    [[nodiscard]] std::expected<void, error> set(const int fd, const interest wanted)
+    [[nodiscard]] std::expected<void, error> set(const int fd, const interest wanted) const
     {
         const auto ident = static_cast<std::uintptr_t>(fd);
         if (wants(wanted, interest::read)) {
@@ -85,9 +92,9 @@ public:
         return {};
     }
 
-    [[nodiscard]] std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout)
+    [[nodiscard]] std::expected<std::vector<event>, error> wait(const std::optional<std::chrono::milliseconds> timeout) const
     {
-        std::array<struct kevent, 64> ready{};
+        std::array<kernel_event, 64> ready{};
         timespec limit{};
         if (timeout) {
             limit.tv_sec = static_cast<std::time_t>(timeout->count() / 1000);
@@ -104,7 +111,7 @@ public:
         // joined into one event for each descriptor.
         std::vector<event> result;
         for (int i = 0; i < count; ++i) {
-            const struct kevent& each = ready[static_cast<std::size_t>(i)];
+            const kernel_event& each = ready[static_cast<std::size_t>(i)];
             if (each.filter == EVFILT_USER) {
                 continue;
             }
@@ -119,14 +126,15 @@ public:
             }
             found->readable = found->readable || (each.filter == EVFILT_READ);
             found->writable = found->writable || (each.filter == EVFILT_WRITE);
-            found->hangup = found->hangup || ((each.flags & (EV_EOF | EV_ERROR)) != 0);
+            const unsigned int flags = each.flags;
+            found->hangup = found->hangup || ((flags & EV_EOF) != 0) || ((flags & EV_ERROR) != 0);
         }
         return result;
     }
 
-    void wake() noexcept
+    void wake() const noexcept
     {
-        struct kevent trigger;
+        kernel_event trigger{};
         EV_SET(&trigger, kWakeIdent, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
         std::ignore = ::kevent(_queue, &trigger, 1, nullptr, 0, nullptr);
     }
