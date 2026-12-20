@@ -1,7 +1,7 @@
 ---
 # What clang-tidy checks in dross. scripts/tools.sh lint runs it over the
-# sources in src/ and test/, except test/ipc/, test/notification/ and
-# test/thread/, and any finding fails the check.
+# sources in src/ and test/, except test/notification/ and test/thread/, and
+# any finding fails the check.
 # test/.clang-tidy relaxes it for the tests.
 
 # Check configuration
@@ -192,7 +192,7 @@ CheckOptions:
 
 # Header filter - check the library's own headers. scripts/tools.sh passes
 # the same expression anchored at the checkout.
-HeaderFilterRegex: '^.*/(src|include/dross)/.*\.(h|hpp)$'
+HeaderFilterRegex: '^.*/(src|include/dross|test)/.*\.(h|hpp)$'
 
 # Use .clang-format for formatting suggestions
 FormatStyle: file
