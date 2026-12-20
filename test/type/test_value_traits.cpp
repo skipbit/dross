@@ -1,3 +1,13 @@
+#include "dross/type/array.h"
+#include "dross/type/boolean.h"
+#include "dross/type/data.h"
+#include "dross/type/dictionary.h"
+#include "dross/type/error.h"
+#include "dross/type/number.h"
+#include "dross/type/string.h"
+#include "dross/type/timestamp.h"
+#include "dross/type/timezone.h"
+#include "dross/type/value.h"
 #include "dross/type/value_traits.h"
 
 #include <gtest/gtest.h>
@@ -204,7 +214,7 @@ template <typename T>
 dross::number largest_finite()
 {
     using limits = std::numeric_limits<T>;
-    dross::number result{ (std::uint64_t{ 1 } << limits::digits) - 1 };
+    dross::number result{ (std::uint64_t{ 1 } << static_cast<unsigned int>(limits::digits)) - 1 };
     for (int i = 0; i < limits::max_exponent - limits::digits; ++i) {
         result = result * dross::number{ 2 };
     }

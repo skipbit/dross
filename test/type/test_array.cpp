@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <concepts>
+#include <cstddef>
 #include <iterator>
 #include <ranges>
 #include <stdexcept>
@@ -19,21 +20,21 @@
 
 TEST(array_test, default_constructor)
 {
-    dross::array a;
+    const dross::array a;
     EXPECT_TRUE(a.empty());
     EXPECT_EQ(a.length(), 0);
 }
 
 TEST(array_test, initializer_list_constructor)
 {
-    dross::array a = { 1, 2, 3, 4, 5 };
+    const dross::array a = { 1, 2, 3, 4, 5 };
     EXPECT_FALSE(a.empty());
     EXPECT_EQ(a.length(), 5);
 }
 
 TEST(array_test, copy_constructor)
 {
-    dross::array a = { 1, 2, 3 };
+    const dross::array a = { 1, 2, 3 };
     dross::array b(a);
     EXPECT_EQ(a, b);
     EXPECT_EQ(b.length(), 3);
@@ -47,7 +48,7 @@ TEST(array_test, copy_constructor)
 
 TEST(array_test, empty_initializer_list)
 {
-    dross::array a = {};
+    const dross::array a = {};
     EXPECT_TRUE(a.empty());
     EXPECT_EQ(a.length(), 0);
 }
@@ -58,10 +59,10 @@ TEST(array_test, empty_initializer_list)
 
 TEST(array_test, equals_method)
 {
-    dross::array a = { 1, 2, 3 };
-    dross::array b = { 1, 2, 3 };
-    dross::array c = { 1, 2, 4 };
-    dross::array d = { 1, 2 };
+    const dross::array a = { 1, 2, 3 };
+    const dross::array b = { 1, 2, 3 };
+    const dross::array c = { 1, 2, 4 };
+    const dross::array d = { 1, 2 };
 
     EXPECT_TRUE(a.equals(b));
     EXPECT_FALSE(a.equals(c));
@@ -70,9 +71,9 @@ TEST(array_test, equals_method)
 
 TEST(array_test, equality_operators)
 {
-    dross::array a = { 1, 2, 3 };
-    dross::array b = { 1, 2, 3 };
-    dross::array c = { 1, 2, 4 };
+    const dross::array a = { 1, 2, 3 };
+    const dross::array b = { 1, 2, 3 };
+    const dross::array c = { 1, 2, 4 };
 
     EXPECT_TRUE(a == b);
     EXPECT_FALSE(a == c);
@@ -82,7 +83,7 @@ TEST(array_test, equality_operators)
 
 TEST(array_test, assignment_operator)
 {
-    dross::array a = { 1, 2, 3 };
+    const dross::array a = { 1, 2, 3 };
     dross::array b = { 4, 5 };
 
     b = a;
@@ -97,7 +98,7 @@ TEST(array_test, assignment_operator)
 TEST(array_test, self_assignment)
 {
     dross::array a = { 1, 2, 3 };
-    dross::array& ref = a;
+    const dross::array& ref = a;
     a = ref;  // Self-assignment through reference
     EXPECT_EQ(a.length(), 3);
     EXPECT_EQ(a[0], dross::value(1));
@@ -146,7 +147,7 @@ TEST(array_test, a_const_array_gives_const_references)
 
 TEST(array_test, index_of_found)
 {
-    dross::array a = { 10, 20, 30, 20, 40 };
+    const dross::array a = { 10, 20, 30, 20, 40 };
     EXPECT_EQ(a.index_of(dross::value(10)), 0);
     EXPECT_EQ(a.index_of(dross::value(20)), 1);  // First occurrence
     EXPECT_EQ(a.index_of(dross::value(30)), 2);
@@ -155,14 +156,14 @@ TEST(array_test, index_of_found)
 
 TEST(array_test, index_of_not_found)
 {
-    dross::array a = { 10, 20, 30 };
+    const dross::array a = { 10, 20, 30 };
     EXPECT_EQ(a.index_of(dross::value(50)), static_cast<size_t>(-1));
     EXPECT_EQ(a.index_of(dross::value(0)), static_cast<size_t>(-1));
 }
 
 TEST(array_test, index_of_empty_array)
 {
-    dross::array a;
+    const dross::array a;
     EXPECT_EQ(a.index_of(dross::value(10)), static_cast<size_t>(-1));
 }
 
@@ -279,7 +280,7 @@ TEST(array_test, const_iterator_basic)
 
 TEST(array_test, cbegin_cend)
 {
-    dross::array a = { 5, 10, 15 };
+    const dross::array a = { 5, 10, 15 };
     auto it = a.cbegin();
 
     EXPECT_EQ(*it, dross::value(5));
@@ -404,13 +405,12 @@ TEST(array_test, moved_from_iterators_stay_usable)
 TEST(array_test, range_for_mutable)
 {
     dross::array a = { 1, 2, 3 };
-    int sum = 0;
 
     for (auto& val : a) {
-        sum += static_cast<int>(dross::value_cast<dross::number>(val));
+        val = dross::value_cast<dross::number>(val) + dross::number(10);
     }
 
-    EXPECT_EQ(sum, 6);
+    EXPECT_EQ(a, (dross::array{ 11, 12, 13 }));
 }
 
 TEST(array_test, range_for_const)
@@ -452,7 +452,7 @@ TEST(array_test, mixed_types)
 
 TEST(array_test, nested_arrays)
 {
-    dross::array inner = { 1, 2, 3 };
+    const dross::array inner = { 1, 2, 3 };
     dross::array outer;
     outer.append(dross::value(inner));
     outer.append(dross::value(100));
@@ -532,7 +532,7 @@ TEST(array_test, many_operations)
 
     // Verify remaining elements
     for (size_t i = 0; i < a.length(); ++i) {
-        int val = static_cast<int>(dross::value_cast<dross::number>(a[i]));
+        const int val = static_cast<int>(dross::value_cast<dross::number>(a[i]));
         EXPECT_EQ(val % 2, 1);  // Only odd numbers remain
     }
 }
@@ -602,7 +602,7 @@ TEST(array_test, appending_a_temporary_takes_its_contents)
 TEST(array_test, appending_a_named_value_leaves_it_alone)
 {
     const dross::value expected{ three_elements() };
-    dross::value element{ three_elements() };
+    const dross::value element{ three_elements() };
     dross::array a;
     a.append(element);
     EXPECT_EQ(a[0], expected);

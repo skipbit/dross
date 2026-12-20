@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <iterator>
-#include <string>
 
 static_assert(std::forward_iterator<dross::dictionary::iterator>);
 static_assert(std::forward_iterator<dross::dictionary::const_iterator>);

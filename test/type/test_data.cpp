@@ -6,8 +6,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <compare>
 #include <concepts>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <type_traits>
@@ -15,9 +20,6 @@
 #include <vector>
 
 using namespace dross;
-
-// Helper data for tests
-const std::vector<uint8_t> hello_bytes = { 0x48, 0x65, 0x6C, 0x6C, 0x6F };
 
 // Construction Tests
 TEST(data_test, default_construction)
@@ -39,6 +41,7 @@ TEST(data_test, initializer_list_construction)
 
 TEST(data_test, vector_construction)
 {
+    const std::vector<uint8_t> hello_bytes = { 0x48, 0x65, 0x6C, 0x6C, 0x6F };
     data d{ hello_bytes };
     EXPECT_FALSE(d.empty());
     EXPECT_EQ(d.size(), 5u);
@@ -48,8 +51,8 @@ TEST(data_test, vector_construction)
 
 TEST(data_test, buffer_construction)
 {
-    const uint8_t buffer[] = { 0x48, 0x65, 0x6C, 0x6C, 0x6F };
-    data d{ buffer, 5 };
+    const std::array<uint8_t, 5> buffer{ 0x48, 0x65, 0x6C, 0x6C, 0x6F };
+    data d{ buffer.data(), buffer.size() };
     EXPECT_FALSE(d.empty());
     EXPECT_EQ(d.size(), 5u);
     EXPECT_EQ(d[0], 0x48);
@@ -81,13 +84,15 @@ TEST(data_test, copy_construction)
     data copy{ original };
     EXPECT_EQ(copy.size(), 5u);
     EXPECT_EQ(copy, original);
+    ASSERT_TRUE(copy.bytes().has_value());
+    ASSERT_TRUE(original.bytes().has_value());
     EXPECT_NE(copy.bytes().value(), original.bytes().value());  // Different memory locations
 }
 
 TEST(data_test, move_construction)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     EXPECT_EQ(moved.size(), 5u);
     EXPECT_EQ(to_string(moved), "Hello");
     EXPECT_TRUE(original.empty());
@@ -98,22 +103,22 @@ TEST(data_test, move_construction)
 TEST(data_test, moved_from_has_a_size)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     EXPECT_EQ(original.size(), 0u);
 }
 
 TEST(data_test, moved_from_is_empty)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     EXPECT_TRUE(original.empty());
 }
 
 TEST(data_test, moved_from_can_be_copied)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
-    data copy{ original };
+    const data moved{ std::move(original) };
+    const data copy{ original };
     EXPECT_TRUE(copy.empty());
     EXPECT_EQ(copy, original);
 }
@@ -121,7 +126,7 @@ TEST(data_test, moved_from_can_be_copied)
 TEST(data_test, moved_from_can_be_copy_assigned_from)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     data target{ "World" };
     target = original;
     EXPECT_TRUE(target.empty());
@@ -130,7 +135,7 @@ TEST(data_test, moved_from_can_be_copy_assigned_from)
 TEST(data_test, moved_from_can_be_move_assigned_from)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     data target{ "World" };
     target = std::move(original);
     EXPECT_TRUE(target.empty());
@@ -139,17 +144,17 @@ TEST(data_test, moved_from_can_be_move_assigned_from)
 TEST(data_test, moved_from_can_be_assigned_a_new_value)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
     original = data{ "World" };
     EXPECT_EQ(to_string(original), "World");
 }
 
 TEST(data_test, moved_from_is_destructible)
 {
-    data survivor{ "Hello" };
+    const data survivor{ "Hello" };
     {
         data original{ "Hello" };
-        data taken{ std::move(original) };
+        const data taken{ std::move(original) };
         EXPECT_EQ(taken.size(), 5u);
         EXPECT_TRUE(original.empty());
     }
@@ -159,7 +164,7 @@ TEST(data_test, moved_from_is_destructible)
 TEST(data_test, moved_from_survives_every_accessor)
 {
     data original{ "Hello" };
-    data moved{ std::move(original) };
+    const data moved{ std::move(original) };
 
     EXPECT_EQ(original.size(), 0u);
     EXPECT_TRUE(original.empty());
@@ -170,8 +175,7 @@ TEST(data_test, moved_from_survives_every_accessor)
     EXPECT_EQ(original.begin(), original.end());
 
     size_t visited = 0;
-    for (const auto byte : original) {
-        (void)byte;
+    for ([[maybe_unused]] const auto byte : original) {
         ++visited;
     }
     EXPECT_EQ(visited, 0u);
@@ -219,7 +223,7 @@ TEST(data_test, bytes_access)
 {
     data d{ "Hello" };
     auto bytes_opt = d.bytes();
-    EXPECT_TRUE(bytes_opt.has_value());
+    ASSERT_TRUE(bytes_opt.has_value());
     const uint8_t* bytes = bytes_opt.value();
     EXPECT_EQ(bytes[0], 'H');
     EXPECT_EQ(bytes[4], 'o');
@@ -230,7 +234,7 @@ TEST(data_test, bytes_access)
 
 TEST(data_test, bytes_operator)
 {
-    data d{ "Hello" };
+    const data d{ "Hello" };
     static_assert(! std::is_convertible_v<data, const uint8_t*>);
     const auto* bytes = static_cast<const uint8_t*>(d);
     EXPECT_NE(bytes, nullptr);
@@ -243,7 +247,7 @@ TEST(data_test, bytes_operator)
 TEST(data_test, append_data)
 {
     data d1{ "Hello" };
-    data d2{ ", World!" };
+    const data d2{ ", World!" };
     d1.append(d2);
     EXPECT_EQ(d1.size(), 13u);
     EXPECT_EQ(to_string(d1), "Hello, World!");
@@ -252,8 +256,8 @@ TEST(data_test, append_data)
 TEST(data_test, append_buffer)
 {
     data d{ "Hello" };
-    const uint8_t buffer[] = { ',', ' ', 'W', 'o', 'r', 'l', 'd', '!' };
-    d.append(buffer, 8);
+    const std::array<uint8_t, 8> buffer{ ',', ' ', 'W', 'o', 'r', 'l', 'd', '!' };
+    d.append(buffer.data(), buffer.size());
     EXPECT_EQ(d.size(), 13u);
     EXPECT_EQ(to_string(d), "Hello, World!");
 }
@@ -308,11 +312,11 @@ TEST(data_test, reserve)
 // Comparison Tests
 TEST(data_test, equality)
 {
-    data d1{ "Hello" };
-    data d2{ "Hello" };
-    data d3{ "World" };
-    data empty1;
-    data empty2;
+    const data d1{ "Hello" };
+    const data d2{ "Hello" };
+    const data d3{ "World" };
+    const data empty1;
+    const data empty2;
 
     EXPECT_TRUE(d1.equals(d2));
     EXPECT_FALSE(d1.equals(d3));
@@ -325,9 +329,9 @@ TEST(data_test, equality)
 
 TEST(data_test, three_way_comparison)
 {
-    data d1{ "Hello" };
-    data d2{ "Hello" };
-    data d3{ "World" };
+    const data d1{ "Hello" };
+    const data d2{ "Hello" };
+    const data d3{ "World" };
 
     EXPECT_EQ(d1 <=> d2, std::strong_ordering::equal);
     EXPECT_EQ(d1 <=> d3, std::strong_ordering::less);
@@ -337,9 +341,9 @@ TEST(data_test, three_way_comparison)
 // Operations Tests
 TEST(data_test, concatenation)
 {
-    data d1{ "Hello" };
-    data d2{ ", World!" };
-    data result = d1 + d2;
+    const data d1{ "Hello" };
+    const data d2{ ", World!" };
+    const data result = d1 + d2;
 
     EXPECT_EQ(result.size(), 13u);
     EXPECT_EQ(to_string(result), "Hello, World!");
@@ -352,7 +356,7 @@ TEST(data_test, concatenation)
 TEST(data_test, concatenation_assignment)
 {
     data d1{ "Hello" };
-    data d2{ ", World!" };
+    const data d2{ ", World!" };
     d1 += d2;
 
     EXPECT_EQ(d1.size(), 13u);
@@ -369,6 +373,8 @@ TEST(data_test, copy_assignment)
 
     EXPECT_EQ(to_string(d2), "Hello");
     EXPECT_EQ(d1, d2);
+    ASSERT_TRUE(d1.bytes().has_value());
+    ASSERT_TRUE(d2.bytes().has_value());
     EXPECT_NE(d1.bytes().value(), d2.bytes().value());  // Different memory
 }
 
@@ -419,21 +425,21 @@ TEST(data_test, self_assignment)
 // Conversion Tests
 TEST(data_test, string_conversion)
 {
-    data d{ "Hello, 世界!" };
-    std::string str = to_string(d);
+    const data d{ "Hello, 世界!" };
+    const std::string str = to_string(d);
     EXPECT_EQ(str, "Hello, 世界!");
 
     // Implicit conversion
-    std::string implicit = d;
+    const std::string implicit = d;
     EXPECT_EQ(implicit, "Hello, 世界!");
 }
 
 TEST(data_test, empty_string_conversion)
 {
-    data d;
+    const data d;
     EXPECT_EQ(to_string(d), "");
 
-    std::string implicit = d;
+    const std::string implicit = d;
     EXPECT_EQ(implicit, "");
 }
 
@@ -451,7 +457,7 @@ TEST(data_test, iterator_basic)
 
 TEST(data_test, iterator_range_based_for)
 {
-    data d{ "Hello" };
+    const data d{ "Hello" };
     std::string result;
     for (const auto& byte : d) {
         result += static_cast<char>(byte);
@@ -534,8 +540,8 @@ TEST(data_test, const_iterator)
 // Value Integration Tests
 TEST(data_test, value_integration)
 {
-    data d{ "Hello" };
-    value v = d;
+    const data d{ "Hello" };
+    const value v = d;
 
     EXPECT_TRUE(v.is<data>());
     EXPECT_FALSE(v.is<string>());
@@ -547,7 +553,7 @@ TEST(data_test, value_integration)
 
 TEST(data_test, value_assignment)
 {
-    data d{ "Hello" };
+    const data d{ "Hello" };
     value v;
     v = d;
 
@@ -572,7 +578,7 @@ TEST(data_test, size_properties)
 // Stream Output Tests
 TEST(data_test, stream_output)
 {
-    data d{ "Hello" };
+    const data d{ "Hello" };
     std::ostringstream oss;
     oss << d;
     EXPECT_EQ(oss.str(), "Hello");
@@ -580,7 +586,7 @@ TEST(data_test, stream_output)
 
 TEST(data_test, stream_output_empty)
 {
-    data d;
+    const data d;
     std::ostringstream oss;
     oss << d;
     EXPECT_EQ(oss.str(), "");
@@ -602,7 +608,7 @@ TEST(data_test, binary_data)
 // Edge Cases Tests
 TEST(data_test, large_data)
 {
-    std::vector<uint8_t> large_data(10000, 0xAB);
+    const std::vector<uint8_t> large_data(10000, 0xAB);
     data d{ large_data };
 
     EXPECT_EQ(d.size(), 10000u);
@@ -612,8 +618,8 @@ TEST(data_test, large_data)
 
 TEST(data_test, unicode_string)
 {
-    data d{ "Hello, 世界! 🌍" };
-    std::string str = to_string(d);
+    const data d{ "Hello, 世界! 🌍" };
+    const std::string str = to_string(d);
     EXPECT_EQ(str, "Hello, 世界! 🌍");
     EXPECT_GT(d.size(), 12u);  // More bytes than characters due to UTF-8
 }

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -12,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -37,7 +39,7 @@ TEST(timestamp_test, now)
 // Test default constructor (epoch)
 TEST(timestamp_test, default_constructor)
 {
-    dross::timestamp epoch;
+    const dross::timestamp epoch;
 
     EXPECT_EQ(epoch.date().year(), 1970);
     EXPECT_EQ(epoch.date().month(), 1);
@@ -51,8 +53,8 @@ TEST(timestamp_test, default_constructor)
 // Test copy constructor
 TEST(timestamp_test, copy_constructor)
 {
-    dross::timestamp ts1(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
-    dross::timestamp ts2(ts1);
+    const dross::timestamp ts1(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
+    const dross::timestamp ts2(ts1);
 
     EXPECT_EQ(ts1, ts2);
     EXPECT_EQ(ts2.date().year(), 2024);
@@ -68,7 +70,7 @@ TEST(timestamp_test, copy_constructor)
 TEST(timestamp_test, time_point_constructor)
 {
     auto tp = std::chrono::system_clock::now();
-    dross::timestamp ts(tp);
+    const dross::timestamp ts(tp);
 
     // Convert back and compare
     auto tp_back = static_cast<std::chrono::system_clock::time_point>(ts);
@@ -88,8 +90,8 @@ bool clock_reaches(std::chrono::sys_seconds seconds)
            && (seconds <= std::chrono::floor<std::chrono::seconds>(time_point::max()));
 }
 
-constexpr std::chrono::sys_seconds first_second{ std::chrono::sys_days{ std::chrono::year{ 0 } / 1 / 1 } };
-constexpr std::chrono::sys_seconds end_second{ std::chrono::sys_days{ std::chrono::year{ 10000 } / 1 / 1 } };
+constexpr std::chrono::sys_seconds kFirstSecond{ std::chrono::sys_days{ std::chrono::year{ 0 } / 1 / 1 } };
+constexpr std::chrono::sys_seconds kEndSecond{ std::chrono::sys_days{ std::chrono::year{ 10000 } / 1 / 1 } };
 
 }  // namespace
 
@@ -106,12 +108,12 @@ TEST(timestamp_test, from_time_point_reads_a_time_point_as_utc)
 
 TEST(timestamp_test, from_time_point_accepts_the_ends_of_the_years)
 {
-    if (! clock_reaches(first_second) || ! clock_reaches(end_second)) {
+    if (! clock_reaches(kFirstSecond) || ! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach the years 0 to 9999";
     }
     const auto tick = time_point::duration{ 1 };
-    const auto first = dross::timestamp::from_time_point(time_point(first_second));
-    const auto last = dross::timestamp::from_time_point(time_point(end_second) - tick);
+    const auto first = dross::timestamp::from_time_point(time_point(kFirstSecond));
+    const auto last = dross::timestamp::from_time_point(time_point(kEndSecond) - tick);
 
     ASSERT_TRUE(first.has_value());
     EXPECT_EQ(static_cast<std::string>(*first), "0000-01-01T00:00:00Z");
@@ -122,13 +124,13 @@ TEST(timestamp_test, from_time_point_accepts_the_ends_of_the_years)
 
 TEST(timestamp_test, from_time_point_rejects_what_is_outside_the_years)
 {
-    if (! clock_reaches(first_second) || ! clock_reaches(end_second)) {
+    if (! clock_reaches(kFirstSecond) || ! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach the years 0 to 9999";
     }
     const auto tick = time_point::duration{ 1 };
 
-    EXPECT_FALSE(dross::timestamp::from_time_point(time_point(first_second) - tick).has_value());
-    EXPECT_FALSE(dross::timestamp::from_time_point(time_point(end_second)).has_value());
+    EXPECT_FALSE(dross::timestamp::from_time_point(time_point(kFirstSecond) - tick).has_value());
+    EXPECT_FALSE(dross::timestamp::from_time_point(time_point(kEndSecond)).has_value());
     EXPECT_FALSE(dross::timestamp::from_time_point(time_point::min()).has_value());
     EXPECT_FALSE(dross::timestamp::from_time_point(time_point::max()).has_value());
 }
@@ -147,22 +149,22 @@ TEST(timestamp_test, from_time_point_rejects_a_year_that_wraps_around_into_the_y
 
 TEST(timestamp_test, time_point_constructor_results_in_the_nearer_end_outside_the_years)
 {
-    if (! clock_reaches(first_second) || ! clock_reaches(end_second)) {
+    if (! clock_reaches(kFirstSecond) || ! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach the years 0 to 9999";
     }
     const auto tick = time_point::duration{ 1 };
     const std::string first = "0000-01-01T00:00:00Z";
     const std::string last = "9999-12-31T23:59:59.999999999Z";
 
-    EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point(first_second) - tick)), first);
+    EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point(kFirstSecond) - tick)), first);
     EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point::min())), first);
-    EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point(end_second))), last);
+    EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point(kEndSecond))), last);
     EXPECT_EQ(static_cast<std::string>(dross::timestamp(time_point::max())), last);
 }
 
 TEST(timestamp_test, time_point_constructor_keeps_a_limit_on_the_same_side)
 {
-    if (! clock_reaches(first_second) || ! clock_reaches(end_second)) {
+    if (! clock_reaches(kFirstSecond) || ! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach the years 0 to 9999";
     }
     const auto now = dross::timestamp::now();
@@ -170,13 +172,13 @@ TEST(timestamp_test, time_point_constructor_keeps_a_limit_on_the_same_side)
 
     EXPECT_GT(dross::timestamp(time_point::max()), now);
     EXPECT_LT(dross::timestamp(time_point::min()), now);
-    EXPECT_GT(dross::timestamp(time_point::max()), dross::timestamp(time_point(end_second) - tick));
+    EXPECT_GT(dross::timestamp(time_point::max()), dross::timestamp(time_point(kEndSecond) - tick));
 }
 
 // What the constructor gives reads back, and arithmetic accepts it.
 TEST(timestamp_test, time_point_constructor_gives_a_usable_timestamp_outside_the_years)
 {
-    if (! clock_reaches(end_second)) {
+    if (! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach past the year 9999";
     }
     const dross::timestamp ts(time_point::max());
@@ -189,7 +191,7 @@ TEST(timestamp_test, time_point_constructor_gives_a_usable_timestamp_outside_the
 // the first moment rather than as itself.
 TEST(timestamp_test, an_offset_that_moves_a_timestamp_outside_the_years_comes_back_at_the_end)
 {
-    if (! clock_reaches(first_second)) {
+    if (! clock_reaches(kFirstSecond)) {
         GTEST_SKIP() << "system_clock does not reach the year 0";
     }
     const dross::timestamp ts("0000-01-01T00:00:00+09:00");
@@ -202,7 +204,7 @@ TEST(timestamp_test, an_offset_that_moves_a_timestamp_outside_the_years_comes_ba
 // Test component constructor without timezone
 TEST(timestamp_test, component_constructor_without_timezone_is_utc)
 {
-    dross::timestamp ts(2024, 12, 25, 10, 30, 45);
+    const dross::timestamp ts(2024, 12, 25, 10, 30, 45);
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 12);
@@ -217,7 +219,7 @@ TEST(timestamp_test, component_constructor_without_timezone_is_utc)
 // Test component constructor with timezone
 TEST(timestamp_test, component_constructor_with_timezone)
 {
-    dross::timestamp ts(2024, 12, 25, 10, 30, 45, dross::timezone::offset(-5));  // -05:00
+    const dross::timestamp ts(2024, 12, 25, 10, 30, 45, dross::timezone::offset(-5));  // -05:00
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 12);
@@ -232,7 +234,7 @@ TEST(timestamp_test, component_constructor_with_timezone)
 // Test string constructor - offset timestamp
 TEST(timestamp_test, string_constructor_offset_timestamp)
 {
-    dross::timestamp ts("2024-01-21T15:30:00+09:00");
+    const dross::timestamp ts("2024-01-21T15:30:00+09:00");
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 1);
@@ -263,7 +265,7 @@ TEST(timestamp_test, string_constructor_negative_offset_under_an_hour)
 // Test string constructor - UTC timestamp
 TEST(timestamp_test, string_constructor_utc_timestamp)
 {
-    dross::timestamp ts("2024-01-21T15:30:00Z");
+    const dross::timestamp ts("2024-01-21T15:30:00Z");
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 1);
@@ -278,7 +280,7 @@ TEST(timestamp_test, string_constructor_utc_timestamp)
 // Test string constructor - no offset
 TEST(timestamp_test, string_constructor_without_offset_is_utc)
 {
-    dross::timestamp ts("2024-01-21T15:30:00");
+    const dross::timestamp ts("2024-01-21T15:30:00");
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 1);
@@ -293,7 +295,7 @@ TEST(timestamp_test, string_constructor_without_offset_is_utc)
 // Test string constructor - date only
 TEST(timestamp_test, string_constructor_date_only)
 {
-    dross::timestamp ts("2024-01-21");
+    const dross::timestamp ts("2024-01-21");
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 1);
@@ -308,7 +310,7 @@ TEST(timestamp_test, string_constructor_date_only)
 TEST(timestamp_test, cstring_constructor)
 {
     const char* iso_str = "2024-06-15T12:00:00+02:00";
-    dross::timestamp ts(iso_str);
+    const dross::timestamp ts(iso_str);
 
     EXPECT_EQ(ts.date().year(), 2024);
     EXPECT_EQ(ts.date().month(), 6);
@@ -323,7 +325,7 @@ TEST(timestamp_test, cstring_constructor)
 // Test assignment operator
 TEST(timestamp_test, assignment_operator)
 {
-    dross::timestamp ts1(2024, 1, 21, 15, 30, 0);
+    const dross::timestamp ts1(2024, 1, 21, 15, 30, 0);
     dross::timestamp ts2;
 
     ts2 = ts1;
@@ -336,9 +338,9 @@ TEST(timestamp_test, assignment_operator)
 // Test comparison operators
 TEST(timestamp_test, comparison_operators)
 {
-    dross::timestamp ts1(2024, 1, 21, 15, 30, 0);
-    dross::timestamp ts2(2024, 1, 21, 15, 31, 0);  // 1 minute later
-    dross::timestamp ts3(2024, 1, 21, 15, 30, 0);  // Same as ts1
+    const dross::timestamp ts1(2024, 1, 21, 15, 30, 0);
+    const dross::timestamp ts2(2024, 1, 21, 15, 31, 0);  // 1 minute later
+    const dross::timestamp ts3(2024, 1, 21, 15, 30, 0);  // Same as ts1
 
     // Test ordering
     EXPECT_LT(ts1, ts2);
@@ -356,7 +358,7 @@ TEST(timestamp_test, comparison_operators)
 // Test duration arithmetic
 TEST(timestamp_test, duration_arithmetic)
 {
-    dross::timestamp base(2024, 1, 21, 12, 0, 0);
+    const dross::timestamp base(2024, 1, 21, 12, 0, 0);
 
     // Add durations
     auto plus_hour = base + std::chrono::hours(1);
@@ -376,7 +378,7 @@ TEST(timestamp_test, duration_arithmetic)
     EXPECT_EQ(minus_hour.time().hour(), 11);
 
     // Difference between timestamps
-    dross::timestamp later(2024, 1, 21, 14, 0, 0);  // 2 hours later
+    const dross::timestamp later(2024, 1, 21, 14, 0, 0);  // 2 hours later
     auto diff = later - base;
     auto hours_diff = std::chrono::duration_cast<std::chrono::hours>(diff);
     EXPECT_EQ(hours_diff.count(), 2);
@@ -385,8 +387,8 @@ TEST(timestamp_test, duration_arithmetic)
 // Test string conversion operator
 TEST(timestamp_test, string_conversion)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
-    std::string iso_str = ts;                                                  // Implicit conversion
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
+    const std::string iso_str = ts;                                                  // Implicit conversion
 
     // Should produce ISO 8601 format
     EXPECT_EQ(iso_str, "2024-01-21T15:30:45+09:00");
@@ -395,7 +397,7 @@ TEST(timestamp_test, string_conversion)
 // Test formatting
 TEST(timestamp_test, formatting)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 45, dross::timezone::offset(9));  // +09:00
 
     // ISO 8601 format (default)
     EXPECT_EQ(ts.format(), "2024-01-21T15:30:45+09:00");
@@ -432,14 +434,14 @@ TEST(timestamp_test, arithmetic_operators_refuse_to_leave_the_years_0_to_9999)
     const dross::timestamp first("0000-01-01T00:00:00Z");
     const dross::timestamp last("9999-12-31T23:59:59Z");
 
-    EXPECT_THROW((void)(first - std::chrono::seconds(1)), std::out_of_range);
-    EXPECT_THROW((void)(first - std::chrono::minutes(1)), std::out_of_range);
-    EXPECT_THROW((void)(first - std::chrono::hours(1)), std::out_of_range);
-    EXPECT_THROW((void)(last + std::chrono::seconds(1)), std::out_of_range);
-    EXPECT_THROW((void)(last + std::chrono::minutes(1)), std::out_of_range);
-    EXPECT_THROW((void)(last + std::chrono::hours(1)), std::out_of_range);
-    EXPECT_THROW((void)(first + std::chrono::hours(-1)), std::out_of_range);
-    EXPECT_THROW((void)(last - std::chrono::hours(-1)), std::out_of_range);
+    EXPECT_THROW(std::ignore = first - std::chrono::seconds(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = first - std::chrono::minutes(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = first - std::chrono::hours(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = last + std::chrono::seconds(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = last + std::chrono::minutes(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = last + std::chrono::hours(1), std::out_of_range);
+    EXPECT_THROW(std::ignore = first + std::chrono::hours(-1), std::out_of_range);
+    EXPECT_THROW(std::ignore = last - std::chrono::hours(-1), std::out_of_range);
 
     EXPECT_EQ(std::string(first - std::chrono::seconds(0)), "0000-01-01T00:00:00Z");
     EXPECT_EQ(std::string(last + std::chrono::seconds(0)), "9999-12-31T23:59:59Z");
@@ -451,8 +453,8 @@ TEST(timestamp_test, arithmetic_far_outside_the_years_0_to_9999_is_refused)
 {
     const auto years = std::chrono::hours(24 * 366 * 22767);
 
-    EXPECT_THROW((void)(dross::timestamp("9999-12-31T23:00:00Z") + years), std::out_of_range);
-    EXPECT_THROW((void)(dross::timestamp("0000-01-01T00:00:00Z") - years), std::out_of_range);
+    EXPECT_THROW(std::ignore = dross::timestamp("9999-12-31T23:00:00Z") + years, std::out_of_range);
+    EXPECT_THROW(std::ignore = dross::timestamp("0000-01-01T00:00:00Z") - years, std::out_of_range);
 }
 
 TEST(timestamp_test, add_and_subtract_report_a_result_outside_the_years_0_to_9999)
@@ -481,6 +483,7 @@ TEST(timestamp_test, add_and_subtract_match_the_operators_within_the_years_0_to_
     EXPECT_EQ(base.add(std::chrono::hours(2)), base + std::chrono::hours(2));
     EXPECT_EQ(base.subtract(std::chrono::minutes(90)), base - std::chrono::minutes(90));
     EXPECT_EQ(base.add(std::chrono::seconds(-30)), base - std::chrono::seconds(30));
+    ASSERT_TRUE(base.add(std::chrono::hours(2)).has_value());
     EXPECT_EQ(base.add(std::chrono::hours(2))->timezone(), base.timezone());
 }
 
@@ -504,16 +507,16 @@ TEST(timestamp_test, operators_refuse_minutes_and_hours_beyond_the_seconds_range
     // 3600 times this wraps to -16 seconds in 64 bits.
     const std::chrono::hours wrapping(5124095576030431);
 
-    EXPECT_THROW((void)(base + std::chrono::hours::max()), std::out_of_range);
-    EXPECT_THROW((void)(base + std::chrono::hours::min()), std::out_of_range);
-    EXPECT_THROW((void)(base - std::chrono::hours::max()), std::out_of_range);
-    EXPECT_THROW((void)(base - std::chrono::hours::min()), std::out_of_range);
-    EXPECT_THROW((void)(base + wrapping), std::out_of_range);
-    EXPECT_THROW((void)(base - wrapping), std::out_of_range);
-    EXPECT_THROW((void)(base + std::chrono::minutes::max()), std::out_of_range);
-    EXPECT_THROW((void)(base + std::chrono::minutes::min()), std::out_of_range);
-    EXPECT_THROW((void)(base - std::chrono::minutes::max()), std::out_of_range);
-    EXPECT_THROW((void)(base - std::chrono::minutes::min()), std::out_of_range);
+    EXPECT_THROW(std::ignore = base + std::chrono::hours::max(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base + std::chrono::hours::min(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base - std::chrono::hours::max(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base - std::chrono::hours::min(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base + wrapping, std::out_of_range);
+    EXPECT_THROW(std::ignore = base - wrapping, std::out_of_range);
+    EXPECT_THROW(std::ignore = base + std::chrono::minutes::max(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base + std::chrono::minutes::min(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base - std::chrono::minutes::max(), std::out_of_range);
+    EXPECT_THROW(std::ignore = base - std::chrono::minutes::min(), std::out_of_range);
 }
 
 // The years are those of the timestamp's own offset, which its string writes.
@@ -523,9 +526,9 @@ TEST(timestamp_test, arithmetic_range_follows_the_timestamps_own_offset)
     const dross::timestamp east("0000-01-01T01:00:00+09:00");
 
     EXPECT_EQ(std::string(west + std::chrono::minutes(59)), "9999-12-31T23:59:00-05:00");
-    EXPECT_THROW((void)(west + std::chrono::hours(1)), std::out_of_range);
+    EXPECT_THROW(std::ignore = west + std::chrono::hours(1), std::out_of_range);
     EXPECT_EQ(std::string(east - std::chrono::hours(1)), "0000-01-01T00:00:00+09:00");
-    EXPECT_THROW((void)(east - std::chrono::hours(2)), std::out_of_range);
+    EXPECT_THROW(std::ignore = east - std::chrono::hours(2), std::out_of_range);
 }
 
 TEST(timestamp_test, custom_format_keeps_a_literal_percent_before_y)
@@ -544,11 +547,11 @@ TEST(timestamp_test, custom_formatting_from_two_threads)
 {
     const dross::timestamp first(2024, 1, 21, 15, 30, 0);
     const dross::timestamp second(1990, 12, 25, 1, 2, 3);
-    constexpr int rounds = 20000;
+    constexpr int kRounds = 20000;
     std::atomic<int> wrong{ 0 };
 
     const auto format_repeatedly = [&wrong](const dross::timestamp& ts, const std::string& expected) {
-        for (int i = 0; i < rounds; ++i) {
+        for (int i = 0; i < kRounds; ++i) {
             if (ts.format("%Y-%m-%d %H:%M:%S") != expected) {
                 ++wrong;
             }
@@ -566,9 +569,9 @@ TEST(timestamp_test, custom_formatting_from_two_threads)
 // Test formatting without timezone
 TEST(timestamp_test, formatting_no_timezone)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 45);  // No timezone
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 45);  // No timezone
 
-    std::string iso_str = ts.format();
+    const std::string iso_str = ts.format();
     // Default UTC timezone should show Z suffix
     EXPECT_EQ(iso_str, "2024-01-21T15:30:45Z");
 }
@@ -576,8 +579,8 @@ TEST(timestamp_test, formatting_no_timezone)
 // Test dross::value integration
 TEST(timestamp_test, value_integration)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 0);
-    dross::value v(ts);
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 0);
+    const dross::value v(ts);
 
     // Type checking
     EXPECT_TRUE(v.is<dross::timestamp>());
@@ -585,7 +588,7 @@ TEST(timestamp_test, value_integration)
     EXPECT_FALSE(v.is<dross::number>());
 
     // Casting back
-    dross::timestamp ts_back = v.as<dross::timestamp>();
+    const auto ts_back = v.as<dross::timestamp>();
     EXPECT_EQ(ts, ts_back);
     EXPECT_EQ(ts_back.date().year(), 2024);
     EXPECT_EQ(ts_back.date().month(), 1);
@@ -595,7 +598,7 @@ TEST(timestamp_test, value_integration)
 // Test dross::value assignment
 TEST(timestamp_test, value_assignment)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 0);
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 0);
     dross::value v;
 
     v = ts;
@@ -607,17 +610,17 @@ TEST(timestamp_test, value_assignment)
 TEST(timestamp_test, edge_cases)
 {
     // Invalid string should result in epoch
-    dross::timestamp invalid("invalid-date-string");
+    const dross::timestamp invalid("invalid-date-string");
     EXPECT_EQ(invalid.date().year(), 1970);
 
     // Leap year
-    dross::timestamp leap_day(2024, 2, 29, 12, 0, 0);
+    const dross::timestamp leap_day(2024, 2, 29, 12, 0, 0);
     EXPECT_EQ(leap_day.date().year(), 2024);
     EXPECT_EQ(leap_day.date().month(), 2);
     EXPECT_EQ(leap_day.date().day(), 29);
 
     // End of year
-    dross::timestamp new_year(2023, 12, 31, 23, 59, 59);
+    const dross::timestamp new_year(2023, 12, 31, 23, 59, 59);
     auto next_second = new_year + std::chrono::seconds(1);
     EXPECT_EQ(next_second.date().year(), 2024);
     EXPECT_EQ(next_second.date().month(), 1);
@@ -630,7 +633,7 @@ TEST(timestamp_test, edge_cases)
 // Test timezone preservation in arithmetic
 TEST(timestamp_test, timezone_preservation_in_arithmetic)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 0, dross::timezone::offset(9));  // +09:00
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 0, dross::timezone::offset(9));  // +09:00
 
     auto plus_hour = ts + std::chrono::hours(1);
     EXPECT_EQ(plus_hour.timezone().offset().count(), 540);
@@ -672,7 +675,7 @@ TEST(timestamp_test, date_only_constructor_with_timezone)
 // Test date component access
 TEST(timestamp_test, date_component_access)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 0);
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 0);
     const auto& date_ref = ts.date();
 
     EXPECT_EQ(date_ref.year(), 2024);
@@ -680,14 +683,14 @@ TEST(timestamp_test, date_component_access)
     EXPECT_EQ(date_ref.day(), 21);
 
     // Test date string conversion
-    std::string date_str = date_ref;
+    const std::string date_str = date_ref;
     EXPECT_EQ(date_str, "2024-01-21");
 }
 
 // Test time component access
 TEST(timestamp_test, time_component_access)
 {
-    dross::timestamp ts(2024, 1, 21, 15, 30, 45);
+    const dross::timestamp ts(2024, 1, 21, 15, 30, 45);
     const auto& time_ref = ts.time();
 
     EXPECT_EQ(time_ref.hour(), 15);
@@ -696,13 +699,13 @@ TEST(timestamp_test, time_component_access)
     EXPECT_EQ(time_ref.total_seconds(), 15 * 3600 + 30 * 60 + 45);
 
     // Test time string conversion
-    std::string time_str = time_ref;
+    const std::string time_str = time_ref;
     EXPECT_EQ(time_str, "15:30:45");
 }
 
 TEST(timestamp_test, from_string_rejects_what_it_cannot_represent)
 {
-    const char* const inputs[] = {
+    const auto inputs = std::to_array<const char*>({
         "garbage",
         "",
         "15:30:00",
@@ -717,7 +720,7 @@ TEST(timestamp_test, from_string_rejects_what_it_cannot_represent)
         "2024-13-45T99:99:99Z",
         "2024-01-21T15:30:00+24:00",
         "2024-01-21T15:30:00+09:60",
-    };
+    });
     for (const char* s : inputs) {
         EXPECT_FALSE(dross::timestamp::from_string(s).has_value()) << s;
         EXPECT_EQ(dross::timestamp(s), dross::timestamp()) << s;
@@ -766,7 +769,10 @@ TEST(timestamp_test, from_components_accepts_valid_values)
     auto ts = dross::timestamp::from_components(2024, 2, 29, 23, 59, 59, dross::timezone::offset(9));
     ASSERT_TRUE(ts.has_value());
     EXPECT_EQ(std::string(*ts), "2024-02-29T23:59:59+09:00");
-    EXPECT_EQ(dross::timestamp::from_components(2024, 1, 21)->timezone(), dross::timezone::utc());
+
+    const auto date = dross::timestamp::from_components(2024, 1, 21);
+    ASSERT_TRUE(date.has_value());
+    EXPECT_EQ(date->timezone(), dross::timezone::utc());
 }
 
 TEST(timestamp_test, arithmetic_holds_far_from_1970)
@@ -895,25 +901,26 @@ TEST(timestamp_test, a_difference_near_the_limit_of_the_clock_is_exact)
 TEST(timestamp_test, converting_to_a_time_point_rounds_down)
 {
     using clock = std::chrono::system_clock;
-    constexpr bool nanoseconds = std::ratio_equal_v<clock::period, std::nano>;
-    constexpr bool microseconds = std::ratio_equal_v<clock::period, std::micro>;
-    if (! nanoseconds && ! microseconds) {
+    constexpr bool kNanoseconds = std::ratio_equal_v<clock::period, std::nano>;
+    constexpr bool kMicroseconds = std::ratio_equal_v<clock::period, std::micro>;
+    if (! kNanoseconds && ! kMicroseconds) {
         GTEST_SKIP() << "the clock counts neither nanoseconds nor microseconds";
     }
 
-    const struct {
+    struct sample {
         const char* text;
         const char* on_microseconds;
-    } cases[] = {
+    };
+    const auto cases = std::to_array<sample>({
         { "1969-12-31T23:59:59.999999999Z", "1969-12-31T23:59:59.999999Z" },
         { "1969-12-31T23:59:59.000000001Z", "1969-12-31T23:59:59Z" },
         { "1900-01-01T00:00:00.1234567Z", "1900-01-01T00:00:00.123456Z" },
         { "2024-01-01T00:00:00.1234567Z", "2024-01-01T00:00:00.123456Z" },
-    };
+    });
     for (const auto& c : cases) {
         const dross::timestamp original{ c.text };
         const dross::timestamp converted{ static_cast<clock::time_point>(original) };
-        EXPECT_EQ(std::string(converted), microseconds ? c.on_microseconds : c.text);
+        EXPECT_EQ(std::string(converted), kMicroseconds ? c.on_microseconds : c.text);
     }
 }
 
@@ -921,18 +928,19 @@ TEST(timestamp_test, converting_to_a_time_point_rounds_down)
 TEST(timestamp_test, a_difference_rounds_toward_zero)
 {
     using clock = std::chrono::system_clock;
-    constexpr bool nanoseconds = std::ratio_equal_v<clock::period, std::nano>;
-    constexpr bool microseconds = std::ratio_equal_v<clock::period, std::micro>;
-    if (! nanoseconds && ! microseconds) {
+    constexpr bool kNanoseconds = std::ratio_equal_v<clock::period, std::nano>;
+    constexpr bool kMicroseconds = std::ratio_equal_v<clock::period, std::micro>;
+    if (! kNanoseconds && ! kMicroseconds) {
         GTEST_SKIP() << "the clock counts neither nanoseconds nor microseconds";
     }
 
-    const struct {
+    struct sample {
         const char* later;
         const char* earlier;
         long long on_nanoseconds;
         long long on_microseconds;
-    } cases[] = {
+    };
+    const auto cases = std::to_array<sample>({
         { "2024-01-21T15:30:01.0000000Z", "2024-01-21T15:30:00.0000005Z", 999999500, 999999 },
         { "2024-01-21T15:30:01.0000015Z", "2024-01-21T15:30:00.0000000Z", 1000001500, 1000001 },
         { "2024-01-21T15:30:00.0000015Z", "2024-01-21T15:30:00.0000000Z", 1500, 1 },
@@ -941,12 +949,12 @@ TEST(timestamp_test, a_difference_rounds_toward_zero)
         { "1969-12-31T23:59:59.0000000Z", "1969-12-31T23:59:58.0000005Z", 999999500, 999999 },
         { "1970-01-01T00:00:00.0000005Z", "1969-12-31T23:59:59.9999995Z", 1000, 1 },
         { "1970-01-01T00:00:00.0000000Z", "1969-12-31T23:59:59.9999995Z", 500, 0 },
-    };
+    });
     for (const auto& c : cases) {
         SCOPED_TRACE(c.later);
         const dross::timestamp later{ c.later };
         const dross::timestamp earlier{ c.earlier };
-        const clock::duration expected{ microseconds ? c.on_microseconds : c.on_nanoseconds };
+        const clock::duration expected{ kMicroseconds ? c.on_microseconds : c.on_nanoseconds };
         EXPECT_EQ(later - earlier, expected);
         EXPECT_EQ(earlier - later, -expected);
     }
@@ -1051,13 +1059,13 @@ TEST(timestamp_test, converting_outside_the_clock_results_in_the_nearer_end)
 
 TEST(timestamp_test, to_time_point_holds_the_years_where_the_clock_reaches_them)
 {
-    if (! clock_reaches(first_second) || ! clock_reaches(end_second)) {
+    if (! clock_reaches(kFirstSecond) || ! clock_reaches(kEndSecond)) {
         GTEST_SKIP() << "system_clock does not reach the years 0 to 9999";
     }
     const auto tick = time_point::duration{ 1 };
 
-    EXPECT_EQ(dross::timestamp("0000-01-01T00:00:00Z").to_time_point(), time_point(first_second));
-    EXPECT_EQ(dross::timestamp("9999-12-31T23:59:59.999999999Z").to_time_point(), time_point(end_second) - tick);
+    EXPECT_EQ(dross::timestamp("0000-01-01T00:00:00Z").to_time_point(), time_point(kFirstSecond));
+    EXPECT_EQ(dross::timestamp("9999-12-31T23:59:59.999999999Z").to_time_point(), time_point(kEndSecond) - tick);
 }
 
 TEST(timestamp_test, duration_since_reaches_the_ends_of_the_duration)
