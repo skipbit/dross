@@ -450,13 +450,13 @@ std::function<std::function<void()>()> thread::bind_ending(Body&& body, Callback
     std::function<value_type()> run{ std::forward<Body>(body) };
     if constexpr (std::is_void_v<value_type>) {
         std::function<void()> back{ std::forward<Callback>(callback) };
-        return [run, back]() {
+        return [run = std::move(run), back = std::move(back)]() {
             run();
             return back;
         };
     } else {
         std::function<void(value_type)> back{ std::forward<Callback>(callback) };
-        return [run, back]() -> std::function<void()> {
+        return [run = std::move(run), back = std::move(back)]() -> std::function<void()> {
             return [back, value = run()]() mutable {
                 back(std::move(value));
             };
