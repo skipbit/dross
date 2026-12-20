@@ -7,9 +7,9 @@
 #include <filesystem>
 #include <optional>
 #include <pwd.h>
-#include <stdlib.h>
 #include <string>
 #include <unistd.h>
+#include <utility>
 
 namespace {
 
@@ -36,7 +36,9 @@ public:
     }
 
     scoped_env_var(const scoped_env_var&) = delete;
+    scoped_env_var(scoped_env_var&&) = delete;
     scoped_env_var& operator=(const scoped_env_var&) = delete;
+    scoped_env_var& operator=(scoped_env_var&&) = delete;
 
     void set(const std::string& value) const
     {
@@ -59,7 +61,7 @@ private:
 
 TEST(xdg_test, config_home_uses_xdg_config_home_when_set)
 {
-    scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
+    const scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
     xdg_config_home.set("/tmp/dross_xdg_test/xdg_config_home");
 
     const dross::xdg app{ "myapp" };
@@ -71,9 +73,9 @@ TEST(xdg_test, config_home_uses_xdg_config_home_when_set)
 
 TEST(xdg_test, config_home_falls_back_to_home_dot_config_when_unset)
 {
-    scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
+    const scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
     xdg_config_home.unset();
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -85,9 +87,9 @@ TEST(xdg_test, config_home_falls_back_to_home_dot_config_when_unset)
 
 TEST(xdg_test, config_home_falls_back_when_xdg_config_home_is_empty)
 {
-    scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
+    const scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
     xdg_config_home.set("");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -99,9 +101,9 @@ TEST(xdg_test, config_home_falls_back_when_xdg_config_home_is_empty)
 
 TEST(xdg_test, config_home_falls_back_when_xdg_config_home_is_relative)
 {
-    scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
+    const scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
     xdg_config_home.set("relative/xdg_config_home");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -113,9 +115,9 @@ TEST(xdg_test, config_home_falls_back_when_xdg_config_home_is_relative)
 
 TEST(xdg_test, config_home_falls_back_to_the_password_database_when_home_is_relative)
 {
-    scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
+    const scoped_env_var xdg_config_home("XDG_CONFIG_HOME");
     xdg_config_home.unset();
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("relative/home");
     const struct passwd* pw = getpwuid(getuid());
     if (pw == nullptr || pw->pw_dir == nullptr || ! std::filesystem::path{ pw->pw_dir }.is_absolute()) {
@@ -134,7 +136,7 @@ TEST(xdg_test, config_home_falls_back_to_the_password_database_when_home_is_rela
 
 TEST(xdg_test, data_home_uses_xdg_data_home_when_set)
 {
-    scoped_env_var xdg_data_home("XDG_DATA_HOME");
+    const scoped_env_var xdg_data_home("XDG_DATA_HOME");
     xdg_data_home.set("/tmp/dross_xdg_test/xdg_data_home");
 
     const dross::xdg app{ "myapp" };
@@ -146,9 +148,9 @@ TEST(xdg_test, data_home_uses_xdg_data_home_when_set)
 
 TEST(xdg_test, data_home_falls_back_to_home_dot_local_share_when_unset)
 {
-    scoped_env_var xdg_data_home("XDG_DATA_HOME");
+    const scoped_env_var xdg_data_home("XDG_DATA_HOME");
     xdg_data_home.unset();
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -160,9 +162,9 @@ TEST(xdg_test, data_home_falls_back_to_home_dot_local_share_when_unset)
 
 TEST(xdg_test, data_home_falls_back_when_xdg_data_home_is_empty)
 {
-    scoped_env_var xdg_data_home("XDG_DATA_HOME");
+    const scoped_env_var xdg_data_home("XDG_DATA_HOME");
     xdg_data_home.set("");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -174,9 +176,9 @@ TEST(xdg_test, data_home_falls_back_when_xdg_data_home_is_empty)
 
 TEST(xdg_test, data_home_falls_back_when_xdg_data_home_is_relative)
 {
-    scoped_env_var xdg_data_home("XDG_DATA_HOME");
+    const scoped_env_var xdg_data_home("XDG_DATA_HOME");
     xdg_data_home.set("relative/xdg_data_home");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -190,7 +192,7 @@ TEST(xdg_test, data_home_falls_back_when_xdg_data_home_is_relative)
 
 TEST(xdg_test, cache_home_uses_xdg_cache_home_when_set)
 {
-    scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
+    const scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
     xdg_cache_home.set("/tmp/dross_xdg_test/xdg_cache_home");
 
     const dross::xdg app{ "myapp" };
@@ -202,9 +204,9 @@ TEST(xdg_test, cache_home_uses_xdg_cache_home_when_set)
 
 TEST(xdg_test, cache_home_falls_back_to_home_dot_cache_when_unset)
 {
-    scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
+    const scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
     xdg_cache_home.unset();
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -216,9 +218,9 @@ TEST(xdg_test, cache_home_falls_back_to_home_dot_cache_when_unset)
 
 TEST(xdg_test, cache_home_falls_back_when_xdg_cache_home_is_empty)
 {
-    scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
+    const scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
     xdg_cache_home.set("");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -230,9 +232,9 @@ TEST(xdg_test, cache_home_falls_back_when_xdg_cache_home_is_empty)
 
 TEST(xdg_test, cache_home_falls_back_when_xdg_cache_home_is_relative)
 {
-    scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
+    const scoped_env_var xdg_cache_home("XDG_CACHE_HOME");
     xdg_cache_home.set("relative/xdg_cache_home");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -246,7 +248,7 @@ TEST(xdg_test, cache_home_falls_back_when_xdg_cache_home_is_relative)
 
 TEST(xdg_test, state_home_uses_xdg_state_home_when_set)
 {
-    scoped_env_var xdg_state_home("XDG_STATE_HOME");
+    const scoped_env_var xdg_state_home("XDG_STATE_HOME");
     xdg_state_home.set("/tmp/dross_xdg_test/xdg_state_home");
 
     const dross::xdg app{ "myapp" };
@@ -258,9 +260,9 @@ TEST(xdg_test, state_home_uses_xdg_state_home_when_set)
 
 TEST(xdg_test, state_home_falls_back_to_home_dot_local_state_when_unset)
 {
-    scoped_env_var xdg_state_home("XDG_STATE_HOME");
+    const scoped_env_var xdg_state_home("XDG_STATE_HOME");
     xdg_state_home.unset();
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -272,9 +274,9 @@ TEST(xdg_test, state_home_falls_back_to_home_dot_local_state_when_unset)
 
 TEST(xdg_test, state_home_falls_back_when_xdg_state_home_is_empty)
 {
-    scoped_env_var xdg_state_home("XDG_STATE_HOME");
+    const scoped_env_var xdg_state_home("XDG_STATE_HOME");
     xdg_state_home.set("");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };
@@ -286,9 +288,9 @@ TEST(xdg_test, state_home_falls_back_when_xdg_state_home_is_empty)
 
 TEST(xdg_test, state_home_falls_back_when_xdg_state_home_is_relative)
 {
-    scoped_env_var xdg_state_home("XDG_STATE_HOME");
+    const scoped_env_var xdg_state_home("XDG_STATE_HOME");
     xdg_state_home.set("relative/xdg_state_home");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("/tmp/dross_xdg_test/home");
 
     const dross::xdg app{ "myapp" };

@@ -7,10 +7,11 @@
 #include <fstream>
 #include <optional>
 #include <pwd.h>
-#include <stdlib.h>
 #include <string>
 #include <system_error>
+#include <tuple>
 #include <unistd.h>
+#include <utility>
 
 namespace {
 
@@ -23,7 +24,7 @@ class scoped_temp_dir {
 public:
     scoped_temp_dir()
         : _path(std::filesystem::temp_directory_path()
-                / ("dross_path_test_" + std::to_string(::getpid()) + "_" + std::to_string(_next_id++)))
+                / ("dross_path_test_" + std::to_string(::getpid()) + "_" + std::to_string(next_id())))
     {
         std::filesystem::create_directories(_path);
     }
@@ -35,16 +36,23 @@ public:
     }
 
     scoped_temp_dir(const scoped_temp_dir&) = delete;
+    scoped_temp_dir(scoped_temp_dir&&) = delete;
     scoped_temp_dir& operator=(const scoped_temp_dir&) = delete;
+    scoped_temp_dir& operator=(scoped_temp_dir&&) = delete;
 
-    const std::filesystem::path& path() const
+    [[nodiscard]] const std::filesystem::path& path() const
     {
         return _path;
     }
 
 private:
+    static unsigned next_id()
+    {
+        static unsigned next = 0;
+        return next++;
+    }
+
     std::filesystem::path _path;
-    static inline unsigned _next_id = 0;
 };
 
 // Saves and restores a single environment variable across a test, even
@@ -70,7 +78,9 @@ public:
     }
 
     scoped_env_var(const scoped_env_var&) = delete;
+    scoped_env_var(scoped_env_var&&) = delete;
     scoped_env_var& operator=(const scoped_env_var&) = delete;
+    scoped_env_var& operator=(scoped_env_var&&) = delete;
 
     void set(const std::string& value) const
     {
@@ -205,7 +215,7 @@ TEST(path_test, mkdir_on_a_symlink_that_resolves_to_a_directory_succeeds)
 
 TEST(path_test, home_uses_the_password_database_when_home_is_empty)
 {
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("");
     const struct passwd* pw = getpwuid(getuid());
     if (pw == nullptr || pw->pw_dir == nullptr || pw->pw_dir[0] == '\0') {
@@ -221,7 +231,7 @@ TEST(path_test, home_uses_the_password_database_when_home_is_empty)
 
 TEST(path_test, home_uses_the_password_database_when_home_is_relative)
 {
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set("relative/home");
     const struct passwd* pw = getpwuid(getuid());
     if (pw == nullptr || pw->pw_dir == nullptr || ! std::filesystem::path{ pw->pw_dir }.is_absolute()) {
@@ -239,7 +249,7 @@ TEST(path_test, home_uses_the_password_database_when_home_is_relative)
 // thread may be reading, so home() reads the password database without it.
 TEST(path_test, home_leaves_an_entry_from_getpwuid_unchanged)
 {
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.unset();
     const struct passwd* own = getpwuid(getuid());
     if (own == nullptr || own->pw_dir == nullptr) {
@@ -252,7 +262,7 @@ TEST(path_test, home_leaves_an_entry_from_getpwuid_unchanged)
     }
     const std::string root_dir = root->pw_dir;
 
-    (void)dross::path::home();
+    std::ignore = dross::path::home();
 
     EXPECT_EQ(std::string{ root->pw_dir }, root_dir);
 }
@@ -280,7 +290,7 @@ TEST(path_test, expand_of_a_tilde_path_resolves_through_a_symlinked_home)
     const auto home_link = base.path() / "home_link";
     std::filesystem::create_directory_symlink(real_home, home_link);
 
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(home_link.string());
 
     const dross::path p{ std::string{ "~" } };
@@ -312,7 +322,7 @@ TEST(path_test, expand_of_a_tilde_slash_path_joins_the_home_directory)
 {
     const scoped_temp_dir base;
     std::filesystem::create_directories(base.path() / "x");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(base.path().string());
 
     const auto result = dross::path{ std::string{ "~/x" } }.expand();
@@ -328,7 +338,7 @@ TEST(path_test, expand_of_a_name_starting_with_a_tilde_is_returned_unchanged)
     const scoped_temp_dir base;
     std::filesystem::create_directories(base.path() / "backup.txt");
     std::filesystem::create_directories(base.path() / "root" / "x");
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(base.path().string());
 
     for (const std::string original : { "~backup.txt", "~root/x" }) {
@@ -379,7 +389,7 @@ TEST(path_test, resolve_of_a_tilde_path_to_an_existing_target_resolves_under_hom
     const scoped_temp_dir base;
     std::filesystem::create_directories(base.path() / "x");
 
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(base.path().string());
 
     const auto result = dross::path{ std::string{ "~/x" } }.resolve();
@@ -392,7 +402,7 @@ TEST(path_test, resolve_of_a_tilde_path_to_a_missing_target_returns_unexpected)
 {
     const scoped_temp_dir base;
 
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(base.path().string());
 
     const auto result = dross::path{ std::string{ "~/does_not_exist" } }.resolve();
@@ -405,7 +415,7 @@ TEST(path_test, resolve_of_a_name_starting_with_a_tilde_does_not_use_home)
     const scoped_temp_dir base;
     std::filesystem::create_directories(base.path() / "backup.txt");
 
-    scoped_env_var home("HOME");
+    const scoped_env_var home("HOME");
     home.set(base.path().string());
 
     const auto result = dross::path{ std::string{ "~backup.txt" } }.resolve();

@@ -1,5 +1,5 @@
-#include "dross/notification.h"
-#include "dross/thread.h"
+#include "dross/notification/observable.h"
+#include "dross/thread/runloop.h"
 
 #include <gtest/gtest.h>
 

@@ -1,10 +1,21 @@
 #include "dross/format/toml.h"
-#include "dross/type.h"
+#include "dross/type/array.h"
+#include "dross/type/boolean.h"
+#include "dross/type/data.h"
+#include "dross/type/dictionary.h"
+#include "dross/type/error.h"
+#include "dross/type/number.h"
+#include "dross/type/string.h"
+#include "dross/type/timestamp.h"
+#include "dross/type/timezone.h"
+#include "dross/type/value.h"
 
 #include <gtest/gtest.h>
 
 #include <functional>
 #include <sstream>
+#include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -38,7 +49,7 @@ TEST(toml_test, simple_key_value)
 
 TEST(toml_test, multiple_key_values)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 title = "Example"
 version = "1.0.0"
 description = "A test configuration"
@@ -166,7 +177,9 @@ TEST(toml_test, unicode_escapes)
         { R"(\u007F)", "\x7F" },
     };
     for (const auto& [escape, expected] : cases) {
-        auto result = toml::deserialize(make_data("\"k" + escape + "\" = \"v" + escape + "\""));
+        std::string content = "\"k";
+        content.append(escape).append("\" = \"v").append(escape).append("\"");
+        auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << escape;
 
         auto& dict = result.value();
@@ -191,7 +204,7 @@ TEST(toml_test, invalid_unicode_escapes)
 // Number Tests
 TEST(toml_test, integer_values)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 positive = 42
 negative = -17
 zero = 0
@@ -208,7 +221,7 @@ zero = 0
 
 TEST(toml_test, float_values)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 pi = 3.14159
 negative = -2.5
 zero_float = 0.0
@@ -225,7 +238,7 @@ zero_float = 0.0
 
 TEST(toml_test, floats_with_an_exponent)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 large = 1e20
 small = 6.626e-34
 signed = 5E+22
@@ -281,7 +294,7 @@ TEST(toml_test, integers_in_hexadecimal_octal_and_binary)
     for (const auto& [content, expected] : cases) {
         auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << content << result.error().detail();
-        const number n = result.value()["x"].as<number>();
+        const auto n = result.value()["x"].as<number>();
         EXPECT_EQ(std::string(n), expected) << content;
         EXPECT_FALSE(n.is_floating_point()) << content;
     }
@@ -442,7 +455,7 @@ TEST(toml_test, numbers_that_number_cannot_hold)
 // Boolean Tests
 TEST(toml_test, boolean_values)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 enabled = true
 disabled = false
 )";
@@ -458,7 +471,7 @@ disabled = false
 // Array Tests
 TEST(toml_test, simple_arrays)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 numbers = [1, 2, 3, 4, 5]
 strings = ["alpha", "beta", "gamma"]
 mixed = ["text", 42, true]
@@ -550,7 +563,7 @@ TEST(toml_test, inline_tables)
 // Table Tests
 TEST(toml_test, simple_table)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 title = "Main"
 
 [database]
@@ -576,7 +589,7 @@ connection_max = 5000
 
 TEST(toml_test, nested_tables)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 [servers.alpha]
 ip = "10.0.0.1"
 dc = "eqdc10"
@@ -632,7 +645,7 @@ TEST(toml_test, arrays_of_tables_are_read)
 {
     auto result = toml::deserialize(make_data("[[fruit]]\nname = \"apple\"\n[[fruit]]\nname = \"banana\"\n"));
     ASSERT_TRUE(result.has_value()) << result.error().detail();
-    const array fruit = result.value()["fruit"].as<array>();
+    const auto fruit = result.value()["fruit"].as<array>();
     ASSERT_EQ(fruit.length(), 2u);
     EXPECT_EQ(std::string(fruit[0].as<dictionary>()["name"].as<string>()), "apple");
     EXPECT_EQ(std::string(fruit[1].as<dictionary>()["name"].as<string>()), "banana");
@@ -762,7 +775,7 @@ TEST(toml_test, deep_nesting_is_refused_without_reading_it_through)
 // Comments Tests
 TEST(toml_test, comments)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 # This is a comment
 key = "value" # This is also a comment
 # Another comment
@@ -804,7 +817,7 @@ TEST(toml_test, serialize_simple)
     auto result = toml::serialize(dict);
     ASSERT_TRUE(result.has_value());
 
-    std::string output = result.value();
+    const std::string output = result.value();
     EXPECT_TRUE(output.find("title = \"Example\"") != std::string::npos);
     EXPECT_TRUE(output.find("version = 1.0\n") != std::string::npos);
     EXPECT_TRUE(output.find("enabled = true") != std::string::npos);
@@ -822,7 +835,7 @@ TEST(toml_test, serialize_array)
     auto result = toml::serialize(dict);
     ASSERT_TRUE(result.has_value());
 
-    std::string output = result.value();
+    const std::string output = result.value();
     EXPECT_TRUE(output.find("numbers = [1, 2, 3]") != std::string::npos);
 }
 
@@ -837,7 +850,7 @@ TEST(toml_test, serialize_nested_table)
     auto result = toml::serialize(root);
     ASSERT_TRUE(result.has_value());
 
-    std::string output = result.value();
+    const std::string output = result.value();
     EXPECT_TRUE(output.find("[database]") != std::string::npos);
     EXPECT_TRUE(output.find("host = \"localhost\"") != std::string::npos);
     EXPECT_TRUE(output.find("port = 5432") != std::string::npos);
@@ -879,7 +892,7 @@ TEST(toml_test, serialize_writes_arrays_of_dictionaries_as_arrays_of_tables)
 // Roundtrip Tests
 TEST(toml_test, roundtrip_simple)
 {
-    std::string original = R"(title = "Test"
+    const std::string original = R"(title = "Test"
 version = 1.5
 enabled = true
 items = [1, 2, 3])";
@@ -904,7 +917,7 @@ items = [1, 2, 3])";
 
 TEST(toml_test, roundtrip_complex)
 {
-    std::string original = R"(
+    const std::string original = R"(
 title = "Complex Example"
 
 [database]
@@ -956,7 +969,7 @@ TEST(toml_test, roundtrip_of_control_characters)
 
     auto serialized = toml::serialize(dict);
     ASSERT_TRUE(serialized.has_value());
-    std::string output = serialized.value();
+    const std::string output = serialized.value();
     EXPECT_TRUE(output.find(R"(plain = "a\u0001b")") != std::string::npos) << output;
 
     auto reparsed = toml::deserialize(serialized.value());
@@ -1142,7 +1155,7 @@ TEST(toml_test, multi_line_strings)
         { "x = \"\"\"a\\tb\\u00e9\"\"\"\n", "a\tb\xc3\xa9" },
         { "x = \"\"\"a \\\n   \n  b\"\"\"\n", "a b" },
         { "x = \"\"\"a \\  \r\n  b\"\"\"\n", "a b" },
-        { "x = \"\"\"a\"b\"\"c\"\"\"\n", "a\"b\"\"c" },
+        { "x = \"\"\"a\"b\"\"c\"\"\"\n", R"(a"b""c)" },
         { "x = \"\"\"a\"\"\"\"\"\n", "a\"\"" },
         { "x = \"\"\"\"\"\"\n", "" },
         { "x = '''a\\b'''\n", "a\\b" },
@@ -1162,8 +1175,8 @@ TEST(toml_test, multi_line_strings)
         { "x = \"\"\"a\x01\"\"\"\n", "line 1, column 9: Control character in multi-line string" },
         { "x = '''a\rb'''\n", "line 1, column 9: Control character in multi-line literal string" },
         { "x = \"\"\"a\\q\"\"\"\n", "line 1, column 10: Invalid escape sequence" },
-        { "x = \"\"\"a\\", "line 1, column 10: Unterminated multi-line string" },
-        { "x = \"\"\"a\\   ", "line 1, column 13: Unterminated multi-line string" },
+        { R"(x = """a\)", "line 1, column 10: Unterminated multi-line string" },
+        { R"(x = """a\   )", "line 1, column 13: Unterminated multi-line string" },
         { "x = \"\"\"a\"\"\"\"\"\"\n", "line 1, column 14: Expected a newline" },
     };
     for (const auto& [content, detail] : invalid_cases) {
@@ -1358,7 +1371,7 @@ TEST(toml_test, utf8_boundaries)
 // Edge Cases
 TEST(toml_test, whitespace_handling)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
    key1   =   "value1"
 	key2	=	42
 )";
@@ -1373,7 +1386,7 @@ TEST(toml_test, whitespace_handling)
 
 TEST(toml_test, empty_values)
 {
-    std::string toml_content = R"(
+    const std::string toml_content = R"(
 empty_string = ""
 empty_array = []
 )";
@@ -1398,7 +1411,7 @@ TEST(toml_test, unicode_strings)
 // Serialization Error Tests
 TEST(toml_test, serialize_empty_dictionary)
 {
-    dictionary empty_dict;
+    const dictionary empty_dict;
     auto result = toml::serialize(empty_dict);
     EXPECT_TRUE(result.has_value());
     EXPECT_TRUE(result.value().empty());
@@ -1653,7 +1666,7 @@ TEST(toml_test, large_document)
         toml_stream << "key" << i << " = " << i << "\n";
     }
 
-    std::string large_toml = toml_stream.str();
+    const std::string large_toml = toml_stream.str();
     auto result = toml::deserialize(make_data(large_toml));
     ASSERT_TRUE(result.has_value());
 

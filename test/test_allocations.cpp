@@ -11,6 +11,7 @@
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
+#include "dross/type/timezone.h"
 #include "dross/type/value.h"
 
 #include <gtest/gtest.h>
@@ -19,6 +20,7 @@
 #include <new>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -62,30 +64,30 @@ TEST(timestamp_allocation_test, building_and_copying_allocate_nothing)
         const dross::timestamp built(2024, 1, 21, 15, 30, 0, tz);
     });
     expect_no_allocation("from_components", [&] {
-        (void)dross::timestamp::from_components(2024, 1, 21, 15, 30, 0, tz);
+        std::ignore = dross::timestamp::from_components(2024, 1, 21, 15, 30, 0, tz);
     });
     expect_no_allocation("time point", [&] {
         const dross::timestamp built(tp);
     });
     expect_no_allocation("from_time_point", [&] {
-        (void)dross::timestamp::from_time_point(tp);
+        std::ignore = dross::timestamp::from_time_point(tp);
     });
     expect_no_allocation("now", [&] {
-        (void)dross::timestamp::now();
+        std::ignore = dross::timestamp::now();
     });
     expect_no_allocation("add", [&] {
-        (void)original.add(std::chrono::seconds(1));
+        std::ignore = original.add(std::chrono::seconds(1));
     });
     expect_no_allocation("subtract", [&] {
-        (void)original.subtract(std::chrono::seconds(1));
+        std::ignore = original.subtract(std::chrono::seconds(1));
     });
     expect_no_allocation("arithmetic operators", [&] {
-        (void)(original + std::chrono::seconds(1));
-        (void)(original - std::chrono::seconds(1));
-        (void)(original + std::chrono::minutes(1));
-        (void)(original - std::chrono::minutes(1));
-        (void)(original + std::chrono::hours(1));
-        (void)(original - std::chrono::hours(1));
+        std::ignore = original + std::chrono::seconds(1);
+        std::ignore = original - std::chrono::seconds(1);
+        std::ignore = original + std::chrono::minutes(1);
+        std::ignore = original - std::chrono::minutes(1);
+        std::ignore = original + std::chrono::hours(1);
+        std::ignore = original - std::chrono::hours(1);
     });
     expect_no_allocation("rejected components", [&] {
         const dross::timestamp built(2024, 13, 1);
@@ -351,7 +353,8 @@ std::string tables(const std::string& parent, int count)
     std::string text;
     for (int i = 0; i < count; ++i) {
         const std::string n = std::to_string(i);
-        text += "[" + parent + ".s" + n + "]\nhost = \"h" + n + "\"\nport = " + n + "\n";
+        text.append("[").append(parent).append(".s").append(n);
+        text.append("]\nhost = \"h").append(n).append("\"\nport = ").append(n).append("\n");
     }
     return text;
 }
@@ -397,7 +400,7 @@ TEST(observable_allocation_test, running_out_of_memory_in_set_leaves_later_chang
         bool threw = false;
         dross_test::fail_allocation_after(nth);
         try {
-            (void)volume.set(nth + 1);
+            std::ignore = volume.set(nth + 1);
         } catch (const std::bad_alloc&) {
             threw = true;
         }
@@ -409,7 +412,7 @@ TEST(observable_allocation_test, running_out_of_memory_in_set_leaves_later_chang
         ++failed;
 
         seen.clear();
-        (void)volume.set(-(nth + 1));
+        std::ignore = volume.set(-(nth + 1));
         loop.run_pending();
         ASSERT_EQ(seen.size(), 1U);
         EXPECT_EQ(seen.front(), -(nth + 1));
