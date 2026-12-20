@@ -1,12 +1,16 @@
+#include "dross/type/error.h"
 #include "ipc/poller.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <optional>
 #include <sys/socket.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -18,7 +22,7 @@ class socket_pair final {
 public:
     socket_pair()
     {
-        EXPECT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, _fds), 0);
+        EXPECT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, _fds.data()), 0);
     }
 
     ~socket_pair()
@@ -28,14 +32,16 @@ public:
     }
 
     socket_pair(const socket_pair& other) = delete;
+    socket_pair(socket_pair&& other) = delete;
     socket_pair& operator=(const socket_pair& other) = delete;
+    socket_pair& operator=(socket_pair&& other) = delete;
 
-    int one() const noexcept
+    [[nodiscard]] int one() const noexcept
     {
         return _fds[0];
     }
 
-    int other() const noexcept
+    [[nodiscard]] int other() const noexcept
     {
         return _fds[1];
     }
@@ -57,14 +63,14 @@ private:
         }
     }
 
-    int _fds[2]{ -1, -1 };
+    std::array<int, 2> _fds{ -1, -1 };
 };
 
 dross::poller make_poller()
 {
     auto made = dross::poller::create();
     EXPECT_TRUE(made.has_value());
-    return std::move(*made);
+    return std::move(made).value();
 }
 
 std::optional<dross::poller::event> find(const std::vector<dross::poller::event>& events, const int fd)
@@ -81,7 +87,7 @@ std::optional<dross::poller::event> find(const std::vector<dross::poller::event>
 
 TEST(poller_test, a_socket_with_room_is_writable)
 {
-    socket_pair pair;
+    const socket_pair pair;
     auto watcher = make_poller();
     ASSERT_TRUE(watcher.add(pair.one(), dross::poller::interest::write).has_value());
     const auto ready = watcher.wait(1000ms);
@@ -94,7 +100,7 @@ TEST(poller_test, a_socket_with_room_is_writable)
 
 TEST(poller_test, a_socket_is_readable_once_the_peer_writes)
 {
-    socket_pair pair;
+    const socket_pair pair;
     auto watcher = make_poller();
     ASSERT_TRUE(watcher.add(pair.one(), dross::poller::interest::read).has_value());
 
@@ -114,7 +120,7 @@ TEST(poller_test, a_socket_is_readable_once_the_peer_writes)
 
 TEST(poller_test, change_replaces_what_is_waited_for)
 {
-    socket_pair pair;
+    const socket_pair pair;
     auto watcher = make_poller();
     ASSERT_TRUE(watcher.add(pair.one(), dross::poller::interest::write).has_value());
     ASSERT_TRUE(watcher.change(pair.one(), dross::poller::interest::read).has_value());
@@ -133,7 +139,7 @@ TEST(poller_test, change_replaces_what_is_waited_for)
 
 TEST(poller_test, a_removed_socket_is_not_reported)
 {
-    socket_pair pair;
+    const socket_pair pair;
     auto watcher = make_poller();
     ASSERT_TRUE(watcher.add(pair.one(), dross::poller::interest::read_write).has_value());
     watcher.remove(pair.one());

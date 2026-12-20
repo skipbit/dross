@@ -27,7 +27,7 @@ protected:
         std::filesystem::remove_all(_directory, ignored);
     }
 
-    std::string at(const std::string& name) const
+    [[nodiscard]] std::string at(const std::string& name) const
     {
         return (_directory / name).string();
     }

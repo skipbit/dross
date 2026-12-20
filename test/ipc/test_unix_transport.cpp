@@ -1,6 +1,10 @@
 #include "dross/ipc/error.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/frame.h"
+#include "ipc/limits.h"
 #include "ipc/socket_directory.h"
+#include "ipc/transport.h"
 #include "ipc/unix_socket.h"
 #include "ipc/unix_transport.h"
 
@@ -9,8 +13,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -18,8 +25,10 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -30,7 +39,7 @@ using unix_transport_test = dross_test::socket_directory_test;
 
 // What a transport told its layer above, in order.
 struct entry final {
-    enum class kind {
+    enum class kind : std::uint8_t {
         connected,
         received,
         closed,
@@ -88,7 +97,7 @@ public:
     }
 
 private:
-    void record(entry made)
+    void record(const entry& made)
     {
         std::function<void(const entry&)> action;
         {
@@ -368,7 +377,9 @@ TEST_F(unix_transport_test, a_peer_that_does_not_read_overflows_the_queue_and_is
     ASSERT_TRUE(server.has_value());
     ASSERT_TRUE((*server)->start().has_value());
     const auto peer = raw_peer(events, at("s"));
-    const dross::connection_id id = first_of(events.entries(), entry::kind::connected)->id;
+    const auto entered = first_of(events.entries(), entry::kind::connected);
+    ASSERT_TRUE(entered.has_value());
+    const dross::connection_id id = entered->id;
 
     const std::vector<std::byte> block(dross::kMaxMessageSize);
     std::optional<dross::error> failure;
@@ -551,12 +562,8 @@ namespace {
 // Process time spent on every thread so far.
 std::chrono::microseconds process_time()
 {
-    rusage used{};
-    ::getrusage(RUSAGE_SELF, &used);
-    const auto of = [](const timeval& t) {
-        return std::chrono::seconds{ t.tv_sec } + std::chrono::microseconds{ t.tv_usec };
-    };
-    return of(used.ru_utime) + of(used.ru_stime);
+    // POSIX fixes CLOCKS_PER_SEC at a million.
+    return std::chrono::microseconds{ std::clock() };
 }
 
 // Starts connecting socket to path without making a descriptor, which the
@@ -572,16 +579,16 @@ bool connect_to(const int socket, const std::string& path)
 // GCC's UndefinedBehaviorSanitizer opens a pipe to check an object's
 // vptr, and reports a valid object as invalid when no descriptor is left.
 #if defined(__SANITIZE_ADDRESS__) && ! defined(__clang__)
-constexpr bool sanitizer_needs_descriptors = true;
+constexpr bool kSanitizerNeedsDescriptors = true;
 #else
-constexpr bool sanitizer_needs_descriptors = false;
+constexpr bool kSanitizerNeedsDescriptors = false;
 #endif
 
 }  // namespace
 
 TEST_F(unix_transport_test, a_connection_that_cannot_be_accepted_does_not_spin_the_thread)
 {
-    if (sanitizer_needs_descriptors) {
+    if (kSanitizerNeedsDescriptors) {
         GTEST_SKIP() << "GCC's sanitizers report false errors once no file descriptor is left";
     }
     recorder events;

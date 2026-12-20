@@ -1,12 +1,17 @@
 #include "dross/ipc/grpc/grpc_address.h"
 #include "dross/ipc/grpc/grpc_target.h"
+#include "dross/ipc/message_acceptor.h"
+#include "dross/ipc/message_channel.h"
 #include "dross/ipc/message_place.h"
+#include "dross/type/error.h"
 #include "ipc/grpc/free_port.h"
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cstddef>
+#include <grpcpp/security/credentials.h>
+#include <grpcpp/security/server_credentials.h>
 #include <memory>
 #include <string>
 #include <system_error>

@@ -2,13 +2,11 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
-
 namespace {
 
 using namespace std::chrono_literals;
 
-const dross::accept_pause::time_point kStart{};
+constexpr dross::accept_pause::time_point kStart{};
 
 TEST(accept_pause, is_not_paused_at_first)
 {

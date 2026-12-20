@@ -1,4 +1,7 @@
 #include "dross/ipc/error.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
+#include "ipc/limits.h"
 #include "ipc/outbox.h"
 #include "ipc/socket_directory.h"
 #include "ipc/unix_socket.h"
@@ -7,7 +10,8 @@
 
 #include <cstddef>
 #include <string>
-#include <unistd.h>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -27,7 +31,7 @@ protected:
         _receiving = std::move(**accepted);
     }
 
-    int sending() const noexcept
+    [[nodiscard]] int sending() const noexcept
     {
         return _sending.get();
     }

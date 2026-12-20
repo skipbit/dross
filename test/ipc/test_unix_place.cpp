@@ -1,7 +1,11 @@
 #include "../thread/test_support.h"
 #include "dross/ipc/error.h"
+#include "dross/ipc/message_acceptor.h"
+#include "dross/ipc/message_channel.h"
 #include "dross/ipc/message_place.h"
 #include "dross/ipc/unix_socket.h"
+#include "dross/platform/path.h"
+#include "dross/type/error.h"
 #include "ipc/part_recorder.h"
 #include "ipc/socket_directory.h"
 
@@ -15,7 +19,6 @@
 #include <initializer_list>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -34,7 +37,7 @@ using dross_test::recorder;
 
 class unix_place_test : public dross_test::socket_directory_test {
 protected:
-    dross::ipc::unix_socket place() const
+    [[nodiscard]] dross::ipc::unix_socket place() const
     {
         return dross::ipc::unix_socket{ dross::path{ at("place.sock") } };
     }
@@ -298,6 +301,11 @@ public:
     {
         _channel->close();
     }
+
+    closing_as_it_goes(const closing_as_it_goes& other) = delete;
+    closing_as_it_goes(closing_as_it_goes&& other) = delete;
+    closing_as_it_goes& operator=(const closing_as_it_goes& other) = delete;
+    closing_as_it_goes& operator=(closing_as_it_goes&& other) = delete;
 
     void received(bytes) override
     {

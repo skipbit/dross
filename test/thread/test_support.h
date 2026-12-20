@@ -43,8 +43,8 @@ inline void reset_main_loop()
 // for the tests after it.
 class invalidate_on_exit final {
 public:
-    explicit invalidate_on_exit(dross::timer which)
-        : _which{ std::move(which) }
+    explicit invalidate_on_exit(const dross::timer& which)
+        : _which{ which }
     {
     }
 
@@ -54,7 +54,9 @@ public:
     }
 
     invalidate_on_exit(const invalidate_on_exit& other) = delete;
+    invalidate_on_exit(invalidate_on_exit&& other) = delete;
     invalidate_on_exit& operator=(const invalidate_on_exit& other) = delete;
+    invalidate_on_exit& operator=(invalidate_on_exit&& other) = delete;
 
 private:
     dross::timer _which;
@@ -124,7 +126,7 @@ inline void probe_lock(lock_probe& state) noexcept
 // Probes the lock each time it is copied or destroyed. Small enough, and
 // copied without throwing, that a std::function may keep it inline, and so
 // copy it when it moves.
-struct lock_check final {
+struct lock_check final {  // NOLINT(cppcoreguidelines-special-member-functions): moving has to copy
     std::shared_ptr<lock_probe> state;
 
     explicit lock_check(std::shared_ptr<lock_probe> shared)
@@ -167,7 +169,9 @@ public:
     }
 
     failing_thread_starts(const failing_thread_starts& other) = delete;
+    failing_thread_starts(failing_thread_starts&& other) = delete;
     failing_thread_starts& operator=(const failing_thread_starts& other) = delete;
+    failing_thread_starts& operator=(failing_thread_starts&& other) = delete;
 
     ~failing_thread_starts()
     {

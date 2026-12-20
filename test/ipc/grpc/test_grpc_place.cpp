@@ -3,9 +3,10 @@
 #include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
 #include "dross/ipc/message_connector.h"
+#include "dross/thread/thread.h"
+#include "dross/type/error.h"
 #include "ipc/grpc/cleanup_thread.h"
 #include "ipc/grpc/grpc_place.h"
-#include "ipc/part_calls.h"
 #include "ipc/part_recorder.h"
 #include "ipc/socket_directory.h"
 
@@ -14,7 +15,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
-#include <expected>
 #include <functional>
 #include <grpcpp/security/credentials.h>
 #include <grpcpp/security/server_credentials.h>
@@ -88,6 +88,11 @@ public:
         _destroyed->open();
     }
 
+    acceptor_owner(const acceptor_owner& other) = delete;
+    acceptor_owner(acceptor_owner&& other) = delete;
+    acceptor_owner& operator=(const acceptor_owner& other) = delete;
+    acceptor_owner& operator=(acceptor_owner&& other) = delete;
+
 private:
     std::unique_ptr<dross::ipc::message_acceptor> _acceptor;
     const std::shared_ptr<gate> _destroyed;
@@ -139,17 +144,17 @@ private:
 
 class grpc_place_test : public dross_test::socket_directory_test {
 protected:
-    std::string address() const
+    [[nodiscard]] std::string address() const
     {
         return "unix:" + at("place.sock");
     }
 
-    std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> listen(std::shared_ptr<dross::ipc::message_acceptor_events> events) const
+    [[nodiscard]] std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> listen(std::shared_ptr<dross::ipc::message_acceptor_events> events) const
     {
         return dross::ipc::grpc_listen_at(address(), ::grpc::InsecureServerCredentials(), std::move(events));
     }
 
-    std::shared_ptr<dross::ipc::message_connector> connector() const
+    [[nodiscard]] std::shared_ptr<dross::ipc::message_connector> connector() const
     {
         return dross::ipc::grpc_connector_to(address(), ::grpc::InsecureChannelCredentials(), kPatience);
     }
@@ -190,6 +195,7 @@ TEST_F(grpc_place_test, many_messages_from_many_connections_arrive_whole_and_in_
         channels.push_back(*channel);
     }
     std::vector<std::thread> senders;
+    senders.reserve(kConnections);
     for (int c = 0; c < kConnections; ++c) {
         senders.emplace_back([&channel = channels[c], c] {
             for (int m = 0; m < kMessages; ++m) {
@@ -389,12 +395,12 @@ TEST_F(grpc_place_test, a_message_over_the_largest_fails_and_the_connection_stay
     auto channel = connector()->connect(std::make_shared<recorder>());
     ASSERT_TRUE(channel.has_value());
 
-    const bytes over(64 * 1024 + 1, std::byte{ 1 });
+    const bytes over(std::size_t{ 64 } * 1024 + 1, std::byte{ 1 });
     const auto refused = (*channel)->send(over);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::message_too_large);
 
-    const bytes largest(64 * 1024, std::byte{ 2 });
+    const bytes largest(std::size_t{ 64 } * 1024, std::byte{ 2 });
     ASSERT_TRUE((*channel)->send(largest).has_value());
     ASSERT_TRUE(above->wait_for_accepted(1));
     ASSERT_TRUE(above->events(0)->wait_for_messages(1));
@@ -416,7 +422,7 @@ TEST_F(grpc_place_test, a_queue_that_overflows_closes_the_connection)
 
     // The peer takes no more once its events hold the first message, so
     // what is sent waits, until there is more than a connection holds.
-    const bytes large(64 * 1024, std::byte{ 3 });
+    const bytes large(std::size_t{ 64 } * 1024, std::byte{ 3 });
     std::optional<dross::error> refused;
     for (int sent = 0; sent < 10'000 && ! refused; ++sent) {
         if (auto result = (*channel)->send(large); ! result) {
