@@ -38,6 +38,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_environment.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_path.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_xdg.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/type/test_aliasing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_array.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_boolean.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_data.cpp

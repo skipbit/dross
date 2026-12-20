@@ -142,7 +142,13 @@ value& value::operator=(const std::nullptr_t)
 
 value& value::operator=(const value& other)
 {
-    _store->value = other._store->value;
+    if (_store->value.index() == other._store->value.index()) {
+        _store->value = other._store->value;
+    } else {
+        // The other value may lie inside the one being replaced.
+        auto copied = other._store->value;
+        _store->value = std::move(copied);
+    }
     return *this;
 }
 
@@ -207,7 +213,8 @@ value& value::operator=(dictionary&& d)
 
 value& value::operator=(const timestamp& ts)
 {
-    _store->value = ts;
+    // The timestamp may lie inside the value being replaced.
+    _store->value = timestamp(ts);
     return *this;
 }
 

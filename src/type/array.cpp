@@ -30,6 +30,11 @@ public:
         : contents(list.begin(), list.end())
     {
     }
+
+    [[nodiscard]] bool has_containers() const
+    {
+        return std::any_of(contents.begin(), contents.end(), nesting::is_container);
+    }
 };
 
 #undef DROSS_ARRAY_STORAGE_HIDDEN
@@ -125,21 +130,22 @@ void array::append(value&& v)
 
 void array::append(const iterator& first, const iterator& last)
 {
-    std::for_each(first, last, [this](const value& v) {
-        append(v);
-    });
+    append(const_iterator(first), const_iterator(last));
 }
 
 void array::append(const const_iterator& first, const const_iterator& last)
 {
-    std::for_each(first, last, [this](const value& v) {
-        append(v);
-    });
+    // The range may be this array's own, which growing would move.
+    std::vector<value> added(first._impl->cursor, last._impl->cursor);
+    _store->contents.insert(_store->contents.end(), std::make_move_iterator(added.begin()), std::make_move_iterator(added.end()));
 }
 
 void array::remove(const value& v)
 {
-    std::erase(_store->contents, v);
+    // The value may be one of this array's own, which removing would change.
+    std::erase_if(_store->contents, [unwanted = v](const value& held) {
+        return (held == unwanted);
+    });
 }
 
 array::iterator array::begin()

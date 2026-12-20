@@ -3,6 +3,7 @@
 #include "dross/type/value.h"
 #include "type/nesting.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -22,6 +23,13 @@ namespace dross {
 class DROSS_DICTIONARY_STORAGE_HIDDEN dictionary::storage final : public nesting::node {
 public:
     std::map<std::string, dross::value> contents;
+
+    [[nodiscard]] bool has_containers() const
+    {
+        return std::any_of(contents.begin(), contents.end(), [](const auto& entry) {
+            return nesting::is_container(entry.second);
+        });
+    }
 };
 
 #undef DROSS_DICTIONARY_STORAGE_HIDDEN
