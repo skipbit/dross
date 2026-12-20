@@ -34,7 +34,7 @@ The library works toward these goals. They guide design decisions, but they are 
 
 `.clang-format` holds the layout. `scripts/tools.sh format` applies it with the clang-format release the pull request checks use, and `scripts/tools.sh format-check` runs that check; both need Docker.
 
-`.clang-tidy` holds the analysis, the naming in section 2 included. `scripts/tools.sh lint` runs it, with the clang-tidy release the pull request checks use, over the sources in `src/` and `test/`, except `test/notification/` and `test/thread/`; it needs Docker too, and any finding fails it. `test/.clang-tidy` turns off the checks a test breaks on purpose. The sources in `src/` only macOS compiles are left to `scripts/tools.sh lint-macos`, which runs on macOS with the clang-tidy on `PATH`.
+`.clang-tidy` holds the analysis, the naming in section 2 included. `scripts/tools.sh lint` runs it, with the clang-tidy release the pull request checks use, over the sources in `src/` and `test/`, except `test/notification/`; it needs Docker too, and any finding fails it. `test/.clang-tidy` turns off the checks a test breaks on purpose. The sources in `src/` only macOS compiles are left to `scripts/tools.sh lint-macos`, which runs on macOS with the clang-tidy on `PATH`.
 
 *   **Indentation:** Use 4 spaces.
     *  Do not indent class or function definitions within namespaces.

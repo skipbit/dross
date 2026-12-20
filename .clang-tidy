@@ -1,7 +1,7 @@
 ---
 # What clang-tidy checks in dross. scripts/tools.sh lint runs it over the
-# sources in src/ and test/, except test/notification/ and test/thread/, and
-# any finding fails the check.
+# sources in src/ and test/, except test/notification/, and any finding fails
+# the check.
 # test/.clang-tidy relaxes it for the tests.
 
 # Check configuration
@@ -175,11 +175,11 @@ CheckOptions:
   # header; ignore those so include-cleaner does not require them. The
   # same goes for socket constants such as SOL_SOCKET, which it maps to the
   # Linux kernel headers instead of <sys/socket.h>, and for what Apple's
-  # <fcntl.h> and <sys/types.h> take from headers of their own. setenv and
-  # other POSIX names are mapped to <stdlib.h>, which
+  # <fcntl.h> and <sys/types.h> and glibc's <pthread.h> take from headers of
+  # their own. setenv and other POSIX names are mapped to <stdlib.h>, which
   # modernize-deprecated-headers refuses, so <cstdlib> stands for it.
   - key: misc-include-cleaner.IgnoreHeaders
-    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*;sys/_types/.*;sys/fcntl\.h;stdlib\.h'
+    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*;sys/_types/.*;sys/fcntl\.h;bits/pthreadtypes\.h;stdlib\.h'
   - key: misc-throw-by-value-catch-by-reference.CheckThrowTemporaries
     value: 'true'
   # Headers should contain declarations only - enforce strict separation

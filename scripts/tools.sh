@@ -18,14 +18,14 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # clang-tidy covers every source in src/ and test/, the directories below them
-# included, except test/notification/ and test/thread/. Findings in any header
-# of src/, include/dross/ or test/ these sources pull in fail the check too.
+# included, except test/notification/. Findings in any header of src/,
+# include/dross/ or test/ these sources pull in fail the check too.
 # git lists them, so a file it does not track is never taken, and it lists
 # them before the container starts: a submodule checkout keeps its git
 # directory outside the tree the container sees.
 linted_sources() {
   git -C "$root" ls-files -- 'src/*.cpp' 'test/*.cpp' \
-    ':!test/notification' ':!test/thread'
+    ':!test/notification'
 }
 
 if [ "${1:-}" != lint-macos ] && [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
