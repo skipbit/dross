@@ -661,6 +661,24 @@ jobs:
       - name: Run clang-tidy
         run: scripts/tools.sh lint
 
+  # The sources only macOS compiles, which the container above cannot check.
+  # The runner image carries the same LLVM release line.
+  lint-macos:
+    name: lint (macos)
+    runs-on: macos-15
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Run clang-tidy
+        run: |
+          llvm="$(brew --prefix llvm@18)"
+          PATH="$llvm/bin:$PATH" scripts/tools.sh lint-macos
+
   # The gRPC part, built against the gRPC each platform's packages install:
   # the distribution's on Linux, the oldest release the part takes, and
   # Homebrew's on macOS, the newest. It is built, tested and installed, an
@@ -793,7 +811,7 @@ jobs:
   required:
     name: required
     if: always()
-    needs: [build-and-test, packaging, sanitize, docs, docs-lint, examples, format-check, lint, grpc]
+    needs: [build-and-test, packaging, sanitize, docs, docs-lint, examples, format-check, lint, lint-macos, grpc]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 
