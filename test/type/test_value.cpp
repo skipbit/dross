@@ -597,9 +597,11 @@ TEST(value_test, building_from_a_named_object_leaves_it_alone)
     EXPECT_EQ(copied, dross::value(kept));
     EXPECT_EQ(kept, three_elements());
 
-    const dross::array also_kept = three_elements();
+    dross::array also_kept = three_elements();
     const dross::value copied_too(also_kept);
     EXPECT_EQ(also_kept, three_elements());
+    also_kept.append(dross::value(4));
+    EXPECT_EQ(copied_too, dross::value(three_elements()));
 }
 
 TEST(value_test, assigning_a_temporary_takes_its_contents)
@@ -633,11 +635,12 @@ TEST(value_test, assigning_a_temporary_takes_its_contents)
 
 TEST(value_test, assigning_a_named_object_leaves_it_alone)
 {
-    const dross::array elements = three_elements();
+    dross::array elements = three_elements();
     dross::value v;
     v = elements;
-    EXPECT_EQ(v, dross::value(three_elements()));
     EXPECT_EQ(elements, three_elements());
+    elements.append(dross::value(4));
+    EXPECT_EQ(v, dross::value(three_elements()));
 }
 
 // get_if<T>() points at the held object itself, so asking twice gives the

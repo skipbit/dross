@@ -602,11 +602,12 @@ TEST(array_test, appending_a_temporary_takes_its_contents)
 TEST(array_test, appending_a_named_value_leaves_it_alone)
 {
     const dross::value expected{ three_elements() };
-    const dross::value element{ three_elements() };
+    dross::value element{ three_elements() };
     dross::array a;
     a.append(element);
-    EXPECT_EQ(a[0], expected);
     EXPECT_EQ(element, expected);
+    element = 4;
+    EXPECT_EQ(a[0], expected);
 }
 
 TEST(array_test, moved_from_can_be_assigned_and_filled_again)
