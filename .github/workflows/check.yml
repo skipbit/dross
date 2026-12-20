@@ -646,7 +646,8 @@ jobs:
         run: scripts/tools.sh format-check
 
   # clang-tidy runs at the release the same container pins, over the sources
-  # in src/ and test/type/, and fails on any finding.
+  # in src/ and test/, except test/ipc/, test/notification/ and test/thread/,
+  # and fails on any finding.
   lint:
     name: lint
     runs-on: ubuntu-24.04

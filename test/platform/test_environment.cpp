@@ -2,11 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 TEST(environment_test, existing_value)
 {
     const auto v = dross::environment::value("HOME");
-    EXPECT_TRUE(v.has_value());
-    EXPECT_EQ(v.value(), getenv("HOME"));
+    ASSERT_TRUE(v.has_value());
+    EXPECT_EQ(v.value(), std::getenv("HOME"));
 }
 
 TEST(environment_test, value_not_found)

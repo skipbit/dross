@@ -8,10 +8,11 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -24,10 +25,11 @@ std::string written(const dross::value& input)
     const dross::data output = dross::cbor::serialize(input).value();
     std::string result;
     if (const auto start = output.bytes()) {
-        static constexpr char kDigits[] = "0123456789abcdef";
+        constexpr std::string_view kDigits = "0123456789abcdef";
         for (std::size_t i = 0; i < output.size(); ++i) {
-            result.push_back(kDigits[(*start)[i] >> 4]);
-            result.push_back(kDigits[(*start)[i] & 0x0f]);
+            const unsigned int byte = (*start)[i];
+            result.push_back(kDigits[byte >> 4U]);
+            result.push_back(kDigits[byte & 0x0fU]);
         }
     }
     return result;
@@ -398,12 +400,11 @@ TEST(cbor_deserialize_test, a_bignum_of_more_than_4096_digits_is_refused)
 {
     // 10^4096 - 1 has 4096 digits and needs 1701 bytes; 1701 bytes of 0xff
     // make a number of 4097 digits.
-    const std::string length = "5906a5";
     std::string all_ones;
     for (int i = 0; i < 1701; ++i) {
         all_ones += "ff";
     }
-    EXPECT_EQ(refusal("c2" + length + all_ones), "byte 1: a bignum has more than 4096 digits");
+    EXPECT_EQ(refusal("c25906a5" + all_ones), "byte 1: a bignum has more than 4096 digits");
     EXPECT_EQ(refusal("c25906a6" + all_ones + "ff"), "byte 1: a bignum has more than 4096 digits");
 
     const dross::number largest{ std::string(4096, '9') };
@@ -435,14 +436,14 @@ TEST(cbor_serialize_test, a_number_made_beyond_4096_digits_is_refused)
 
 TEST(cbor_serialize_test, numbers_are_written_to_4096_digits)
 {
-    const std::pair<std::string, std::string> limits[] = {
+    const auto limits = std::to_array<std::pair<std::string, std::string>>({
         { std::string(4096, '9'), std::string(4097, '9') },
         { "-" + std::string(4096, '9'), "-" + std::string(4097, '9') },
         { "1" + std::string(4095, '0') + ".0", "1" + std::string(4096, '0') + ".0" },
         { std::string(4095, '9') + ".9", std::string(4096, '9') + ".9" },
         { "0." + std::string(4096, '1'), "0." + std::string(4097, '1') },
         { "0." + std::string(4095, '0') + "1", "0." + std::string(4096, '0') + "1" },
-    };
+    });
     for (const auto& [within, beyond] : limits) {
         const dross::number written_back{ within };
         ASSERT_FALSE(written_back.is_nan()) << within.size();
