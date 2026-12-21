@@ -1,5 +1,9 @@
+#include "dross/ipc/message_channel.h"
+#include "dross/ipc/message_connector.h"
 #include "dross/ipc/unix_socket.h"
+#include "dross/type/error.h"
 #include "ipc/socket_directory.h"
+#include "ipc/transport.h"
 #include "ipc/unix_transport.h"
 #include "notification/connector.h"
 
@@ -18,6 +22,7 @@
 #include <system_error>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -27,7 +32,7 @@ using namespace std::chrono_literals;
 class connector_test : public dross_test::socket_directory_test {
 protected:
     // What connects to the socket file name in the test's directory.
-    std::shared_ptr<dross::ipc::message_connector> place(const std::string& name) const
+    [[nodiscard]] std::shared_ptr<dross::ipc::message_connector> place(const std::string& name) const
     {
         return dross::ipc::unix_socket{ dross::path{ at(name) } }.connector();
     }
@@ -44,7 +49,7 @@ public:
 
 protected:
     template <typename F>
-    void change(F&& how)
+    void change(const F& how)
     {
         const std::lock_guard guard{ _lock };
         how();
@@ -81,17 +86,17 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    int connections_held() const
+    [[nodiscard]] int connections_held() const
     {
         return _connections;
     }
 
-    const std::vector<std::vector<std::byte>>& messages_held() const
+    [[nodiscard]] const std::vector<std::vector<std::byte>>& messages_held() const
     {
         return _messages;
     }
 
-    const std::vector<dross::error>& reasons_held() const
+    [[nodiscard]] const std::vector<dross::error>& reasons_held() const
     {
         return _reasons;
     }
@@ -103,7 +108,8 @@ private:
 };
 
 // Stands in for what listens: a transport at a path that keeps what it is
-// sent.
+// sent. The transport changes it, so it is never const: a test that only needs
+// it there holds it through a pointer.
 class peer final : public dross::transport_events, public waitable {
 public:
     explicit peer(const std::string& where)
@@ -120,6 +126,11 @@ public:
     {
         _transport.reset();
     }
+
+    peer(const peer& other) = delete;
+    peer(peer&& other) = delete;
+    peer& operator=(const peer& other) = delete;
+    peer& operator=(peer&& other) = delete;
 
     bool joined()
     {
@@ -140,7 +151,7 @@ public:
         _transport->close(*_id);
     }
 
-    const std::vector<std::vector<std::byte>>& messages_held() const
+    [[nodiscard]] const std::vector<std::vector<std::byte>>& messages_held() const
     {
         return _messages;
     }
@@ -196,7 +207,7 @@ TEST_F(connector_test, connects_to_a_peer_that_listens_after_it_started)
     }, 300ms));
     EXPECT_TRUE(events->reasons_held().empty());
 
-    peer there{ at("s") };
+    const auto there = std::make_unique<peer>(at("s"));
     EXPECT_TRUE(events->wait_for([&] {
         return events->connections_held() == 1;
     }));
@@ -247,7 +258,7 @@ TEST_F(connector_test, connects_again_once_the_peer_has_gone_and_come_back)
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
     {
-        peer there{ at("s") };
+        const auto there = std::make_unique<peer>(at("s"));
         ASSERT_TRUE(link.start().has_value());
         ASSERT_TRUE(events->wait_for([&] {
             return events->connections_held() == 1;
@@ -257,7 +268,7 @@ TEST_F(connector_test, connects_again_once_the_peer_has_gone_and_come_back)
         return events->reasons_held().size() == 1;
     }));
 
-    peer back{ at("s") };
+    const auto back = std::make_unique<peer>(at("s"));
     EXPECT_TRUE(events->wait_for([&] {
         return events->connections_held() == 2;
     }));
@@ -286,7 +297,7 @@ TEST_F(connector_test, reports_a_peer_that_ends_the_connection_in_order_with_no_
 
 TEST_F(connector_test, reports_the_reason_given_to_close_and_connects_again)
 {
-    peer there{ at("s") };
+    const auto there = std::make_unique<peer>(at("s"));
     auto events = std::make_shared<above>();
     dross::connector link{ place("s"), events };
     ASSERT_TRUE(link.start().has_value());
@@ -334,17 +345,17 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    int connections_held() const
+    [[nodiscard]] int connections_held() const
     {
         return _connections;
     }
 
-    int ends_held() const
+    [[nodiscard]] int ends_held() const
     {
         return _ends;
     }
 
-    bool overlapped_held() const
+    [[nodiscard]] bool overlapped_held() const
     {
         return _overlapped;
     }
@@ -421,7 +432,7 @@ private:
 
 TEST_F(connector_test, may_be_let_go_from_inside_its_own_event)
 {
-    peer there{ at("s") };
+    const auto there = std::make_unique<peer>(at("s"));
     auto events = std::make_shared<letting_go>();
     auto link = std::make_unique<dross::connector>(place("s"), events);
     ASSERT_TRUE(link->start().has_value());
@@ -462,7 +473,7 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    int tries_held() const
+    [[nodiscard]] int tries_held() const
     {
         return _tries;
     }
@@ -511,7 +522,7 @@ public:
     void connected() override
     {
         change([this] {
-            _log.push_back("connected");
+            _log.emplace_back("connected");
         });
     }
 
@@ -525,12 +536,12 @@ public:
     void disconnected(dross::error) override
     {
         change([this] {
-            _log.push_back("disconnected");
+            _log.emplace_back("disconnected");
         });
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    const std::vector<std::string>& log_held() const
+    [[nodiscard]] const std::vector<std::string>& log_held() const
     {
         return _log;
     }
@@ -735,12 +746,12 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    bool connected_held() const
+    [[nodiscard]] bool connected_held() const
     {
         return _connected;
     }
 
-    bool inside_held() const
+    [[nodiscard]] bool inside_held() const
     {
         return _inside;
     }
@@ -781,7 +792,7 @@ TEST(connector_part_test, the_layer_above_may_go_for_good_while_the_part_tells_i
         return above->inside_held();
     }));
     const std::weak_ptr<owning_above> watched = above;
-    const auto keep = above.get();
+    auto* const keep = above.get();
     above.reset();
     keep->go_on();
 
@@ -829,7 +840,7 @@ TEST(connector_part_test, the_connector_may_go_while_a_part_that_holds_nothing_m
     }));
     // The hold taken for the call is the last on the layer above, which
     // destroys the connector as it goes.
-    const auto keep = above.get();
+    auto* const keep = above.get();
     above.reset();
     keep->go_on();
 

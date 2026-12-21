@@ -6,22 +6,26 @@
 #include "dross/notification/link_event.h"
 #include "dross/notification/listener.h"
 #include "dross/notification/topic.h"
+#include "dross/type/error.h"
 #include "ipc/socket_directory.h"
+#include "ipc/transport.h"
 #include "ipc/unix_transport.h"
 #include "notification/wire.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -65,17 +69,17 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    const std::vector<std::int64_t>& counts_held() const
+    [[nodiscard]] const std::vector<std::int64_t>& counts_held() const
     {
         return _counts;
     }
 
-    const std::vector<dross::link_event>& links_held() const
+    [[nodiscard]] const std::vector<dross::link_event>& links_held() const
     {
         return _links;
     }
 
-    std::size_t links_of(const dross::link_event::kind what) const
+    [[nodiscard]] std::size_t links_of(const dross::link_event::kind what) const
     {
         std::size_t found = 0;
         for (const auto& each : _links) {
@@ -98,7 +102,7 @@ public:
 
 private:
     template <typename F>
-    void change(F&& how)
+    void change(const F& how)
     {
         const std::lock_guard guard{ _lock };
         how();
@@ -145,12 +149,7 @@ bool notify_until_heard(dross::broadcaster& news, heard& got, const std::int64_t
     for (int i = 0; i < 500; ++i) {
         news.notify(kCount, value);
         const bool done = got.wait_for([&] {
-            for (const auto each : got.counts_held()) {
-                if (each == value) {
-                    return true;
-                }
-            }
-            return false;
+            return std::ranges::find(got.counts_held(), value) != got.counts_held().end();
         }, 10ms);
         if (done) {
             return true;
@@ -178,6 +177,11 @@ public:
         _transport.reset();
     }
 
+    fake_broadcaster(const fake_broadcaster& other) = delete;
+    fake_broadcaster(fake_broadcaster&& other) = delete;
+    fake_broadcaster& operator=(const fake_broadcaster& other) = delete;
+    fake_broadcaster& operator=(fake_broadcaster&& other) = delete;
+
     bool wait_for(const std::function<bool()>& done, const std::chrono::milliseconds limit = 5s)
     {
         std::unique_lock guard{ _lock };
@@ -196,12 +200,12 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    const std::vector<dross::wire::message>& messages_held() const
+    [[nodiscard]] const std::vector<dross::wire::message>& messages_held() const
     {
         return _messages;
     }
 
-    bool joined_held() const
+    [[nodiscard]] bool joined_held() const
     {
         return _id.has_value();
     }
@@ -319,7 +323,7 @@ TEST_F(remote_listener_test, a_notification_sent_before_the_subscription_arrives
     ASSERT_TRUE(news.has_value());
     news->notify(kCount, 1);
 
-    listening one{ place };
+    const listening one{ place };
     ASSERT_TRUE(notify_until_heard(*news, *one.got, 2));
     for (const auto each : one.got->counts()) {
         EXPECT_EQ(each, 2);

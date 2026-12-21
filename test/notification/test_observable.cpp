@@ -30,11 +30,11 @@ struct no_equal final {
 };
 
 template <typename T>
-concept observable_of = requires { typename dross::observable<T>; };
+concept observable_of_type = requires { typename dross::observable<T>; };
 
-static_assert(observable_of<int>);
-static_assert(observable_of<std::string>);
-static_assert(! observable_of<no_equal>);
+static_assert(observable_of_type<int>);
+static_assert(observable_of_type<std::string>);
+static_assert(! observable_of_type<no_equal>);
 
 static_assert(! std::is_copy_constructible_v<dross::observable<int>>);
 static_assert(! std::is_copy_assignable_v<dross::observable<int>>);
@@ -43,13 +43,13 @@ static_assert(std::is_copy_constructible_v<dross::observable<int>::proxy>);
 
 // A function of neither one value nor two is refused.
 template <typename F>
-concept watches_int = requires(const dross::observable<int>& value, F function) { value.when_changed(function, dross::delivery::direct()); };
+concept watches_int_type = requires(const dross::observable<int>& value, F function) { value.when_changed(function, dross::delivery::direct()); };
 
-static_assert(watches_int<void (*)(const int&)>);
-static_assert(watches_int<void (*)(const int&, const int&)>);
-static_assert(! watches_int<void (*)()>);
-static_assert(! watches_int<std::nullptr_t>);
-static_assert(! watches_int<void (*)(const std::string&)>);
+static_assert(watches_int_type<void (*)(const int&)>);
+static_assert(watches_int_type<void (*)(const int&, const int&)>);
+static_assert(! watches_int_type<void (*)()>);
+static_assert(! watches_int_type<std::nullptr_t>);
+static_assert(! watches_int_type<void (*)(const std::string&)>);
 
 // Changes a function was given, from whichever thread called it.
 class record final {
@@ -76,6 +76,7 @@ public:
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         std::vector<int> values;
+        values.reserve(_changes.size());
         for (const auto& each : _changes) {
             values.push_back(each.second);
         }
@@ -563,7 +564,7 @@ TEST(observable_test, moving_keeps_the_owner_and_the_subscriptions)
     }, dross::delivery::direct());
     auto proxy = first.make_proxy();
 
-    dross::observable<int> second{ std::move(first) };
+    const dross::observable<int> second{ std::move(first) };
     std::ignore = second.set(2);
     std::ignore = proxy.set(3);
 
@@ -574,7 +575,7 @@ TEST(observable_test, moving_keeps_the_owner_and_the_subscriptions)
 TEST(observable_test, a_moved_from_observable_sets_nothing_and_gives_subscriptions_that_are_not_active)
 {
     dross::observable<int> first{ 1 };
-    dross::observable<int> second{ std::move(first) };
+    const dross::observable<int> second{ std::move(first) };
     record calls;
 
     auto token = first.when_changed([&calls](const int& now) {
@@ -591,7 +592,7 @@ TEST(observable_test, a_moved_from_observable_sets_nothing_and_gives_subscriptio
 TEST(observable_test, a_moved_from_observable_can_be_assigned_to_again)
 {
     dross::observable<int> first{ 1 };
-    dross::observable<int> second{ std::move(first) };
+    const dross::observable<int> second{ std::move(first) };
 
     first = dross::observable<int>{ 5 };
 

@@ -283,12 +283,12 @@ TEST(notification_test, a_subscriber_can_cancel_the_rest_of_its_sending_from_ins
     std::optional<dross::notification> sent;
     std::vector<std::string> seen;
     auto first = subscribe(ears, kCount, [&seen, &sent](const int&) {
-        seen.push_back("first");
+        seen.emplace_back("first");
         sent->cancel();
         sent->cancel();
     }, dross::delivery::queued());
     auto second = subscribe(ears, kCount, [&seen](const int&) {
-        seen.push_back("second");
+        seen.emplace_back("second");
     }, dross::delivery::queued());
 
     sent.emplace(news.notify(kCount, 1));

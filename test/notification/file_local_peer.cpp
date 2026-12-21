@@ -1,6 +1,9 @@
 #include "file_local_peer.h"
 
+#include "dross/notification/broadcaster.h"
 #include "dross/notification/delivery.h"
+#include "dross/notification/listener.h"
+#include "dross/notification/subscription.h"
 #include "dross/notification/topic.h"
 
 #include <atomic>

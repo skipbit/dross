@@ -9,14 +9,18 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <grpcpp/security/credentials.h>
+#include <grpcpp/security/server_credentials.h>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -51,12 +55,12 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    const std::vector<std::int64_t>& counts_held() const
+    [[nodiscard]] const std::vector<std::int64_t>& counts_held() const
     {
         return _counts;
     }
 
-    std::size_t links_of(const dross::link_event::kind what) const
+    [[nodiscard]] std::size_t links_of(const dross::link_event::kind what) const
     {
         std::size_t found = 0;
         for (const auto each : _links) {
@@ -67,7 +71,7 @@ public:
 
 private:
     template <typename F>
-    void change(F&& how)
+    void change(const F& how)
     {
         const std::lock_guard guard{ _lock };
         how();
@@ -113,12 +117,7 @@ bool notify_until_heard(dross::broadcaster& news, const dross::topic<std::int64_
     for (int i = 0; i < 1000; ++i) {
         news.notify(which, value);
         const bool done = got.wait_for([&] {
-            for (const auto each : got.counts_held()) {
-                if (each == value) {
-                    return true;
-                }
-            }
-            return false;
+            return std::ranges::find(got.counts_held(), value) != got.counts_held().end();
         }, 10ms);
         if (done) {
             return true;
@@ -135,12 +134,12 @@ protected:
         ASSERT_FALSE(_address.empty());
     }
 
-    dross::ipc::grpc_address address() const
+    [[nodiscard]] dross::ipc::grpc_address address() const
     {
         return { _address, grpc::InsecureServerCredentials() };
     }
 
-    dross::ipc::grpc_target target() const
+    [[nodiscard]] dross::ipc::grpc_target target() const
     {
         return { _address, grpc::InsecureChannelCredentials() };
     }
@@ -153,7 +152,7 @@ TEST_F(grpc_notification_test, a_listener_hears_a_broadcaster_published_at_the_a
 {
     auto news = dross::broadcaster::create(address());
     ASSERT_TRUE(news.has_value());
-    listening one{ target(), kCount };
+    const listening one{ target(), kCount };
 
     EXPECT_TRUE(notify_until_heard(*news, kCount, *one.got, 42));
 }
@@ -174,18 +173,15 @@ TEST_F(grpc_notification_test, each_listener_hears_only_the_names_it_subscribed_
 {
     auto news = dross::broadcaster::create(address());
     ASSERT_TRUE(news.has_value());
-    listening counting{ target(), kCount };
+    const listening counting{ target(), kCount };
     listening other{ target(), kOther };
 
     ASSERT_TRUE(notify_until_heard(*news, kCount, *counting.got, 1));
     ASSERT_TRUE(notify_until_heard(*news, kOther, *other.got, 2));
     EXPECT_TRUE(other.got->wait_for([&] {
-        for (const auto each : other.got->counts_held()) {
-            if (each != 2) {
-                return false;
-            }
-        }
-        return true;
+        return std::ranges::all_of(other.got->counts_held(), [](const std::int64_t each) {
+            return each == 2;
+        });
     }));
 }
 

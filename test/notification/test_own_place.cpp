@@ -5,16 +5,15 @@
 #include "dross/notification/delivery.h"
 #include "dross/notification/listener.h"
 #include "dross/notification/topic.h"
+#include "dross/type/error.h"
 #include "dross/type/value.h"
 #include "notification/wire.h"
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -44,7 +43,7 @@ public:
 
 protected:
     template <typename F>
-    void change(F&& how)
+    void change(const F& how)
     {
         const std::lock_guard guard{ _lock };
         how();
@@ -72,7 +71,7 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    const std::vector<bytes>& sent_held() const
+    [[nodiscard]] const std::vector<bytes>& sent_held() const
     {
         return _sent;
     }
@@ -107,7 +106,7 @@ public:
     {
     }
 
-    std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> listen(std::shared_ptr<dross::ipc::message_acceptor_events> events) const
+    [[nodiscard]] std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> listen(std::shared_ptr<dross::ipc::message_acceptor_events> events) const
     {
         _state->events = events;
         ++_state->listens;
@@ -153,10 +152,13 @@ public:
     {
     }
 
+    ~own_connectable_place() = default;
     own_connectable_place(const own_connectable_place& other) = delete;
+    own_connectable_place(own_connectable_place&& other) = delete;
     own_connectable_place& operator=(const own_connectable_place& other) = delete;
+    own_connectable_place& operator=(own_connectable_place&& other) = delete;
 
-    std::shared_ptr<dross::ipc::message_connector> connector() const
+    [[nodiscard]] std::shared_ptr<dross::ipc::message_connector> connector() const
     {
         return _part;
     }
@@ -175,7 +177,7 @@ public:
     }
 
     // Read inside a condition given to wait_for(), which holds the lock.
-    std::optional<std::int64_t> value_held() const
+    [[nodiscard]] std::optional<std::int64_t> value_held() const
     {
         return _value;
     }
@@ -185,22 +187,22 @@ private:
 };
 
 template <typename P>
-concept publishable_at = requires(const P& place) { dross::broadcaster::create(place); };
+concept publishable_at_type = requires(const P& place) { dross::broadcaster::create(place); };
 
 template <typename P>
-concept listenable_at = requires(const P& place) { dross::listener::create(place); };
+concept listenable_at_type = requires(const P& place) { dross::listener::create(place); };
 
-static_assert(publishable_at<own_listenable_place>);
-static_assert(! publishable_at<own_connectable_place>);
-static_assert(! publishable_at<int>);
-static_assert(listenable_at<own_connectable_place>);
-static_assert(! listenable_at<own_listenable_place>);
-static_assert(! listenable_at<int>);
+static_assert(publishable_at_type<own_listenable_place>);
+static_assert(! publishable_at_type<own_connectable_place>);
+static_assert(! publishable_at_type<int>);
+static_assert(listenable_at_type<own_connectable_place>);
+static_assert(! listenable_at_type<own_listenable_place>);
+static_assert(! listenable_at_type<int>);
 
 // A place that gives no connector.
 class connectorless_place {
 public:
-    std::shared_ptr<dross::ipc::message_connector> connector() const
+    [[nodiscard]] static std::shared_ptr<dross::ipc::message_connector> connector()
     {
         return nullptr;
     }

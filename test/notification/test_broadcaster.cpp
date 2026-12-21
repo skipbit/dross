@@ -1,6 +1,7 @@
 #include "../thread/test_support.h"
 #include "dross/notification/broadcaster.h"
 #include "dross/notification/delivery.h"
+#include "dross/notification/error.h"
 #include "dross/notification/listener.h"
 #include "dross/notification/notification.h"
 #include "dross/notification/subscription.h"
@@ -18,6 +19,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <type_traits>
@@ -43,30 +45,36 @@ inline constexpr dross::topic<progress> kOther{ "com.example.test.other" };
 inline constexpr dross::topic<int> kCount{ "com.example.test.count" };
 inline constexpr dross::topic<std::string> kText{ "com.example.test.text" };
 
-// Counts the copies and moves made of it, through counters it shares.
-struct counted final {
-    std::shared_ptr<std::atomic<int>> copies;
-    std::shared_ptr<std::atomic<int>> moves;
+// How often the values that share it were copied and moved.
+struct tally final {
+    std::atomic<int> copies{ 0 };
+    std::atomic<int> moves{ 0 };
+};
 
-    counted()
-        : copies{ std::make_shared<std::atomic<int>>(0) }
-        , moves{ std::make_shared<std::atomic<int>>(0) }
+// Counts the copies and moves made of it on a tally, which outlives it.
+struct counted final {
+    tally* on;
+
+    explicit counted(tally& shared)
+        : on{ &shared }
     {
     }
 
     counted(const counted& other)
-        : copies{ other.copies }
-        , moves{ other.moves }
+        : on{ other.on }
     {
-        ++*copies;
+        ++on->copies;
     }
 
     counted(counted&& other) noexcept
-        : copies{ other.copies }
-        , moves{ other.moves }
+        : on{ other.on }
     {
-        ++*moves;
+        ++on->moves;
     }
+
+    ~counted() = default;
+    counted& operator=(const counted& other) = delete;
+    counted& operator=(counted&& other) = delete;
 };
 
 inline constexpr dross::topic<counted> kCounted{ "com.example.test.counted" };
@@ -81,10 +89,10 @@ struct has_member final {
 inline constexpr dross::topic<has_member> kHasMember{ "com.example.test.has_member" };
 
 template <typename F>
-concept hears_count = requires(dross::listener& ears, F function) { ears.subscribe(kCount, function, dross::delivery::direct()); };
+concept hears_count_type = requires(dross::listener& ears, F function) { ears.subscribe(kCount, function, dross::delivery::direct()); };
 
-static_assert(hears_count<void (*)(const int&)>);
-static_assert(! hears_count<std::nullptr_t>);
+static_assert(hears_count_type<void (*)(const int&)>);
+static_assert(! hears_count_type<std::nullptr_t>);
 
 // Subscribes and unwraps, failing the test when subscribing fails.
 template <typename T, typename F>
@@ -161,28 +169,28 @@ TEST(broadcaster_test, a_value_sent_is_copied_once_from_an_lvalue_and_never_from
     auto second = subscribe(ears, kCounted, [](const counted&) {
     }, dross::delivery::direct());
 
-    const counted kept;
+    tally of_kept;
+    const counted kept{ of_kept };
     news.notify(kCounted, kept);
-    EXPECT_EQ(kept.copies->load(), 1);
+    EXPECT_EQ(of_kept.copies.load(), 1);
 
-    counted moved;
-    const auto copies = moved.copies;
+    tally of_moved;
+    counted moved{ of_moved };
     news.notify(kCounted, std::move(moved));
-    EXPECT_EQ(copies->load(), 0);
+    EXPECT_EQ(of_moved.copies.load(), 0);
 }
 
 TEST(broadcaster_test, a_notification_no_one_subscribes_to_is_not_put_anywhere)
 {
     auto news = dross::broadcaster::create();
 
-    counted moved;
-    const auto moves = moved.moves;
-    const auto copies = moved.copies;
+    tally of_moved;
+    counted moved{ of_moved };
     news.notify(kCounted, std::move(moved));
 
     // One move into the parameter, and none into a value for subscribers.
-    EXPECT_EQ(moves->load(), 1);
-    EXPECT_EQ(copies->load(), 0);
+    EXPECT_EQ(of_moved.moves.load(), 1);
+    EXPECT_EQ(of_moved.copies.load(), 0);
 }
 
 TEST(broadcaster_test, topics_of_one_name_and_different_types_do_not_reach_each_other)
@@ -191,10 +199,10 @@ TEST(broadcaster_test, topics_of_one_name_and_different_types_do_not_reach_each_
     auto ears = dross::listener::create(news);
     std::vector<std::string> seen;
     auto as_progress = subscribe(ears, kProgress, [&seen](const progress&) {
-        seen.push_back("progress");
+        seen.emplace_back("progress");
     }, dross::delivery::direct());
     auto as_ratio = subscribe(ears, kProgressAsRatio, [&seen](const ratio&) {
-        seen.push_back("ratio");
+        seen.emplace_back("ratio");
     }, dross::delivery::direct());
 
     news.notify(kProgressAsRatio, ratio{ 0.5 });
@@ -439,7 +447,7 @@ TEST(broadcaster_test, subscribing_with_an_empty_member_pointer_stops_the_progra
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     auto news = dross::broadcaster::create();
     auto ears = dross::listener::create(news);
-    void (has_member::*no_member)() const = nullptr;
+    void (has_member::*const no_member)() const = nullptr;
 
     EXPECT_DEATH(std::ignore = ears.subscribe(kHasMember, no_member, dross::delivery::direct()), "dross: listener::subscribe: the function is empty");
 }
@@ -517,6 +525,7 @@ TEST(broadcaster_test, sending_subscribing_and_ending_on_many_threads_at_once_is
     constexpr int kThreads = 4;
     constexpr int kRounds = 200;
     std::vector<std::thread> threads;
+    threads.reserve(kThreads);
     for (int t = 0; t < kThreads; ++t) {
         threads.emplace_back([&]() {
             for (int round = 0; round < kRounds; ++round) {

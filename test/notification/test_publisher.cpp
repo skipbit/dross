@@ -1,6 +1,7 @@
 #include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
 #include "dross/type/array.h"
+#include "dross/type/error.h"
 #include "dross/type/value.h"
 #include "notification/publisher.h"
 #include "notification/wire.h"
@@ -8,13 +9,13 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <tuple>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -51,7 +52,7 @@ class fake_place {
 public:
     dross::publisher::listen_function listen()
     {
-        return [this](std::shared_ptr<dross::ipc::message_acceptor_events> events) -> std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> {
+        return [this](const std::shared_ptr<dross::ipc::message_acceptor_events>& events) -> std::expected<std::unique_ptr<dross::ipc::message_acceptor>, dross::error> {
             const auto ordinal = static_cast<std::size_t>(++listens);
             this->events = events;
             if (on_listen) {
@@ -278,6 +279,7 @@ TEST(publisher_test, channels_told_from_many_threads_at_once_are_each_kept)
         events.push_back(place.events->accepted(channels.back()));
     }
     std::vector<std::thread> parts;
+    parts.reserve(kChannels);
     for (int i = 0; i < kChannels; ++i) {
         parts.emplace_back([&events, i] {
             for (int round = 0; round < 100; ++round) {

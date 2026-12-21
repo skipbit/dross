@@ -7,7 +7,7 @@
 #   scripts/tools.sh format        rewrite the sources in place
 #   scripts/tools.sh format-check  fail on a source that is not formatted
 #   scripts/tools.sh lint          run clang-tidy over the sources in src/ and
-#                                  test/, with the exceptions below
+#                                  test/
 #   scripts/tools.sh lint-macos    run it over those in src/ only macOS compiles
 #
 # Outside the container it starts one and runs itself inside it. lint-macos
@@ -18,14 +18,13 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # clang-tidy covers every source in src/ and test/, the directories below them
-# included, except test/notification/. Findings in any header of src/,
-# include/dross/ or test/ these sources pull in fail the check too.
-# git lists them, so a file it does not track is never taken, and it lists
-# them before the container starts: a submodule checkout keeps its git
-# directory outside the tree the container sees.
+# included. Findings in any header of src/, include/dross/ or test/ these
+# sources pull in fail the check too. git lists them, so a file it does not
+# track is never taken, and it lists them before the container starts: a
+# submodule checkout keeps its git directory outside the tree the container
+# sees.
 linted_sources() {
-  git -C "$root" ls-files -- 'src/*.cpp' 'test/*.cpp' \
-    ':!test/notification'
+  git -C "$root" ls-files -- 'src/*.cpp' 'test/*.cpp'
 }
 
 if [ "${1:-}" != lint-macos ] && [ -z "${DROSS_TOOLS_CONTAINER:-}" ]; then
