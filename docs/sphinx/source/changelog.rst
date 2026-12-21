@@ -6,8 +6,19 @@ All notable changes to the dross project will be documented here.
 The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`_,
 and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0.html>`_.
 
-Unreleased
-----------
+0.3.1 - 2026-12-21
+------------------
+
+This release is ABI compatible with 0.3.0, and the soname stays
+``libdross.so.0.3``. Code built against 0.3.0 runs with it without being
+rebuilt.
+
+Changed
+~~~~~~~
+
+- ``thread::create()`` and ``operation_queue::enqueue()`` given a callback
+  copy the functions given to them fewer times, moving them where they
+  used to copy them. This takes effect in code built against 0.3.1
 
 Fixed
 ~~~~~
@@ -20,7 +31,9 @@ Fixed
   lies inside it, or that holds it. ``d = *d["k"].get_if<dictionary>()``
   used to read freed memory, and ``d["k"] = d`` could leave a wrong value.
   ``array::append()`` of the array's own range and ``array::remove()`` of
-  one of its own elements went wrong in the same way
+  one of its own elements went wrong in the same way. Moving a value into
+  something it holds, as ``a[0] = std::move(a)`` does, still loses the
+  memory; the reference says to copy it there instead
 
 0.3.0 - 2026-12-19
 ------------------
