@@ -39,7 +39,7 @@ struct subscribed final {
 
 subscribed subscribe(const dross::delivery& how, std::function<void(int)> function)
 {
-    auto which = std::make_shared<receiver>(dross::delivery_access::resolve(how), [function](const void* value) {
+    auto which = std::make_shared<receiver>(dross::delivery_access::resolve(how), [function = std::move(function)](const void* value) {
         function(*static_cast<const int*>(value));
     });
     auto token = dross::subscription_access::make(which);
@@ -418,7 +418,7 @@ TEST(subscription_test, moving_leaves_the_source_empty)
     auto [sender_side, token] = subscribe(dross::delivery::direct(), [](int) {
     });
 
-    dross::subscription moved{ std::move(token) };
+    const dross::subscription moved{ std::move(token) };
 
     EXPECT_TRUE(moved.active());
     EXPECT_FALSE(token.active());

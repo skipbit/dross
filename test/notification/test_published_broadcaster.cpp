@@ -3,13 +3,16 @@
 #include "dross/notification/delivery.h"
 #include "dross/notification/listener.h"
 #include "dross/notification/topic.h"
+#include "dross/type/error.h"
 #include "dross/type/value_traits.h"
 #include "ipc/socket_directory.h"
+#include "ipc/transport.h"
 #include "ipc/unix_transport.h"
 #include "notification/wire.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -21,7 +24,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
-#include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -58,6 +61,11 @@ public:
         _transport.reset();
     }
 
+    remote(const remote& other) = delete;
+    remote(remote&& other) = delete;
+    remote& operator=(const remote& other) = delete;
+    remote& operator=(remote&& other) = delete;
+
     bool ready()
     {
         return wait_for([this] {
@@ -80,7 +88,7 @@ public:
     }
 
     // The same, for a condition given to wait_for(), which holds the lock.
-    const std::vector<dross::wire::notice>& notices_held() const
+    [[nodiscard]] const std::vector<dross::wire::notice>& notices_held() const
     {
         return _notices;
     }
@@ -153,12 +161,9 @@ bool notify_until_received(dross::broadcaster& news, remote& peer, const dross::
     for (int i = 0; i < 500; ++i) {
         news.notify(which, value);
         const bool got = peer.wait_for([&] {
-            for (const auto& each : peer.notices_held()) {
-                if (each.name == which.name()) {
-                    return true;
-                }
-            }
-            return false;
+            return std::ranges::any_of(peer.notices_held(), [&which](const dross::wire::notice& each) {
+                return each.name == which.name();
+            });
         }, 10ms);
         if (got) {
             return true;

@@ -26,8 +26,9 @@ std::vector<std::byte> bytes_of(const dross::value& written)
 {
     const dross::data bytes = dross::cbor::serialize(written).value();
     std::vector<std::byte> result;
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-        result.push_back(static_cast<std::byte>(bytes[i]));
+    result.reserve(bytes.size());
+    for (const auto each : bytes) {
+        result.push_back(static_cast<std::byte>(each));
     }
     return result;
 }
