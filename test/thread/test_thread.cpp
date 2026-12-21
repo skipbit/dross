@@ -192,7 +192,7 @@ TEST(thread_test, main_threads_native_id_is_known_once_the_main_thread_has_used_
 #else
     // Elsewhere it can only be read on the main thread itself; adopting it
     // is what fills the id in.
-    static_cast<void>(dross::thread::current());
+    std::ignore = dross::thread::current();
     EXPECT_TRUE(dross::thread::main().native_id().has_value());
 #endif
 }
@@ -520,7 +520,7 @@ TEST(thread_test, join_for_zero_does_not_wait_and_reports_the_current_state)
     // A join_for() that does wait is seen as one, so the zero above means no
     // wait began rather than that none could be seen.
     std::thread quitter{ [worker, source]() mutable {
-        static_cast<void>(source->await_waits(1));
+        std::ignore = source->await_waits(1);
         worker.quit();
     } };
     const bool joined = worker.join_for(kTimeout);
@@ -599,8 +599,8 @@ TEST(thread_test, many_threads_drive_the_registry_and_the_loop_concurrently)
             // Exercised concurrently with the perform() calls above, on a
             // thread of its own: adopts this poster and reads the registry
             // while other posters and worker loops are doing the same.
-            static_cast<void>(dross::thread::all());
-            static_cast<void>(dross::thread::current());
+            std::ignore = dross::thread::all();
+            std::ignore = dross::thread::current();
         });
     }
     for (auto& poster : posters) {
@@ -722,7 +722,7 @@ TEST(thread_test, is_current_and_join_work_on_a_record_reached_via_all_without_a
     // a thread reaching its own record through thread::all() without ever
     // having been adopted.
     auto finder = dross::thread::create([]() {
-        static_cast<void>(dross::thread::main());
+        std::ignore = dross::thread::main();
     }).value();
     ASSERT_TRUE(finder.join_for(kTimeout));
 
@@ -771,7 +771,7 @@ TEST(thread_test, an_adopted_thread_that_touched_the_loop_first_reports_perform_
         // Touches the run loop module before this one, so the run loop's
         // own thread-local holder is constructed first and destroyed last
         // on this thread. This is exactly how defect 2 arose.
-        static_cast<void>(dross::runloop::current());
+        std::ignore = dross::runloop::current();
         adopted = dross::thread::current();
     }).value();
 
@@ -803,9 +803,9 @@ TEST(thread_test, current_is_defined_from_a_thread_local_destructor_that_outlive
             performed = id.has_value();
             was_finished = self.finished();
         } };
-        static_cast<void>(kProbe);
+        std::ignore = kProbe;
 
-        static_cast<void>(dross::thread::current());
+        std::ignore = dross::thread::current();
     } };
     worker.join();
 

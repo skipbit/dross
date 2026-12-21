@@ -876,9 +876,9 @@ TEST(runloop_test, current_is_defined_from_a_thread_local_destructor_that_outliv
             });
             performed = id.has_value();
         } };
-        static_cast<void>(kProbe);
+        std::ignore = kProbe;
 
-        static_cast<void>(dross::runloop::current());
+        std::ignore = dross::runloop::current();
     } };
     worker.join();
 
@@ -890,7 +890,7 @@ TEST(runloop_test, a_task_is_copied_and_destroyed_only_outside_the_loops_lock)
 {
     dross::runloop loop = dross::runloop_access::standalone(dross::time_source::steady());
     const lock_check check{ std::make_shared<lock_probe>([loop]() {
-        static_cast<void>(loop.pending_count());
+        std::ignore = loop.pending_count();
     }) };
 
     const auto post_from_another_thread = [&loop, &check](int count) {

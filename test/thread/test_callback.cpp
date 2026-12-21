@@ -109,7 +109,7 @@ TEST(thread_callback_test, the_callback_comes_once_the_threads_loop_has_ended)
             // Runs on the new thread's loop after body has returned, slowly
             // enough that a callback handed on before the loop ends runs
             // first.
-            (void)dross::thread::current().perform([task_ran]() {
+            std::ignore = dross::thread::current().perform([task_ran]() {
                 std::this_thread::sleep_for(std::chrono::milliseconds{ 50 });
                 *task_ran = true;
             });
@@ -171,7 +171,7 @@ TEST(thread_callback_test, the_callback_runs_on_a_given_queue_after_its_last_han
     {
         auto queue = dross::operation_queue::create(1).value();
         auto worker = dross::thread::create([release]() {
-            (void)release->wait();
+            std::ignore = release->wait();
         }, [saw]() {
             saw->called.set();
         }, queue);
@@ -211,7 +211,7 @@ TEST(thread_callback_test, the_callback_is_dropped_once_the_creating_thread_has_
 
     ASSERT_TRUE(creator.perform([&worker, &created, called, release]() {
         worker = dross::thread::create([release]() {
-            (void)release->wait();
+            std::ignore = release->wait();
         }, [called]() {
             *called = true;
         }).value();
@@ -389,7 +389,7 @@ TEST(queue_callback_test, the_callback_runs_on_a_given_queue_after_its_last_hand
     {
         auto destination = dross::operation_queue::create(1).value();
         ASSERT_TRUE(queue.enqueue([release]() {
-            (void)release->wait();
+            std::ignore = release->wait();
         }, record(saw), destination));
     }
 
@@ -445,7 +445,7 @@ TEST(queue_callback_test, queued_on_a_worker_after_its_queues_last_handle_the_ca
     {
         auto queue = dross::operation_queue::create(1).value();
         ASSERT_TRUE(queue.enqueue([other, saw, dropped]() mutable {
-            (void)dropped->wait();
+            std::ignore = dropped->wait();
             // The queue has stopped and runs what is left, so this worker
             // leaves as soon as its loop is empty.
             EXPECT_TRUE(other.enqueue([]() {

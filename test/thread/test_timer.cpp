@@ -375,11 +375,10 @@ TEST(timer_test, installing_on_an_explicit_loop_runs_on_that_loops_thread)
 
     std::atomic<std::uint64_t> ran_on{ 0 };
     dross_test::event fired;
-    const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&ran_on, &fired](const dross::timer&) {
+    [[maybe_unused]] const dross::timer t = dross::timer::once(std::chrono::milliseconds{ 0 }, [&ran_on, &fired](const dross::timer&) {
         ran_on.store(dross::thread::current().native_id().value());
         fired.set();
     }, *worker_loop);
-    static_cast<void>(t);
 
     ASSERT_TRUE(fired.wait());
 
