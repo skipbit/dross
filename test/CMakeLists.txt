@@ -37,6 +37,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/test_misuse.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_environment.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_path.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_poller.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/test_xdg.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_aliasing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_array.cpp
@@ -64,7 +65,6 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_message_place.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_outbox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_part_calls.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_poller.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_place.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_socket.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_socket_calls.cpp

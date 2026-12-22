@@ -13,14 +13,14 @@ find_package(Threads REQUIRED)
 # The tests compile the hidden ones too, so the list reaches the parent scope.
 if (APPLE)
     set(DROSS_PLATFORM_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/poller_kqueue.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_macos.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_kqueue.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/thread/native_macos.cpp
     )
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(DROSS_PLATFORM_SOURCES
-        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/poller_epoll.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_linux.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_epoll.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/thread/native_linux.cpp
     )
 else()
