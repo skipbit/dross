@@ -75,6 +75,12 @@ private:
     std::unique_ptr<storage> _store;
 };
 
+// Whether wanted includes one.
+[[nodiscard]] DROSS_POLLER_HIDDEN constexpr bool wants(const poller::interest wanted, const poller::interest one) noexcept
+{
+    return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
+}
+
 #undef DROSS_POLLER_HIDDEN
 
 }  // namespace dross

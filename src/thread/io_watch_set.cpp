@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -15,15 +14,6 @@
 #include <vector>
 
 namespace dross {
-
-namespace {
-
-[[nodiscard]] bool wants(const poller::interest wanted, const poller::interest one)
-{
-    return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
-}
-
-}  // namespace
 
 std::expected<void, error> io_watch_set::install(const handle& which, const int fd, const poller::interest wanted)
 {

@@ -29,11 +29,6 @@ using kernel_event = struct kevent;
 // own identifiers, apart from file descriptors.
 constexpr std::uintptr_t kWakeIdent = 0;
 
-[[nodiscard]] bool wants(const poller::interest wanted, const poller::interest one)
-{
-    return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
-}
-
 }  // namespace
 
 // A kqueue, with a user event that wake() triggers.
