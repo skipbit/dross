@@ -1,14 +1,26 @@
 #pragma once
 
 #include "dross/thread/runloop.h"
+#include "dross/type/error.h"
+#include "platform/poller.h"
+#include "thread/io_watch.h"
 #include "thread/time_source.h"
 
 #include <cstddef>
+#include <expected>
 #include <memory>
 
 // Ways to make and inspect a run loop that the public interface does not
 // offer. Used by the library's own tests and by the notification layer.
 namespace dross {
+
+// Keeps a declaration in the library's exported symbol table although it
+// names a hidden type: the tests link to the library and call these.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_RUNLOOP_ACCESS_EXPORTED __attribute__((visibility("default")))
+#else
+#define DROSS_RUNLOOP_ACCESS_EXPORTED
+#endif
 
 class runloop_access final {
 public:
@@ -31,9 +43,22 @@ public:
     // refuses tasks from then on and drops what it still holds.
     static std::size_t run_to_end(runloop& loop);
 
-    // The same, but runs until nothing is left: no task queued and no
-    // timer installed. See runloop::storage::run_to_end().
+    // The same, but runs until nothing is left: no task queued, no timer
+    // installed and no descriptor watched. See runloop::storage::run_to_end().
     static std::size_t run_to_end_when_idle(runloop& loop);
+
+    // The watching of file descriptors on loop; see runloop::storage.
+    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<bool, error> install_io_watch(const runloop& loop,
+                                                                                                   const std::shared_ptr<io_watch>& which,
+                                                                                                   int fd,
+                                                                                                   poller::interest wanted);
+    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<void, error> change_io_watch(const runloop& loop,
+                                                                                                  const io_watch* which,
+                                                                                                  int fd,
+                                                                                                  poller::interest wanted);
+    DROSS_RUNLOOP_ACCESS_EXPORTED static void remove_io_watch(const runloop& loop, const io_watch* which, int fd);
 };
+
+#undef DROSS_RUNLOOP_ACCESS_EXPORTED
 
 }  // namespace dross
