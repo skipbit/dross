@@ -159,7 +159,9 @@ INCLUDE_PATH           =
 INCLUDE_FILE_PATTERNS  = 
 PREDEFINED             = DROSS_ARRAY_STORAGE_HIDDEN= \
                          DROSS_BROADCASTER_STORAGE_HIDDEN= \
-                         DROSS_DICTIONARY_STORAGE_HIDDEN=
+                         DROSS_DICTIONARY_STORAGE_HIDDEN= \
+                         DROSS_RUNLOOP_STORAGE_HIDDEN= \
+                         DROSS_TIMER_STORAGE_HIDDEN=
 EXPAND_AS_DEFINED      = 
 SKIP_FUNCTION_MACROS   = YES
 
