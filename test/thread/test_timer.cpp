@@ -570,7 +570,7 @@ TEST(timer_test, a_callback_that_lets_an_exception_out_stops_the_program)
             }, loop);
             loop.run_pending();
         },
-        "dross: runloop: a task or a timer's callback let an exception out: from a timer");
+        "dross: runloop: a task or a callback let an exception out: from a timer");
 }
 
 TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_program)
@@ -584,7 +584,7 @@ TEST(timer_test, a_one_shot_callback_that_lets_an_exception_out_stops_the_progra
             }, loop);
             loop.run_pending();
         },
-        "dross: runloop: a task or a timer's callback let an exception out: from a timer");
+        "dross: runloop: a task or a callback let an exception out: from a timer");
 }
 
 TEST(timer_test, an_empty_callback_stops_the_program)

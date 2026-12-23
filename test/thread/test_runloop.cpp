@@ -747,7 +747,7 @@ TEST(runloop_test, a_task_that_lets_an_exception_out_stops_the_program)
             });
             loop.run_pending();
         },
-        "dross: runloop: a task or a timer's callback let an exception out: from a task");
+        "dross: runloop: a task or a callback let an exception out: from a task");
 }
 
 TEST(runloop_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the_program)
@@ -761,7 +761,7 @@ TEST(runloop_test, a_task_that_lets_out_what_is_not_a_std_exception_stops_the_pr
             });
             loop.run();
         },
-        "dross: runloop: a task or a timer's callback let an exception out");
+        "dross: runloop: a task or a callback let an exception out");
 }
 
 TEST(runloop_test, a_due_timer_fires_before_a_queued_task)

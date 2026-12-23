@@ -84,7 +84,7 @@ public:
     bool is_running() const;
     bool finished() const;
 
-    // Whether a task or a timer's callback is running on this loop.
+    // Whether a task, a timer's callback or a watch is running on this loop.
     bool running_work() const;
 
     // Adds which to this loop's installed timers, due at first_deadline.
@@ -99,7 +99,8 @@ public:
     std::size_t timer_count() const;
 
     // Watches fd for which. False, without watching, once this loop is
-    // finished. Fails as io_watch_set::install() does.
+    // finished. Fails as io_watch_set::install() does. False is not success:
+    // a caller checks both that there is a value and that it is true.
     [[nodiscard]] std::expected<bool, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
 
     // Changes what which waits for on fd. Fails when it is not installed.
@@ -162,8 +163,8 @@ private:
     // A pass whose boundary is now.
     pass fresh_pass() const;
 
-    // Takes the next task or due timer for current_pass, waiting until the
-    // deadline. Returns the next task or due timer, or an empty pointer when
+    // Takes the next task, due timer or ready descriptor for current_pass,
+    // waiting until the deadline. Returns the work, or an empty pointer when
     // quit() was seen, which consumes the request only when consume_quit is
     // true, or when the deadline passed with nothing to run.
     //
@@ -200,9 +201,10 @@ private:
     // take.
     [[nodiscard]] bool wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
 
-    // Runs one task or timer fire with the lock released, and takes the
-    // lock back after. The captures go too, so their own code runs outside
-    // the lock as well. Work that lets an exception out stops the program.
+    // Runs one task, timer fire or watch call with the lock released, and
+    // takes the lock back after. The captures go too, so their own code runs
+    // outside the lock as well. Work that lets an exception out stops the
+    // program.
     void run_released(std::unique_lock<std::mutex>& lock, held_task& work);
 
     std::size_t run_until(std::chrono::steady_clock::time_point deadline, when_idle idle);
@@ -227,8 +229,10 @@ private:
     // return early. Releases lock while it sleeps.
     void sleep(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
 
-    // Ends a sleep on the poller. Must hold _mutex. A sleep on _wake is ended
-    // by notifying that, which needs no lock.
+    // Ends a sleep on the poller. Must hold _mutex. A loop sleeps on the
+    // poller or on _wake, so a change that brings work or asks the loop to
+    // return calls this under the lock, and notifies _wake after releasing
+    // it.
     void wake_poller() noexcept;
 
     // Set once, at construction, and never reassigned, so it is read without

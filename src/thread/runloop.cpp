@@ -505,9 +505,9 @@ void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_tas
     try {
         (*work)();
     } catch (const std::exception& thrown) {
-        stop_for_misuse("runloop", "a task or a timer's callback let an exception out", thrown.what());
+        stop_for_misuse("runloop", "a task or a callback let an exception out", thrown.what());
     } catch (...) {
-        stop_for_misuse("runloop", "a task or a timer's callback let an exception out");
+        stop_for_misuse("runloop", "a task or a callback let an exception out");
     }
     work = nullptr;  // release the captures outside the lock
     lock.lock();
@@ -657,6 +657,7 @@ bool runloop::storage::resume()
             return true;
         }
     }
+    // A suspended loop sleeps only on _wake, so notifying it is enough.
     _wake.notify_all();
     return true;
 }
