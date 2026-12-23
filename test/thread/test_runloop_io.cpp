@@ -552,6 +552,51 @@ TEST(runloop_io_test, a_refused_first_watch_leaves_the_loop_without_a_poller)
     EXPECT_EQ(on.source->poller_waits(), 0U);
 }
 
+TEST(runloop_io_test, a_watch_that_removes_itself_in_its_turn_is_not_called_again)
+{
+    observed_loop on;
+    const socket_pair pair;
+    int calls = 0;
+    std::optional<watch> reading;
+    reading.emplace(on.loop, pair.one(), interest::read, [&](const dross::poller::event& /*what*/) {
+        ++calls;
+        reading->remove();
+    });
+
+    send_byte(pair.other());
+    EXPECT_TRUE(on.loop.run_one());
+    // The byte is still there, and the loop sleeps all the same.
+    EXPECT_EQ(on.loop.run_for(30ms), 0U);
+    EXPECT_EQ(calls, 1);
+    EXPECT_LE(on.source->waits(), 3U);
+}
+
+TEST(runloop_io_test, a_watch_installed_in_place_of_the_one_having_its_turn_takes_the_next)
+{
+    observed_loop on;
+    const socket_pair pair;
+    int first_calls = 0;
+    int second_calls = 0;
+    std::optional<watch> first;
+    std::optional<watch> second;
+    first.emplace(on.loop, pair.one(), interest::read, [&](const dross::poller::event& /*what*/) {
+        ++first_calls;
+        first->remove();
+        second.emplace(on.loop, pair.one(), interest::read, [&](const dross::poller::event& /*what*/) {
+            ++second_calls;
+            // The byte is still there, so the descriptor stays ready.
+            EXPECT_EQ(on.loop.run_for(30ms), 0U);
+            EXPECT_LE(on.source->waits(), 3U);
+        });
+    });
+
+    send_byte(pair.other());
+    EXPECT_TRUE(on.loop.run_one());
+    EXPECT_TRUE(on.loop.run_one());
+    EXPECT_EQ(first_calls, 1);
+    EXPECT_EQ(second_calls, 1);
+}
+
 TEST(runloop_io_test, a_loop_that_ends_when_idle_lasts_until_its_watch_goes)
 {
     observed_loop on;
