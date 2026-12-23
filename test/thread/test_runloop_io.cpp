@@ -116,6 +116,17 @@ void ignore_event(const dross::poller::event& /*what*/)
 {
 }
 
+// A watch for an install that is to be refused.
+struct unused_watch final : dross::io_watch {
+    void ready(const dross::poller::event& /*what*/) override
+    {
+    }
+
+    void mark_invalid() override
+    {
+    }
+};
+
 // A loop on the real clock that reports each wait it begins.
 struct observed_loop final {
     std::shared_ptr<observed_time_source> source = std::make_shared<observed_time_source>();
@@ -521,22 +532,24 @@ TEST(runloop_io_test, watching_a_descriptor_twice_on_one_loop_fails)
         ++calls;
     } };
 
-    struct unused final : dross::io_watch {
-        void ready(const dross::poller::event& /*what*/) override
-        {
-        }
-
-        void mark_invalid() override
-        {
-        }
-    };
-    const auto again = dross::runloop_access::install_io_watch(on.loop, std::make_shared<unused>(), pair.one(), interest::read);
+    const auto again = dross::runloop_access::install_io_watch(on.loop, std::make_shared<unused_watch>(), pair.one(), interest::read);
     ASSERT_FALSE(again.has_value());
     EXPECT_EQ(again.error(), dross::error(std::errc::file_exists));
 
     // The first is as it was.
     EXPECT_EQ(on.loop.run_pending(), 1U);
     EXPECT_EQ(calls, 1);
+}
+
+TEST(runloop_io_test, a_refused_first_watch_leaves_the_loop_without_a_poller)
+{
+    observed_loop on;
+    const auto refused = dross::runloop_access::install_io_watch(on.loop, std::make_shared<unused_watch>(), -1, interest::read);
+    ASSERT_FALSE(refused.has_value());
+
+    EXPECT_EQ(on.loop.run_for(30ms), 0U);
+    EXPECT_GE(on.source->waits(), 1U);
+    EXPECT_EQ(on.source->poller_waits(), 0U);
 }
 
 TEST(runloop_io_test, a_loop_that_ends_when_idle_lasts_until_its_watch_goes)

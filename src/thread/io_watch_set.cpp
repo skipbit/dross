@@ -21,16 +21,19 @@ std::expected<void, error> io_watch_set::install(const handle& which, const int 
     if (_slots.contains(fd)) {
         return std::unexpected(error{ std::errc::file_exists, "the descriptor is already watched on this run loop" });
     }
-    if (! _poller) {
+    // A new poller is kept only once a descriptor is on it.
+    std::shared_ptr<poller> target = _poller;
+    if (! target) {
         auto made = poller::create();
         if (! made) {
             return std::unexpected(std::move(made).error());
         }
-        _poller = std::make_shared<poller>(std::move(made).value());
+        target = std::make_shared<poller>(std::move(made).value());
     }
-    if (auto added = _poller->add(fd, wanted); ! added) {
+    if (auto added = target->add(fd, wanted); ! added) {
         return added;
     }
+    _poller = std::move(target);
     _slots.emplace(fd, slot{ .which = which, .wanted = wanted, .id = _next_id++ });
     return {};
 }
