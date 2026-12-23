@@ -19,8 +19,16 @@
 // target has id(), repeats() and interval().
 namespace dross {
 
+// Hides a declaration from the library's exported symbol table, as
+// poller.h does.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_TIMER_SCHEDULE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_TIMER_SCHEDULE_HIDDEN
+#endif
+
 template <typename Handle>
-class timer_schedule final {
+class DROSS_TIMER_SCHEDULE_HIDDEN timer_schedule final {
 public:
     using time_point = std::chrono::steady_clock::time_point;
     using element_type = typename Handle::element_type;
@@ -163,5 +171,7 @@ bool timer_schedule<Handle>::empty() const
 {
     return _slots.empty();
 }
+
+#undef DROSS_TIMER_SCHEDULE_HIDDEN
 
 }  // namespace dross

@@ -21,7 +21,15 @@
 // timer installs and removes itself here directly.
 namespace dross {
 
-class runloop::storage final {
+// Hides a declaration from the library's exported symbol table, as
+// poller.h does.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_RUNLOOP_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_RUNLOOP_STORAGE_HIDDEN
+#endif
+
+class DROSS_RUNLOOP_STORAGE_HIDDEN runloop::storage final {
 public:
     // What a running call does on finding no task queued and no timer
     // installed: wait for more work, or finish the loop. See next().
@@ -208,5 +216,7 @@ private:
     bool _quit{ false };
     bool _finished{ false };
 };
+
+#undef DROSS_RUNLOOP_STORAGE_HIDDEN
 
 }  // namespace dross
