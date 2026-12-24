@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <optional>
 #include <system_error>
@@ -34,6 +35,37 @@ std::optional<dross::poller::event> find(const std::vector<dross::poller::event>
     }
     return std::nullopt;
 }
+
+// The writing end of a pipe whose reader has gone. kqueue takes it for
+// reading and refuses it for writing; epoll takes it for both.
+class broken_pipe final {
+public:
+    broken_pipe()
+    {
+        std::array<int, 2> ends{ -1, -1 };
+        EXPECT_EQ(::pipe(ends.data()), 0);
+        ::close(ends[0]);
+        _writer = ends[1];
+    }
+
+    ~broken_pipe()
+    {
+        ::close(_writer);
+    }
+
+    broken_pipe(const broken_pipe& other) = delete;
+    broken_pipe(broken_pipe&& other) = delete;
+    broken_pipe& operator=(const broken_pipe& other) = delete;
+    broken_pipe& operator=(broken_pipe&& other) = delete;
+
+    [[nodiscard]] int writer() const noexcept
+    {
+        return _writer;
+    }
+
+private:
+    int _writer = -1;
+};
 
 }  // namespace
 
@@ -158,4 +190,31 @@ TEST(poller_test, adding_a_descriptor_that_is_not_open_fails)
     const auto added = watcher.add(-1, dross::poller::interest::read);
     ASSERT_FALSE(added.has_value());
     EXPECT_EQ(added.error(), dross::error(std::errc::bad_file_descriptor));
+}
+
+TEST(poller_test, a_refused_add_leaves_nothing_behind)
+{
+    const broken_pipe pipe;
+    auto watcher = make_poller();
+    if (watcher.add(pipe.writer(), dross::poller::interest::read_write).has_value()) {
+        GTEST_SKIP() << "this platform takes a broken pipe for writing";
+    }
+    const auto ready = watcher.wait(0ms);
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_TRUE(ready->empty());
+}
+
+TEST(poller_test, a_refused_change_keeps_what_was_waited_for)
+{
+    const broken_pipe pipe;
+    auto watcher = make_poller();
+    ASSERT_TRUE(watcher.add(pipe.writer(), dross::poller::interest::read).has_value());
+    if (watcher.change(pipe.writer(), dross::poller::interest::write).has_value()) {
+        GTEST_SKIP() << "this platform takes a broken pipe for writing";
+    }
+    const auto ready = watcher.wait(0ms);
+    ASSERT_TRUE(ready.has_value());
+    const auto found = find(*ready, pipe.writer());
+    ASSERT_TRUE(found.has_value());
+    EXPECT_TRUE(found->hangup);
 }
