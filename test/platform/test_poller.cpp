@@ -4,7 +4,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
 #include <chrono>
 #include <optional>
 #include <system_error>
@@ -12,6 +11,10 @@
 #include <unistd.h>
 #include <utility>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <sys/event.h>
+#endif
 
 namespace {
 
@@ -36,36 +39,44 @@ std::optional<dross::poller::event> find(const std::vector<dross::poller::event>
     return std::nullopt;
 }
 
-// The writing end of a pipe whose reader has gone. kqueue takes it for
-// reading and refuses it for writing; epoll takes it for both.
-class broken_pipe final {
+#if defined(__APPLE__)
+// kevent names both a type and a function, so the type needs the keyword.
+using kernel_event = struct kevent;
+
+// A kqueue with an event waiting. Another kqueue takes it for reading and
+// refuses it for writing.
+class read_only_queue final {
 public:
-    broken_pipe()
+    read_only_queue()
+        : _queue{ ::kqueue() }
     {
-        std::array<int, 2> ends{ -1, -1 };
-        EXPECT_EQ(::pipe(ends.data()), 0);
-        ::close(ends[0]);
-        _writer = ends[1];
+        EXPECT_GE(_queue, 0);
+        kernel_event event{};
+        EV_SET(&event, 1, EVFILT_USER, EV_ADD, 0, 0, nullptr);
+        EXPECT_EQ(::kevent(_queue, &event, 1, nullptr, 0, nullptr), 0);
+        EV_SET(&event, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
+        EXPECT_EQ(::kevent(_queue, &event, 1, nullptr, 0, nullptr), 0);
     }
 
-    ~broken_pipe()
+    ~read_only_queue()
     {
-        ::close(_writer);
+        ::close(_queue);
     }
 
-    broken_pipe(const broken_pipe& other) = delete;
-    broken_pipe(broken_pipe&& other) = delete;
-    broken_pipe& operator=(const broken_pipe& other) = delete;
-    broken_pipe& operator=(broken_pipe&& other) = delete;
+    read_only_queue(const read_only_queue& other) = delete;
+    read_only_queue(read_only_queue&& other) = delete;
+    read_only_queue& operator=(const read_only_queue& other) = delete;
+    read_only_queue& operator=(read_only_queue&& other) = delete;
 
-    [[nodiscard]] int writer() const noexcept
+    [[nodiscard]] int fd() const noexcept
     {
-        return _writer;
+        return _queue;
     }
 
 private:
-    int _writer = -1;
+    const int _queue;
 };
+#endif
 
 }  // namespace
 
@@ -192,13 +203,12 @@ TEST(poller_test, adding_a_descriptor_that_is_not_open_fails)
     EXPECT_EQ(added.error(), dross::error(std::errc::bad_file_descriptor));
 }
 
+#if defined(__APPLE__)
 TEST(poller_test, a_refused_add_leaves_nothing_behind)
 {
-    const broken_pipe pipe;
+    const read_only_queue queue;
     auto watcher = make_poller();
-    if (watcher.add(pipe.writer(), dross::poller::interest::read_write).has_value()) {
-        GTEST_SKIP() << "this platform takes a broken pipe for writing";
-    }
+    ASSERT_FALSE(watcher.add(queue.fd(), dross::poller::interest::read_write).has_value());
     const auto ready = watcher.wait(0ms);
     ASSERT_TRUE(ready.has_value());
     EXPECT_TRUE(ready->empty());
@@ -206,15 +216,14 @@ TEST(poller_test, a_refused_add_leaves_nothing_behind)
 
 TEST(poller_test, a_refused_change_keeps_what_was_waited_for)
 {
-    const broken_pipe pipe;
+    const read_only_queue queue;
     auto watcher = make_poller();
-    ASSERT_TRUE(watcher.add(pipe.writer(), dross::poller::interest::read).has_value());
-    if (watcher.change(pipe.writer(), dross::poller::interest::write).has_value()) {
-        GTEST_SKIP() << "this platform takes a broken pipe for writing";
-    }
+    ASSERT_TRUE(watcher.add(queue.fd(), dross::poller::interest::read).has_value());
+    ASSERT_FALSE(watcher.change(queue.fd(), dross::poller::interest::write).has_value());
     const auto ready = watcher.wait(0ms);
     ASSERT_TRUE(ready.has_value());
-    const auto found = find(*ready, pipe.writer());
+    const auto found = find(*ready, queue.fd());
     ASSERT_TRUE(found.has_value());
-    EXPECT_TRUE(found->hangup);
+    EXPECT_TRUE(found->readable);
 }
+#endif
