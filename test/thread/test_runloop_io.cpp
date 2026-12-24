@@ -46,7 +46,7 @@ public:
         , _target{ std::make_shared<target>(std::move(called)) }
     {
         const auto installed = dross::runloop_access::install_io_watch(_loop, _target, _fd, wanted);
-        EXPECT_TRUE(installed.has_value() && *installed);
+        EXPECT_TRUE(installed.has_value());
     }
 
     ~watch()
@@ -624,6 +624,6 @@ TEST(runloop_io_test, a_loop_that_ends_drops_its_watches_and_takes_no_more)
 
     EXPECT_TRUE(reading->dropped());
     const auto late = dross::runloop_access::install_io_watch(*ended, nullptr, pair.one(), interest::read);
-    ASSERT_TRUE(late.has_value());
-    EXPECT_FALSE(*late);
+    ASSERT_FALSE(late.has_value());
+    EXPECT_EQ(late.error(), dross::error(std::errc::invalid_argument));
 }

@@ -98,10 +98,9 @@ public:
 
     std::size_t timer_count() const;
 
-    // Watches fd for which. False, without watching, once this loop is
-    // finished. Fails as io_watch_set::install() does. False is not success:
-    // a caller checks both that there is a value and that it is true.
-    [[nodiscard]] std::expected<bool, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
+    // Watches fd for which. Fails once this loop is finished, and as
+    // io_watch_set::install() does.
+    [[nodiscard]] std::expected<void, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
 
     // Changes what which waits for on fd. Fails when it is not installed.
     [[nodiscard]] std::expected<void, error> change_io_watch(const io_watch* which, int fd, poller::interest wanted);

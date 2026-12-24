@@ -28,6 +28,7 @@
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -250,22 +251,22 @@ void runloop::storage::remove_timer(const timer::storage* which)
     _wake.notify_one();
 }
 
-std::expected<bool, error> runloop::storage::install_io_watch(const std::shared_ptr<io_watch>& which, const int fd, const poller::interest wanted)
+std::expected<void, error> runloop::storage::install_io_watch(const std::shared_ptr<io_watch>& which, const int fd, const poller::interest wanted)
 {
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         if (_finished) {
-            return false;
+            return std::unexpected(error{ std::errc::invalid_argument, "the run loop has finished" });
         }
         if (auto installed = _watches.install(which, fd, wanted); ! installed) {
-            return std::unexpected(std::move(installed).error());
+            return installed;
         }
     }
 
     // A loop already asleep on the poller sees the descriptor there; one
     // asleep on _wake has yet to learn that there is a poller.
     _wake.notify_one();
-    return true;
+    return {};
 }
 
 std::expected<void, error> runloop::storage::change_io_watch(const io_watch* which, const int fd, const poller::interest wanted)
@@ -919,7 +920,7 @@ std::size_t runloop_access::run_to_end_when_idle(runloop& loop)
     return loop._store->run_to_end(runloop::storage::when_idle::finish);
 }
 
-std::expected<bool, error> runloop_access::install_io_watch(const runloop& loop,
+std::expected<void, error> runloop_access::install_io_watch(const runloop& loop,
                                                             const std::shared_ptr<io_watch>& which,
                                                             const int fd,
                                                             const poller::interest wanted)

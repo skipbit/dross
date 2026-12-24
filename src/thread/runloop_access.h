@@ -49,7 +49,7 @@ public:
     static std::size_t run_to_end_when_idle(runloop& loop);
 
     // The watching of file descriptors on loop; see runloop::storage.
-    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<bool, error> install_io_watch(const runloop& loop,
+    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<void, error> install_io_watch(const runloop& loop,
                                                                                                    const std::shared_ptr<io_watch>& which,
                                                                                                    int fd,
                                                                                                    poller::interest wanted);
