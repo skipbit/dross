@@ -53,7 +53,8 @@ public:
     poller& operator=(const poller& other) = delete;
 
     // The file descriptors stay owned by the caller, who removes one before
-    // closing it.
+    // closing it. One that add() refuses is not waited for, and one that
+    // change() refuses is waited for as before.
     [[nodiscard]] std::expected<void, error> add(int fd, interest wanted);
     [[nodiscard]] std::expected<void, error> change(int fd, interest wanted);
     void remove(int fd) noexcept;
@@ -74,6 +75,12 @@ private:
 
     std::unique_ptr<storage> _store;
 };
+
+// Whether wanted includes one.
+[[nodiscard]] DROSS_POLLER_HIDDEN constexpr bool wants(const poller::interest wanted, const poller::interest one) noexcept
+{
+    return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
+}
 
 #undef DROSS_POLLER_HIDDEN
 

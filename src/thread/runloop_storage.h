@@ -2,6 +2,10 @@
 
 #include "dross/thread/runloop.h"
 #include "dross/thread/timer.h"
+#include "dross/type/error.h"
+#include "platform/poller.h"
+#include "thread/io_watch.h"
+#include "thread/io_watch_set.h"
 #include "thread/time_source.h"
 #include "thread/timer_schedule.h"
 
@@ -9,6 +13,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -21,10 +26,19 @@
 // timer installs and removes itself here directly.
 namespace dross {
 
-class runloop::storage final {
+// Hides a declaration from the library's exported symbol table, as
+// poller.h does.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_RUNLOOP_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_RUNLOOP_STORAGE_HIDDEN
+#endif
+
+class DROSS_RUNLOOP_STORAGE_HIDDEN runloop::storage final {
 public:
-    // What a running call does on finding no task queued and no timer
-    // installed: wait for more work, or finish the loop. See next().
+    // What a running call does on finding no task queued, no timer installed
+    // and no descriptor watched: wait for more work, or finish the loop. See
+    // next().
     enum class when_idle : std::uint8_t {
         wait,
         finish
@@ -70,7 +84,7 @@ public:
     bool is_running() const;
     bool finished() const;
 
-    // Whether a task or a timer's callback is running on this loop.
+    // Whether a task, a timer's callback or a watch is running on this loop.
     bool running_work() const;
 
     // Adds which to this loop's installed timers, due at first_deadline.
@@ -83,6 +97,17 @@ public:
     void remove_timer(const timer::storage* which);
 
     std::size_t timer_count() const;
+
+    // Watches fd for which. False, without watching, once this loop is
+    // finished. Fails as io_watch_set::install() does. False is not success:
+    // a caller checks both that there is a value and that it is true.
+    [[nodiscard]] std::expected<bool, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
+
+    // Changes what which waits for on fd. Fails when it is not installed.
+    [[nodiscard]] std::expected<void, error> change_io_watch(const io_watch* which, int fd, poller::interest wanted);
+
+    // Drops which from this loop, if it is still there.
+    void remove_io_watch(const io_watch* which, int fd);
 
     // The time as this loop's time_source counts it. Does not take _mutex.
     time_source::time_point now() const;
@@ -120,8 +145,9 @@ private:
         bool _outermost;
     };
 
-    // One pass of a running call over what is due: a boundary snapshot and
-    // the timers already taken since it was taken. run_until() and
+    // One pass of a running call over what is due: a boundary snapshot, the
+    // timers already taken since it was taken, and the descriptors found
+    // ready, once the pass has looked for them. run_until() and
     // run_one() each own one and pass it into next() by reference across
     // however many calls the pass lasts, so a timer already taken in this
     // pass is not taken again until the next one, even if it reschedules
@@ -131,28 +157,31 @@ private:
     struct pass {
         std::chrono::steady_clock::time_point boundary;
         std::vector<std::uint64_t> handled;
+        std::optional<std::vector<io_watch_set::ready_watch>> ready;
     };
 
     // A pass whose boundary is now.
     pass fresh_pass() const;
 
-    // Takes the next task or due timer for current_pass, waiting until the
-    // deadline. Returns the next task or due timer, or an empty pointer when
+    // Takes the next task, due timer or ready descriptor for current_pass,
+    // waiting until the deadline. Returns the work, or an empty pointer when
     // quit() was seen, which consumes the request only when consume_quit is
     // true, or when the deadline passed with nothing to run.
     //
     // Within current_pass, a due timer takes priority over a queued task,
     // and the earliest-due timer not yet taken this pass wins over any
     // other due timer, so an overdue one is not starved by one that keeps
-    // rescheduling itself sooner. Taking a task ends the pass: the caller's
-    // next call starts a fresh one. Finding nothing due or queued also ends
-    // it, since a fresh boundary may find what a stale one would miss.
+    // rescheduling itself sooner. Then each watched descriptor that is ready
+    // has its turn, once in the pass. Taking a task ends the pass: the
+    // caller's next call starts a fresh one. Finding nothing due or queued
+    // also ends it, since a fresh boundary may find what a stale one would
+    // miss.
     //
-    // With when_idle::finish, finding no task queued and no timer installed
-    // marks the loop finished and returns an empty pointer, even while the
-    // loop is suspended. With when_idle::wait, it waits for more work
-    // instead. While suspended, it takes nothing and waits for resume(),
-    // quit() or the deadline.
+    // With when_idle::finish, finding no task queued, no timer installed and
+    // no descriptor watched marks the loop finished and returns an empty
+    // pointer, even while the loop is suspended. With when_idle::wait, it
+    // waits for more work instead. While suspended, it takes nothing and
+    // waits for resume(), quit() or the deadline.
     held_task next(std::unique_lock<std::mutex>& lock,
                    std::chrono::steady_clock::time_point deadline,
                    bool consume_quit,
@@ -167,13 +196,15 @@ private:
                                             when_idle idle);
 
     // With nothing to take: waits until the earlier of deadline and the next
-    // timer due, or a wake. False only when deadline has already passed; a
-    // timer already due is work for next() to take.
+    // timer due, a watched descriptor being ready, or a wake. False only when
+    // deadline has already passed; a timer already due is work for next() to
+    // take.
     [[nodiscard]] bool wait_for_work(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
 
-    // Runs one task or timer fire with the lock released, and takes the
-    // lock back after. The captures go too, so their own code runs outside
-    // the lock as well. Work that lets an exception out stops the program.
+    // Runs one task, timer fire or watch call with the lock released, and
+    // takes the lock back after. The captures go too, so their own code runs
+    // outside the lock as well. Work that lets an exception out stops the
+    // program.
     void run_released(std::unique_lock<std::mutex>& lock, held_task& work);
 
     std::size_t run_until(std::chrono::steady_clock::time_point deadline, when_idle idle);
@@ -183,6 +214,26 @@ private:
     // that fires it with the lock released. Empty when none remain. Must
     // hold _mutex.
     held_task take_due_timer(std::chrono::steady_clock::time_point boundary, std::vector<std::uint64_t>& handled);
+
+    // Claims the next descriptor of current_pass that is ready, looking for
+    // them first if the pass has not, and returns a work item that calls its
+    // watch with the lock released. Empty when none remain. Must hold _mutex.
+    held_task take_ready_watch(pass& current_pass);
+
+    // Whether nothing is left that could give this loop work, other than
+    // another thread. Must hold _mutex.
+    [[nodiscard]] bool out_of_work() const;
+
+    // Sleeps until deadline, kNoDeadline for none, or a wake: on the poller
+    // once a descriptor has been watched, and on _wake until then. May
+    // return early. Releases lock while it sleeps.
+    void sleep(std::unique_lock<std::mutex>& lock, std::chrono::steady_clock::time_point deadline);
+
+    // Ends a sleep on the poller. Must hold _mutex. A loop sleeps on the
+    // poller or on _wake, so a change that brings work or asks the loop to
+    // return calls this under the lock, and notifies _wake after releasing
+    // it.
+    void wake_poller() noexcept;
 
     // Set once, at construction, and never reassigned, so it is read without
     // _mutex.
@@ -201,6 +252,10 @@ private:
 
     std::deque<queued> _pending;
     timer_schedule<std::shared_ptr<timer::storage>> _timers;
+    io_watch_set _watches;
+    // Set while a sleep on the poller has not been woken yet, so a wake
+    // makes its system call only when there is one to end.
+    bool _asleep_on_poller{ false };
     std::uint64_t _next_sequence{ 0 };
     std::size_t _depth{ 0 };
     std::size_t _running_work{ 0 };
@@ -208,5 +263,7 @@ private:
     bool _quit{ false };
     bool _finished{ false };
 };
+
+#undef DROSS_RUNLOOP_STORAGE_HIDDEN
 
 }  // namespace dross

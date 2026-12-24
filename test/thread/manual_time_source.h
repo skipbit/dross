@@ -1,13 +1,17 @@
 #pragma once
 
+#include "dross/type/error.h"
+#include "platform/poller.h"
 #include "thread/runloop_access.h"
 #include "thread/time_source.h"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 namespace dross_test {
 
@@ -36,6 +40,20 @@ public:
         if (deadline > _now.load()) {
             _now.store(deadline);
         }
+    }
+
+    // Moves the time only when no descriptor is ready, as a real wait would
+    // then have lasted until the deadline.
+    [[nodiscard]] std::expected<void, dross::error> wait(dross::poller& waiter, const std::optional<time_point> deadline) const override
+    {
+        const auto ready = deadline ? waiter.wait(std::chrono::milliseconds{ 0 }) : waiter.wait();
+        if (! ready) {
+            return std::unexpected(ready.error());
+        }
+        if (deadline && ready->empty() && (*deadline > _now.load())) {
+            _now.store(*deadline);
+        }
+        return {};
     }
 
     void advance(std::chrono::nanoseconds by)
@@ -74,6 +92,11 @@ public:
     void wait_until(std::unique_lock<std::mutex>& lock, std::condition_variable& wake, time_point deadline) const override
     {
         _clock.wait_until(lock, wake, deadline);
+    }
+
+    [[nodiscard]] std::expected<void, dross::error> wait(dross::poller& waiter, const std::optional<time_point> deadline) const override
+    {
+        return _clock.wait(waiter, deadline);
     }
 
 private:

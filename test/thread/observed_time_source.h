@@ -1,12 +1,16 @@
 #pragma once
 
+#include "dross/type/error.h"
+#include "platform/poller.h"
 #include "test_support.h"
 #include "thread/time_source.h"
 
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <expected>
 #include <mutex>
+#include <optional>
 
 namespace dross_test {
 
@@ -36,6 +40,12 @@ public:
         wake.wait_until(lock, deadline);
     }
 
+    [[nodiscard]] std::expected<void, dross::error> wait(dross::poller& waiter, const std::optional<time_point> deadline) const override
+    {
+        entered(! deadline.has_value(), true);
+        return dross::time_source::steady()->wait(waiter, deadline);
+    }
+
     std::size_t waits() const
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
@@ -46,6 +56,13 @@ public:
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         return _untimed_waits;
+    }
+
+    // Those of the waits that were on a poller.
+    std::size_t poller_waits() const
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        return _poller_waits;
     }
 
     // Each returns false if bound passed before count waits of its kind had
@@ -74,12 +91,21 @@ public:
         });
     }
 
+    bool await_poller_waits(std::size_t count, std::chrono::milliseconds bound = kTimeout) const
+    {
+        std::unique_lock<std::mutex> lock{ _mutex };
+        return _changed.wait_for(lock, bound, [this, count]() {
+            return (_poller_waits >= count);
+        });
+    }
+
 private:
-    void entered(bool untimed) const
+    void entered(bool untimed, bool on_poller = false) const
     {
         {
             const std::lock_guard<std::mutex> guard{ _mutex };
             ++(untimed ? _untimed_waits : _timed_waits);
+            _poller_waits += on_poller ? 1 : 0;
         }
         _changed.notify_all();
     }
@@ -88,6 +114,7 @@ private:
     mutable std::condition_variable _changed;
     mutable std::size_t _timed_waits{ 0 };
     mutable std::size_t _untimed_waits{ 0 };
+    mutable std::size_t _poller_waits{ 0 };
 };
 
 }  // namespace dross_test

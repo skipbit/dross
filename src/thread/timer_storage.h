@@ -15,7 +15,15 @@
 // loop fires a timer's callback and reschedules or drops it directly.
 namespace dross {
 
-class timer::storage final {
+// Hides a declaration from the library's exported symbol table, as
+// poller.h does.
+#if defined(__GNUC__) || defined(__clang__)
+#define DROSS_TIMER_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#else
+#define DROSS_TIMER_STORAGE_HIDDEN
+#endif
+
+class DROSS_TIMER_STORAGE_HIDDEN timer::storage final {
 public:
     storage(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, std::weak_ptr<runloop::storage> loop);
 
@@ -76,5 +84,7 @@ private:
     // Written only under _callback_mutex; read without it.
     std::atomic<bool> _valid{ true };
 };
+
+#undef DROSS_TIMER_STORAGE_HIDDEN
 
 }  // namespace dross

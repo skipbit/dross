@@ -1,8 +1,12 @@
 #include "dross/thread/runloop.h"
 
+#include "dross/type/error.h"
 #include "dross/type/function_check.h"
 #include "misuse.h"
+#include "platform/poller.h"
 #include "thread/deadline.h"
+#include "thread/io_watch.h"
+#include "thread/io_watch_set.h"
 #include "thread/native.h"
 #include "thread/runloop_access.h"
 #include "thread/runloop_storage.h"
@@ -41,6 +45,13 @@ std::uint64_t next_task_id() noexcept
 {
     static std::atomic<std::uint64_t> last{ 0 };
     return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
+// The poller belongs to the loop alone, so asking it fails only when
+// something else in the program has closed its descriptors.
+[[noreturn]] void stop_for_lost_poller(const error& failure)
+{
+    stop_for_misuse("runloop", "waiting for file descriptors failed", failure.message().c_str());
 }
 
 }  // namespace
@@ -83,7 +94,7 @@ runloop::storage::storage(std::shared_ptr<const time_source> source)
 
 runloop::storage::pass runloop::storage::fresh_pass() const
 {
-    return pass{ now(), {} };
+    return pass{ .boundary = now(), .handled = {}, .ready = std::nullopt };
 }
 
 time_source::time_point runloop::storage::now() const
@@ -174,6 +185,7 @@ std::optional<std::uint64_t> runloop::storage::enqueue(std::function<void()>&& t
         // Taken under the lock, so ids on one loop follow the queue order.
         id = next_task_id();
         _pending.emplace_back(_next_sequence++, id, std::move(held));
+        wake_poller();
     }
 
     _wake.notify_one();
@@ -207,6 +219,7 @@ bool runloop::storage::install_timer(std::shared_ptr<timer::storage> which, std:
             return false;
         }
         _timers.install(std::move(which), first_deadline);
+        wake_poller();
     }
 
     _wake.notify_one();
@@ -219,6 +232,7 @@ void runloop::storage::remove_timer(const timer::storage* which)
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         removed = _timers.remove(which);
+        wake_poller();
     }
 
     // removed is destroyed here, outside the lock: if this was the last
@@ -234,6 +248,108 @@ void runloop::storage::remove_timer(const timer::storage* which)
     // that also installs something afterward, the only way to observe a
     // wake at all, cannot tell this notify apart from that install's.
     _wake.notify_one();
+}
+
+std::expected<bool, error> runloop::storage::install_io_watch(const std::shared_ptr<io_watch>& which, const int fd, const poller::interest wanted)
+{
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        if (_finished) {
+            return false;
+        }
+        if (auto installed = _watches.install(which, fd, wanted); ! installed) {
+            return std::unexpected(std::move(installed).error());
+        }
+    }
+
+    // A loop already asleep on the poller sees the descriptor there; one
+    // asleep on _wake has yet to learn that there is a poller.
+    _wake.notify_one();
+    return true;
+}
+
+std::expected<void, error> runloop::storage::change_io_watch(const io_watch* which, const int fd, const poller::interest wanted)
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return _watches.change(which, fd, wanted);
+}
+
+void runloop::storage::remove_io_watch(const io_watch* which, const int fd)
+{
+    // Destroyed after the lock is released, as in remove_timer().
+    std::shared_ptr<io_watch> removed;
+    {
+        const std::lock_guard<std::mutex> guard{ _mutex };
+        removed = _watches.remove(which, fd);
+        // A loop that ends once idle may have nothing left now.
+        wake_poller();
+    }
+    _wake.notify_one();
+}
+
+runloop::storage::held_task runloop::storage::take_ready_watch(pass& current_pass)
+{
+    if (_watches.empty()) {
+        return nullptr;
+    }
+    if (! current_pass.ready) {
+        auto found = _watches.collect();
+        if (! found) {
+            stop_for_lost_poller(found.error());
+        }
+        current_pass.ready = std::move(found).value();
+    }
+    auto claimed = _watches.claim(*current_pass.ready);
+    if (! claimed) {
+        return nullptr;
+    }
+
+    return std::make_unique<std::function<void()>>([this, mine = std::move(*claimed)]() {
+        mine.which->ready(mine.what);
+
+        std::shared_ptr<io_watch> dropped;
+        {
+            const std::lock_guard<std::mutex> guard{ _mutex };
+            dropped = _watches.release(mine);
+        }
+        if (dropped) {
+            dropped->mark_invalid();
+        }
+    });
+}
+
+bool runloop::storage::out_of_work() const
+{
+    return _pending.empty() && _timers.empty() && _watches.empty();
+}
+
+void runloop::storage::sleep(std::unique_lock<std::mutex>& lock, const std::chrono::steady_clock::time_point deadline)
+{
+    if (const auto waiter = _watches.prepare_wait()) {
+        _asleep_on_poller = true;
+        lock.unlock();
+        const auto woken = _source->wait(*waiter, (deadline == kNoDeadline) ? std::nullopt : std::optional{ deadline });
+        lock.lock();
+        _asleep_on_poller = false;
+        if (! woken) {
+            stop_for_lost_poller(woken.error());
+        }
+        return;
+    }
+
+    if (deadline == kNoDeadline) {
+        _source->wait(lock, _wake);
+    } else {
+        _source->wait_until(lock, _wake, deadline);
+    }
+}
+
+void runloop::storage::wake_poller() noexcept
+{
+    if (_asleep_on_poller) {
+        _asleep_on_poller = false;
+        _watches.wake();
+    }
 }
 
 runloop::storage::held_task runloop::storage::take_due_timer(std::chrono::steady_clock::time_point boundary, std::vector<std::uint64_t>& handled)
@@ -259,7 +375,7 @@ bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
                                             std::chrono::steady_clock::time_point deadline,
                                             when_idle idle)
 {
-    if ((idle == when_idle::finish) && _pending.empty() && _timers.empty()) {
+    if ((idle == when_idle::finish) && out_of_work()) {
         _finished = true;
         return false;
     }
@@ -294,11 +410,7 @@ bool runloop::storage::wait_for_work(std::unique_lock<std::mutex>& lock, std::ch
     // scratch on every wake, rather than trusting a single wait_until()
     // call to keep re-checking a fixed one, is what lets a newly
     // installed timer with an earlier deadline cut this wait short.
-    if (wait_deadline == kNoDeadline) {
-        _source->wait(lock, _wake);
-    } else {
-        _source->wait_until(lock, _wake, wait_deadline);
-    }
+    sleep(lock, wait_deadline);
     return true;
 }
 
@@ -345,10 +457,15 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             }
         }
 
+        // Empty at once, with no system call, on a loop watching nothing.
+        if (auto ready_work = take_ready_watch(current_pass)) {
+            return ready_work;
+        }
+
         if (! _pending.empty()) {
             auto work = std::move(_pending.front().task);
             _pending.pop_front();
-            if (has_timers) {
+            if (has_timers || (! _watches.empty())) {
                 current_pass = fresh_pass();
             }
             return work;
@@ -363,7 +480,7 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             continue;
         }
 
-        if ((idle == when_idle::finish) && _timers.empty()) {
+        if ((idle == when_idle::finish) && out_of_work()) {
             _finished = true;
             return nullptr;
         }
@@ -373,8 +490,10 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
         }
 
         // Give the pass another chance to refresh against the time that
-        // just passed, before considering waiting again.
+        // just passed, before considering waiting again. What is ready is
+        // looked for again too.
         refreshed_this_call = false;
+        current_pass.ready = std::nullopt;
     }
 }
 
@@ -386,9 +505,9 @@ void runloop::storage::run_released(std::unique_lock<std::mutex>& lock, held_tas
     try {
         (*work)();
     } catch (const std::exception& thrown) {
-        stop_for_misuse("runloop", "a task or a timer's callback let an exception out", thrown.what());
+        stop_for_misuse("runloop", "a task or a callback let an exception out", thrown.what());
     } catch (...) {
-        stop_for_misuse("runloop", "a task or a timer's callback let an exception out");
+        stop_for_misuse("runloop", "a task or a callback let an exception out");
     }
     work = nullptr;  // release the captures outside the lock
     lock.lock();
@@ -467,11 +586,21 @@ std::size_t runloop::storage::run_pending()
     // Only timers already due, and only once each, even a repeating one
     // with a zero interval: boundary is fixed for the whole call, taken
     // once above rather than re-read after each fire.
-    std::vector<std::uint64_t> handled;
+    pass current_pass{ .boundary = boundary, .handled = {}, .ready = std::nullopt };
     // A suspend() takes effect between two pieces of work, including one
     // made by the work this call runs.
     while (_suspended == 0) {
-        auto work = take_due_timer(boundary, handled);
+        auto work = take_due_timer(boundary, current_pass.handled);
+        if (! work) {
+            break;
+        }
+        run_released(lock, work);
+        ++ran;
+    }
+
+    // Each descriptor ready at this point has its turn once.
+    while (_suspended == 0) {
+        auto work = take_ready_watch(current_pass);
         if (! work) {
             break;
         }
@@ -499,6 +628,7 @@ void runloop::storage::quit()
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         _quit = true;
+        wake_poller();
     }
     _wake.notify_all();
 }
@@ -527,6 +657,7 @@ bool runloop::storage::resume()
             return true;
         }
     }
+    // A suspended loop sleeps only on _wake, so notifying it is enough.
     _wake.notify_all();
     return true;
 }
@@ -564,19 +695,24 @@ void runloop::storage::finish()
 {
     std::deque<queued> discarded_tasks;
     std::vector<std::shared_ptr<timer::storage>> discarded_timers;
+    std::vector<std::shared_ptr<io_watch>> discarded_watches;
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         _finished = true;
         discarded_tasks.swap(_pending);
         discarded_timers = _timers.remove_all();
+        discarded_watches = _watches.remove_all();
     }
 
     for (auto& which : discarded_timers) {
         which->mark_invalid();
     }
-    // discarded_tasks and discarded_timers are destroyed here, outside the
-    // lock, on this thread: their captures run their own destructors here,
-    // not wherever a handle to this loop last happened to be dropped.
+    for (auto& which : discarded_watches) {
+        which->mark_invalid();
+    }
+    // What was discarded is destroyed here, outside the lock, on this
+    // thread: the captures run their own destructors here, not wherever a
+    // handle to this loop last happened to be dropped.
 }
 
 std::size_t runloop::storage::pending_count() const
@@ -781,6 +917,24 @@ std::size_t runloop_access::run_to_end(runloop& loop)
 std::size_t runloop_access::run_to_end_when_idle(runloop& loop)
 {
     return loop._store->run_to_end(runloop::storage::when_idle::finish);
+}
+
+std::expected<bool, error> runloop_access::install_io_watch(const runloop& loop,
+                                                            const std::shared_ptr<io_watch>& which,
+                                                            const int fd,
+                                                            const poller::interest wanted)
+{
+    return loop._store->install_io_watch(which, fd, wanted);
+}
+
+std::expected<void, error> runloop_access::change_io_watch(const runloop& loop, const io_watch* which, const int fd, const poller::interest wanted)
+{
+    return loop._store->change_io_watch(which, fd, wanted);
+}
+
+void runloop_access::remove_io_watch(const runloop& loop, const io_watch* which, const int fd)
+{
+    loop._store->remove_io_watch(which, fd);
 }
 
 }  // namespace dross

@@ -29,11 +29,6 @@ using kernel_event = struct kevent;
 // own identifiers, apart from file descriptors.
 constexpr std::uintptr_t kWakeIdent = 0;
 
-[[nodiscard]] bool wants(const poller::interest wanted, const poller::interest one)
-{
-    return (static_cast<std::uint8_t>(wanted) & static_cast<std::uint8_t>(one)) != 0;
-}
-
 }  // namespace
 
 // A kqueue, with a user event that wake() triggers.
@@ -72,21 +67,27 @@ public:
         std::ignore = ::kevent(_queue, &change, 1, nullptr, 0, nullptr);
     }
 
+    // What is wanted is added before the rest is dropped, so that a refused
+    // filter leaves the one that was there.
     [[nodiscard]] std::expected<void, error> set(const int fd, const interest wanted) const
     {
         const auto ident = static_cast<std::uintptr_t>(fd);
-        if (wants(wanted, interest::read)) {
+        const bool reads = wants(wanted, interest::read);
+        const bool writes = wants(wanted, interest::write);
+        if (reads) {
             if (auto added = apply(ident, EVFILT_READ, EV_ADD, 0); ! added) {
                 return added;
             }
-        } else {
-            drop(fd, EVFILT_READ);
         }
-        if (wants(wanted, interest::write)) {
+        if (writes) {
             if (auto added = apply(ident, EVFILT_WRITE, EV_ADD, 0); ! added) {
                 return added;
             }
-        } else {
+        }
+        if (! reads) {
+            drop(fd, EVFILT_READ);
+        }
+        if (! writes) {
             drop(fd, EVFILT_WRITE);
         }
         return {};
@@ -172,7 +173,12 @@ poller::~poller() = default;
 
 std::expected<void, error> poller::add(const int fd, const interest wanted)
 {
-    return _store->set(fd, wanted);
+    auto added = _store->set(fd, wanted);
+    if (! added) {
+        // One of the two filters may have been taken.
+        remove(fd);
+    }
+    return added;
 }
 
 std::expected<void, error> poller::change(const int fd, const interest wanted)

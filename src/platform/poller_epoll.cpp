@@ -22,12 +22,11 @@ namespace {
 
 std::uint32_t events_of(const poller::interest wanted)
 {
-    const auto bits = static_cast<std::uint8_t>(wanted);
     std::uint32_t result = 0;
-    if ((bits & static_cast<std::uint8_t>(poller::interest::read)) != 0) {
+    if (wants(wanted, poller::interest::read)) {
         result |= EPOLLIN;
     }
-    if ((bits & static_cast<std::uint8_t>(poller::interest::write)) != 0) {
+    if (wants(wanted, poller::interest::write)) {
         result |= EPOLLOUT;
     }
     return result;

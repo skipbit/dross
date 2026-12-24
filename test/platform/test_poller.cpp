@@ -1,70 +1,26 @@
 #include "dross/type/error.h"
 #include "platform/poller.h"
+#include "socket_pair.h"
 
 #include <gtest/gtest.h>
 
-#include <array>
 #include <chrono>
 #include <optional>
-#include <sys/socket.h>
 #include <system_error>
 #include <thread>
 #include <unistd.h>
 #include <utility>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <sys/event.h>
+#endif
+
 namespace {
 
 using namespace std::chrono_literals;
 
-// A connected pair of stream sockets, closed at the end of the test.
-class socket_pair final {
-public:
-    socket_pair()
-    {
-        EXPECT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, _fds.data()), 0);
-    }
-
-    ~socket_pair()
-    {
-        close_one();
-        close_other();
-    }
-
-    socket_pair(const socket_pair& other) = delete;
-    socket_pair(socket_pair&& other) = delete;
-    socket_pair& operator=(const socket_pair& other) = delete;
-    socket_pair& operator=(socket_pair&& other) = delete;
-
-    [[nodiscard]] int one() const noexcept
-    {
-        return _fds[0];
-    }
-
-    [[nodiscard]] int other() const noexcept
-    {
-        return _fds[1];
-    }
-
-    void close_other() noexcept
-    {
-        if (_fds[1] >= 0) {
-            ::close(_fds[1]);
-            _fds[1] = -1;
-        }
-    }
-
-private:
-    void close_one() noexcept
-    {
-        if (_fds[0] >= 0) {
-            ::close(_fds[0]);
-            _fds[0] = -1;
-        }
-    }
-
-    std::array<int, 2> _fds{ -1, -1 };
-};
+using dross_test::socket_pair;
 
 dross::poller make_poller()
 {
@@ -82,6 +38,45 @@ std::optional<dross::poller::event> find(const std::vector<dross::poller::event>
     }
     return std::nullopt;
 }
+
+#if defined(__APPLE__)
+// kevent names both a type and a function, so the type needs the keyword.
+using kernel_event = struct kevent;
+
+// A kqueue with an event waiting. Another kqueue takes it for reading and
+// refuses it for writing.
+class read_only_queue final {
+public:
+    read_only_queue()
+        : _queue{ ::kqueue() }
+    {
+        EXPECT_GE(_queue, 0);
+        kernel_event event{};
+        EV_SET(&event, 1, EVFILT_USER, EV_ADD, 0, 0, nullptr);
+        EXPECT_EQ(::kevent(_queue, &event, 1, nullptr, 0, nullptr), 0);
+        EV_SET(&event, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
+        EXPECT_EQ(::kevent(_queue, &event, 1, nullptr, 0, nullptr), 0);
+    }
+
+    ~read_only_queue()
+    {
+        ::close(_queue);
+    }
+
+    read_only_queue(const read_only_queue& other) = delete;
+    read_only_queue(read_only_queue&& other) = delete;
+    read_only_queue& operator=(const read_only_queue& other) = delete;
+    read_only_queue& operator=(read_only_queue&& other) = delete;
+
+    [[nodiscard]] int fd() const noexcept
+    {
+        return _queue;
+    }
+
+private:
+    const int _queue;
+};
+#endif
 
 }  // namespace
 
@@ -207,3 +202,28 @@ TEST(poller_test, adding_a_descriptor_that_is_not_open_fails)
     ASSERT_FALSE(added.has_value());
     EXPECT_EQ(added.error(), dross::error(std::errc::bad_file_descriptor));
 }
+
+#if defined(__APPLE__)
+TEST(poller_test, a_refused_add_leaves_nothing_behind)
+{
+    const read_only_queue queue;
+    auto watcher = make_poller();
+    ASSERT_FALSE(watcher.add(queue.fd(), dross::poller::interest::read_write).has_value());
+    const auto ready = watcher.wait(0ms);
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_TRUE(ready->empty());
+}
+
+TEST(poller_test, a_refused_change_keeps_what_was_waited_for)
+{
+    const read_only_queue queue;
+    auto watcher = make_poller();
+    ASSERT_TRUE(watcher.add(queue.fd(), dross::poller::interest::read).has_value());
+    ASSERT_FALSE(watcher.change(queue.fd(), dross::poller::interest::write).has_value());
+    const auto ready = watcher.wait(0ms);
+    ASSERT_TRUE(ready.has_value());
+    const auto found = find(*ready, queue.fd());
+    ASSERT_TRUE(found.has_value());
+    EXPECT_TRUE(found->readable);
+}
+#endif
