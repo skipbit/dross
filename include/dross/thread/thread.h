@@ -52,10 +52,10 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * tasks through perform(). Two kinds of thread can be started:
  * - create() starts a thread that runs its loop until quit()
  * - create(body) starts a thread that runs body and then its loop, which
- *   ends once there is nothing left to do: no task is queued and no timer
- *   is installed. A task performed while body runs therefore runs after
- *   it, and a repeating timer keeps the thread until the timer stops or
- *   quit() is called
+ *   ends once there is nothing left to do: no task is queued, and no timer
+ *   or io_source is installed. A task performed while body runs therefore
+ *   runs after it, and a repeating timer or an io_source keeps the thread
+ *   until it stops or quit() is called
  *
  * create(body, callback) starts the second kind and hands what body returned
  * to callback, back on the calling thread, once the thread's loop has ended.
@@ -147,8 +147,9 @@ public:
      * start it
      *
      * body runs on the new thread before its run loop, and the thread ends
-     * once body has returned, no task is queued and no timer is installed.
-     * Blocks until the new thread has published its run loop and native id.
+     * once body has returned, no task is queued and no timer or io_source is
+     * installed. Blocks until the new thread has published its run loop and
+     * native id.
      */
     [[nodiscard]] static std::expected<thread, error> create(std::function<void()> body);
 
@@ -309,8 +310,8 @@ public:
     [[nodiscard]] bool quit_requested() const;
 
     /**
-     * @brief Stop this thread running tasks and firing timers until
-     * resume().
+     * @brief Stop this thread running tasks, firing timers and calling
+     * io_sources until resume().
      *
      * Delegates to the thread's run loop; see runloop::suspend(). Takes
      * effect once the task the loop is running returns, and a body stops

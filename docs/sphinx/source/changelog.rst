@@ -6,6 +6,25 @@ All notable changes to the dross project will be documented here.
 The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`_,
 and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0.html>`_.
 
+Unreleased
+----------
+
+Added
+~~~~~
+
+- ``io_source``, which watches a file descriptor, such as a socket or a
+  pipe, on a run loop. ``io_source::watch()`` takes the descriptor, whether
+  to wait until it can be read, written or either, and a callback the loop
+  calls on its own thread for as long as that lasts. The descriptor stays
+  the caller's to close
+
+Changed
+~~~~~~~
+
+- The line written to standard error when a task or a callback lets an
+  exception out of a run loop says "a task or a callback let an exception
+  out"
+
 0.3.1 - 2026-12-21
 ------------------
 

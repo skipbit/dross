@@ -11,6 +11,7 @@
 
 namespace dross {
 
+class io_source;
 class timer;
 
 /**
@@ -25,11 +26,12 @@ class timer;
  * thread's is also reachable from anywhere through runloop::main(), so a
  * worker can post to it without being handed a copy first.
  *
- * Timers (see dross::timer) install onto a loop the same way tasks are
- * queued onto it, and are the loop's other source of work: waiting stops at
- * whichever comes first, a queued task, an installed timer becoming due, or
- * quit(). A timer that is due fires before a queued task; see run()'s own
- * doc comment.
+ * Timers (see dross::timer) and watched file descriptors (see
+ * dross::io_source) install onto a loop the same way tasks are queued onto
+ * it, and are the loop's other sources of work: waiting stops at whichever
+ * comes first, a queued task, an installed timer becoming due, a watched
+ * descriptor becoming ready, or quit(). Due timers and ready descriptors
+ * come before a queued task; see run()'s own doc comment.
  *
  * Handle semantics:
  * - A runloop is a handle to a loop, not the loop itself. Copying gives
@@ -49,15 +51,15 @@ class timer;
  *
  * Cleanup:
  * - When the thread that installed this loop's own bookkeeping ends, its
- *   queued tasks and installed timers are dropped, so captures held by
- *   either are released on that same thread. This happens only for a thread
- *   that installed its own bookkeeping, which for the main thread means one
- *   that has called runloop::current() or runloop::main() itself; see
+ *   queued tasks, installed timers and io_sources are dropped, so captures
+ *   held by any are released on that same thread. This happens only for a
+ *   thread that installed its own bookkeeping, which for the main thread
+ *   means one that has called runloop::current() or runloop::main() itself; see
  *   runloop::main()'s own doc comment for what that leaves unhandled
  *
  * Exceptions:
- * - A task or a timer's callback lets no exception out. One that does is a
- *   misuse: the loop writes a line to standard error, with what() for a
+ * - A task, or the callback of a timer or an io_source, lets no exception
+ *   out. One that does is a misuse: the loop writes a line to standard error, with what() for a
  *   std::exception, and stops the program
  * - A task that calls pthread_exit(), or runs on a thread that is
  *   cancelled, is not supported: the program stops the same way
@@ -129,15 +131,15 @@ public:
      * The main thread is the one the process started on, as the system
      * reports it, so which thread loaded the library does not come into it.
      *
-     * Marking this loop finished, and releasing its queued tasks and
-     * installed timers, happens through the main thread's own bookkeeping,
+     * Marking this loop finished, and releasing its queued tasks, installed
+     * timers and io_sources, happens through the main thread's own bookkeeping,
      * which only the main thread can install for itself. A process whose
      * main thread never calls runloop::current() or runloop::main() leaves
      * this loop never marked finished, its queued tasks never released, and
-     * any timer installed on it from elsewhere sitting uncleaned, even after
-     * the process has exited; see runloop's own "Cleanup" doc note. Nothing
-     * here fires such a timer either, since that still requires something to
-     * run the loop.
+     * any timer or io_source installed on it from elsewhere sitting
+     * uncleaned, even after the process has exited; see runloop's own
+     * "Cleanup" doc note. Nothing here calls such a one either, since that
+     * still requires something to run the loop.
      */
     [[nodiscard]] static runloop main();
 
@@ -213,20 +215,27 @@ public:
     [[nodiscard]] bool cancel(const task_id& id);
 
     /**
-     * @brief Run tasks and due timers until quit() is requested.
-     * @return The number of tasks run plus timer fires
+     * @brief Run tasks, due timers and ready io_sources until quit() is
+     * requested.
+     * @return The number of tasks run, timer fires and io_source calls
      *
-     * Waits when nothing is ready: no task is queued and no installed timer
-     * has reached its deadline. The wait ends at whichever comes first, a
-     * task being queued, a timer becoming due, or quit().
+     * Waits when nothing is ready: no task is queued, no installed timer
+     * has reached its deadline and no watched descriptor is ready. The wait
+     * ends at whichever comes first, a task being queued, a timer becoming
+     * due, a descriptor becoming ready, or quit(). On a loop that has
+     * watched a descriptor, a timer may fire up to a millisecond later than
+     * on one that has not.
      *
      * Work is taken in passes. Within one pass, every timer already due
      * when the pass began fires once, earliest deadline first, before a
      * queued task runs; a timer that becomes due again before the pass
      * ends, such as one with a zero interval, does not get a second turn
-     * until the next pass. Taking a task ends the pass; the next one starts
-     * fresh. This is what stops a timer that is always due from starving
-     * both the other timers and the queue.
+     * until the next pass. Then each io_source whose descriptor is ready is
+     * called once, the one that has waited longest first. Taking a task ends
+     * the pass; the next one starts fresh. This is what stops a timer that
+     * is always due, or a descriptor that is always ready, from starving the
+     * others and the queue. One pass finds at most 64 ready descriptors, and
+     * a later pass finds the rest.
      *
      * Returns once quit() is seen; tasks still queued stay queued. The
      * request is cleared by the outermost running call, so a run started
@@ -236,25 +245,31 @@ public:
     std::size_t run();
 
     /**
-     * @brief Run one task or due timer, waiting for one if neither is ready.
-     * @return true when a task ran or a timer fired, false when quit() is
-     * seen
+     * @brief Run one task, due timer or ready io_source, waiting for one if
+     * none is ready.
+     * @return true when a task ran, a timer fired or an io_source was
+     * called, false when quit() is seen
      *
      * A pending quit() ends this at once, even with a task already queued
      * or a timer already due; that task or timer stays for next time.
      * Clearing the request follows the same rule as run().
+     *
+     * Each call is a pass of its own, so calls to this alone never reach a
+     * queued task while a timer is always due or a descriptor always ready.
      */
     bool run_one();
 
     /**
-     * @brief Run the tasks queued and the timers due, without waiting.
-     * @return The number of tasks run plus timer fires
+     * @brief Run the tasks queued, the timers due and the io_sources ready,
+     * without waiting.
+     * @return The number of tasks run, timer fires and io_source calls
      *
      * Only what was already queued or already due when the call started is
      * run, so a task that adds another, or a timer whose fire reschedules
      * it, does not keep this call going. This is the timer analogue of "the
      * tasks already queued": a due timer fires once here, a repeating one
      * is not chased through every interval it missed while nothing ran it.
+     * An io_source whose descriptor is ready is likewise called once.
      * A pending quit() request neither stops this call nor is consumed by
      * it. A suspended loop runs nothing here, and a suspend() from a task
      * this call runs leaves the rest for after resume().
@@ -262,10 +277,10 @@ public:
     std::size_t run_pending();
 
     /**
-     * @brief Run tasks and due timers until the timeout passes or quit() is
-     * requested.
+     * @brief Run tasks, due timers and ready io_sources until the timeout
+     * passes or quit() is requested.
      * @param timeout How long to keep running
-     * @return The number of tasks run plus timer fires
+     * @return The number of tasks run, timer fires and io_source calls
      *
      * Work is taken in passes the same way run() takes it; see its own doc
      * comment. A timeout of zero runs nothing already due and returns at
@@ -294,14 +309,16 @@ public:
     [[nodiscard]] bool quit_requested() const;
 
     /**
-     * @brief Stop running tasks and firing timers until resume().
+     * @brief Stop running tasks, firing timers and calling io_sources until
+     * resume().
      *
      * Takes effect once the task the loop is running returns; a task is
      * never stopped partway, except where it calls wait_while_suspended().
      * While suspended, a running call sleeps without using the processor,
      * except run_pending(), which returns at once with nothing run. Tasks
      * can still be queued, and timers that come due wait: each fires once
-     * after resume(), however many times it came due meanwhile.
+     * after resume(), however many times it came due meanwhile. An io_source
+     * is called after resume() if its descriptor is still ready then.
      *
      * Suspensions are counted, so the loop runs again only once resume() has
      * been called as many times as this. quit() still stops a suspended loop.
@@ -355,8 +372,8 @@ public:
      * @return true when nothing is waiting to run
      *
      * Speaks only of the task queue: a loop with no queued tasks can still
-     * have work ahead of it in the form of installed timers; see
-     * timer_count().
+     * have work ahead of it in the form of installed timers, which
+     * timer_count() counts, and io_sources.
      */
     [[nodiscard]] bool empty() const;
 
@@ -392,6 +409,7 @@ private:
 
     std::shared_ptr<storage> _store;
 
+    friend class io_source;
     friend class timer;
     friend class runloop_access;
 };
