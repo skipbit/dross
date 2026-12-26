@@ -57,4 +57,16 @@ private:
     std::array<int, 2> _fds{ -1, -1 };
 };
 
+inline void send_byte(const int fd)
+{
+    const char byte = 'x';
+    EXPECT_EQ(::write(fd, &byte, 1), 1);
+}
+
+inline void take_byte(const int fd)
+{
+    char byte = 0;
+    EXPECT_EQ(::read(fd, &byte, 1), 1);
+}
+
 }  // namespace dross_test

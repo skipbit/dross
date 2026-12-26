@@ -20,14 +20,15 @@
 #include <thread>
 #include <tuple>
 #include <type_traits>
-#include <unistd.h>
 #include <utility>
 
 namespace {
 
 using dross::io_source;
 using dross_test::manual_loop;
+using dross_test::send_byte;
 using dross_test::socket_pair;
+using dross_test::take_byte;
 using interest = io_source::interest;
 using readiness = io_source::readiness;
 
@@ -42,18 +43,6 @@ static_assert(! watch_callback_type<std::nullptr_t>);
 static_assert(watch_callback_on_a_loop_type<void (*)(io_source, readiness)>);
 static_assert(! watch_callback_on_a_loop_type<std::nullptr_t>);
 static_assert(! std::is_default_constructible_v<io_source>);
-
-void send_byte(const int fd)
-{
-    const char byte = 'x';
-    EXPECT_EQ(::write(fd, &byte, 1), 1);
-}
-
-void take_byte(const int fd)
-{
-    char byte = 0;
-    EXPECT_EQ(::read(fd, &byte, 1), 1);
-}
 
 void ignore_call(const io_source& /*self*/, const readiness /*ready*/)
 {
@@ -183,14 +172,19 @@ TEST(io_source_test, a_source_watched_from_another_thread_is_called_on_the_loops
 
 TEST(io_source_test, a_descriptor_already_watched_on_the_loop_is_refused)
 {
-    const manual_loop on;
+    manual_loop on;
     const socket_pair pair;
-    io_source first = watch(pair.one(), interest::read, ignore_call, on.loop);
+    int calls = 0;
+    io_source first = watch(pair.one(), interest::write, [&calls](const io_source& /*self*/, const readiness /*ready*/) {
+        ++calls;
+    }, on.loop);
 
-    const auto again = io_source::watch(pair.one(), interest::write, ignore_call, on.loop);
+    const auto again = io_source::watch(pair.one(), interest::read, ignore_call, on.loop);
     ASSERT_FALSE(again.has_value());
     EXPECT_EQ(again.error(), dross::error(std::errc::file_exists));
     EXPECT_TRUE(first.valid());
+    EXPECT_EQ(on.loop.run_pending(), 1U);
+    EXPECT_EQ(calls, 1);
 
     first.invalidate();
     EXPECT_TRUE(io_source::watch(pair.one(), interest::write, ignore_call, on.loop).has_value());

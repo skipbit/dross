@@ -31,7 +31,9 @@ using namespace std::chrono_literals;
 
 using dross_test::manual_loop;
 using dross_test::observed_time_source;
+using dross_test::send_byte;
 using dross_test::socket_pair;
+using dross_test::take_byte;
 using interest = dross::poller::interest;
 
 // Calls a function with what is ready, and takes itself off its loop when
@@ -99,18 +101,6 @@ private:
     int _fd;
     std::shared_ptr<target> _target;
 };
-
-void send_byte(const int fd)
-{
-    const char byte = 'x';
-    EXPECT_EQ(::write(fd, &byte, 1), 1);
-}
-
-void take_byte(const int fd)
-{
-    char byte = 0;
-    EXPECT_EQ(::read(fd, &byte, 1), 1);
-}
 
 void ignore_event(const dross::poller::event& /*what*/)
 {
