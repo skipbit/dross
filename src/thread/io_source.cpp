@@ -6,7 +6,7 @@
 #include "misuse.h"
 #include "platform/poller.h"
 #include "thread/callback_slot.h"
-#include "thread/first_handle.h"
+#include "thread/handle_group.h"
 #include "thread/io_watch.h"
 #include "thread/runloop_storage.h"
 
@@ -52,13 +52,11 @@ public:
     {
     }
 
-    // The pointer the first handle to store holds; see first_handle_to().
+    // The pointer the first handle to store holds; see handle_group::first().
     // Called once, before store is installed on its loop.
     static std::shared_ptr<storage> first_handle(const std::shared_ptr<storage>& store)
     {
-        auto handle = first_handle_to(store);
-        store->_handle = handle;
-        return handle;
+        return store->_handles.first(store);
     }
 
     std::expected<void, error> set_interest(const poller::interest wanted) const
@@ -91,7 +89,7 @@ public:
     {
         // Expired when the last handle went after the loop took this call;
         // the handle's own invalidate() is then on its way.
-        auto handle = _handle.lock();
+        auto handle = _handles.lock();
         if (! handle) {
             return;
         }
@@ -131,10 +129,7 @@ private:
     callback_slot<io_source, readiness> _callback;
     const std::weak_ptr<runloop::storage> _loop;
 
-    // Shares the handles' owner; expired once the last handle has gone.
-    // Set by first_handle() before the source is installed, and only read
-    // after, by the loop that calls it.
-    std::weak_ptr<storage> _handle;
+    handle_group<storage> _handles;
 };
 
 #undef DROSS_IO_SOURCE_STORAGE_HIDDEN

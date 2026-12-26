@@ -3,6 +3,7 @@
 #include "dross/thread/runloop.h"
 #include "dross/thread/timer.h"
 #include "thread/callback_slot.h"
+#include "thread/handle_group.h"
 
 #include <chrono>
 #include <cstdint>
@@ -26,7 +27,7 @@ class DROSS_TIMER_STORAGE_HIDDEN timer::storage final {
 public:
     storage(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, std::weak_ptr<runloop::storage> loop);
 
-    // The pointer the first handle to store holds; see first_handle_to().
+    // The pointer the first handle to store holds; see handle_group::first().
     // Called once, before store is installed on its loop.
     static std::shared_ptr<storage> first_handle(const std::shared_ptr<storage>& store);
 
@@ -68,10 +69,7 @@ private:
 
     const std::uint64_t _id;
 
-    // Shares the handles' owner; expired once the last handle has gone.
-    // Set by first_handle() before the timer is installed, and only read
-    // after, by the loop that fires it.
-    std::weak_ptr<storage> _handle;
+    handle_group<storage> _handles;
 };
 
 #undef DROSS_TIMER_STORAGE_HIDDEN

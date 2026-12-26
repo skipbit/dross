@@ -3,7 +3,6 @@
 #include "dross/thread/runloop.h"
 #include "dross/type/function_check.h"
 #include "thread/deadline.h"
-#include "thread/first_handle.h"
 #include "thread/runloop_storage.h"
 #include "thread/timer_storage.h"
 
@@ -29,9 +28,7 @@ std::uint64_t next_timer_id()
 
 std::shared_ptr<timer::storage> timer::storage::first_handle(const std::shared_ptr<storage>& store)
 {
-    auto handle = first_handle_to(store);
-    store->_handle = handle;
-    return handle;
+    return store->_handles.first(store);
 }
 
 timer::storage::storage(std::chrono::milliseconds interval,
@@ -78,7 +75,7 @@ void timer::storage::fire()
 {
     // Expired when the last handle went after the loop took this fire; the
     // handle's own invalidate() is then on its way.
-    auto handle = _handle.lock();
+    auto handle = _handles.lock();
     if (! handle) {
         return;
     }
