@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <mutex>
+#include <tuple>
 #include <utility>
 
 namespace dross {
@@ -26,34 +26,9 @@ std::uint64_t next_timer_id()
 
 }  // namespace
 
-// Owned by every handle to one timer, and only by them; stops the timer
-// when the last handle goes.
-class timer::storage::handles final {
-public:
-    explicit handles(std::shared_ptr<storage> store) noexcept
-        : _store{ std::move(store) }
-    {
-    }
-
-    handles(const handles& other) = delete;
-    handles(handles&& other) = delete;
-    handles& operator=(const handles& other) = delete;
-    handles& operator=(handles&& other) = delete;
-
-    ~handles()
-    {
-        _store->invalidate();
-    }
-
-private:
-    const std::shared_ptr<storage> _store;
-};
-
 std::shared_ptr<timer::storage> timer::storage::first_handle(const std::shared_ptr<storage>& store)
 {
-    std::shared_ptr<storage> handle{ std::make_shared<handles>(store), store.get() };
-    store->_handle = handle;
-    return handle;
+    return store->_handles.first(store);
 }
 
 timer::storage::storage(std::chrono::milliseconds interval,
@@ -78,7 +53,7 @@ void timer::storage::invalidate()
 
 bool timer::storage::valid() const
 {
-    return _valid.load();
+    return ! _callback.stopped();
 }
 
 bool timer::storage::repeats() const
@@ -100,42 +75,28 @@ void timer::storage::fire()
 {
     // Expired when the last handle went after the loop took this fire; the
     // handle's own invalidate() is then on its way.
-    auto handle = _handle.lock();
+    auto handle = _handles.lock();
     if (! handle) {
         return;
     }
 
-    std::function<void(timer)> running;
-    {
-        const std::lock_guard<std::mutex> guard{ _callback_mutex };
-        running.swap(_callback);
-    }
+    auto running = _callback.take();
     if (! running) {
         return;
     }
 
     running(timer{ std::move(handle) });
 
-    // Puts the callback back if the timer is still to fire again; otherwise
-    // running releases it, outside the lock.
-    {
-        const std::lock_guard<std::mutex> guard{ _callback_mutex };
-        if (_repeats && _valid.load()) {
-            _callback.swap(running);
-        }
+    // Left in running, and released with it, by a one-shot and by a timer
+    // stopped during the call.
+    if (_repeats) {
+        std::ignore = _callback.give_back(running);
     }
 }
 
 void timer::storage::mark_invalid()
 {
-    std::function<void(timer)> released;
-    {
-        const std::lock_guard<std::mutex> guard{ _callback_mutex };
-        _valid.store(false);
-        released.swap(_callback);
-    }
-    // released is destroyed here, outside the lock: its captures may hold
-    // a handle to this timer, and the last one going calls invalidate().
+    const auto released = _callback.stop();
 }
 
 timer::timer(std::shared_ptr<storage> store) noexcept
