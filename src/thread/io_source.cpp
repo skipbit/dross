@@ -5,13 +5,13 @@
 #include "dross/type/function_check.h"
 #include "misuse.h"
 #include "platform/poller.h"
+#include "thread/callback_slot.h"
+#include "thread/first_handle.h"
 #include "thread/io_watch.h"
 #include "thread/runloop_storage.h"
 
-#include <atomic>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <system_error>
 #include <utility>
 
@@ -42,26 +42,21 @@ poller::interest to_poller(const io_source::interest wanted, const char* where)
 
 }  // namespace
 
-// The state behind an io_source handle. Its handles, callback and validity
-// follow the same rules as timer::storage's.
+// The state behind an io_source handle.
 class DROSS_IO_SOURCE_STORAGE_HIDDEN io_source::storage final : public io_watch {
 public:
-    using function = std::function<void(io_source, readiness)>;
-
-    storage(const int fd, function callback, std::weak_ptr<runloop::storage> loop)
+    storage(const int fd, std::function<void(io_source, readiness)> callback, std::weak_ptr<runloop::storage> loop)
         : _fd{ fd }
         , _callback{ std::move(callback) }
         , _loop{ std::move(loop) }
     {
     }
 
-    // The pointer the first handle to store holds. Every handle shares one
-    // owner, apart from the loop's own reference, and the owner stops the
-    // source when the last handle goes. Called once, before store is
-    // installed on its loop.
+    // The pointer the first handle to store holds; see first_handle_to().
+    // Called once, before store is installed on its loop.
     static std::shared_ptr<storage> first_handle(const std::shared_ptr<storage>& store)
     {
-        std::shared_ptr<storage> handle{ std::make_shared<handles>(store), store.get() };
+        auto handle = first_handle_to(store);
         store->_handle = handle;
         return handle;
     }
@@ -78,13 +73,13 @@ public:
     {
         // Destroyed last, once the loop has let go of the descriptor: its
         // captures may own the descriptor and close it.
-        const function released = stop();
+        const auto released = _callback.stop();
         leave_loop();
     }
 
     [[nodiscard]] bool valid() const
     {
-        return _valid.load();
+        return _callback.valid();
     }
 
     [[nodiscard]] int fd() const noexcept
@@ -101,25 +96,17 @@ public:
             return;
         }
 
-        function running;
-        {
-            const std::lock_guard<std::mutex> guard{ _callback_mutex };
-            running.swap(_callback);
-        }
         // Empty when another thread stopped the source after the loop took
         // this call.
+        auto running = _callback.take();
         if (! running) {
             return;
         }
 
         running(io_source{ std::move(handle) }, readiness{ .readable = what.readable, .writable = what.writable, .hangup = what.hangup });
 
-        {
-            const std::lock_guard<std::mutex> guard{ _callback_mutex };
-            if (_valid.load()) {
-                _callback.swap(running);
-                return;
-            }
+        if (_callback.give_back(running)) {
+            return;
         }
         // Stopped during the call. The thread that stopped it may not have
         // reached the loop yet, and running is destroyed on return.
@@ -128,22 +115,10 @@ public:
 
     void mark_invalid() override
     {
-        const function released = stop();
+        const auto released = _callback.stop();
     }
 
 private:
-    // Returns the callback for the caller to destroy, empty while a call is
-    // running it. No lock may be held by then: its captures may hold a
-    // handle to this source, and the last one going calls invalidate().
-    [[nodiscard]] function stop()
-    {
-        function released;
-        const std::lock_guard<std::mutex> guard{ _callback_mutex };
-        _valid.store(false);
-        released.swap(_callback);
-        return released;
-    }
-
     void leave_loop() const
     {
         if (const auto loop = _loop.lock()) {
@@ -151,45 +126,15 @@ private:
         }
     }
 
-    // Owned by every handle to one source, and only by them; stops the
-    // source when the last handle goes.
-    class handles final {
-    public:
-        explicit handles(std::shared_ptr<storage> store) noexcept
-            : _store{ std::move(store) }
-        {
-        }
-
-        handles(const handles& other) = delete;
-        handles(handles&& other) = delete;
-        handles& operator=(const handles& other) = delete;
-        handles& operator=(handles&& other) = delete;
-
-        ~handles()
-        {
-            _store->invalidate();
-        }
-
-    private:
-        const std::shared_ptr<storage> _store;
-    };
-
     const int _fd;
 
-    // Empty while a call is running it and once the source has stopped, so
-    // a callback holding a handle to its own source does not keep it alive.
-    std::mutex _callback_mutex;
-    function _callback;
-
+    callback_slot<io_source, readiness> _callback;
     const std::weak_ptr<runloop::storage> _loop;
 
     // Shares the handles' owner; expired once the last handle has gone.
     // Set by first_handle() before the source is installed, and only read
     // after, by the loop that calls it.
     std::weak_ptr<storage> _handle;
-
-    // Written only under _callback_mutex; read without it.
-    std::atomic<bool> _valid{ true };
 };
 
 #undef DROSS_IO_SOURCE_STORAGE_HIDDEN

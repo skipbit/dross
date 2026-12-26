@@ -2,13 +2,12 @@
 
 #include "dross/thread/runloop.h"
 #include "dross/thread/timer.h"
+#include "thread/callback_slot.h"
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <mutex>
 
 // The state behind a timer handle. Given its own header, rather than living
 // only in timer.cpp, because runloop.cpp needs the complete type too: a
@@ -27,10 +26,8 @@ class DROSS_TIMER_STORAGE_HIDDEN timer::storage final {
 public:
     storage(std::chrono::milliseconds interval, bool repeats, std::function<void(timer)> callback, std::weak_ptr<runloop::storage> loop);
 
-    // The pointer the first handle to store holds. Every handle shares one
-    // owner, apart from the loop's own reference, and the owner stops the
-    // timer when the last handle goes. Called once, before store is
-    // installed on its loop.
+    // The pointer the first handle to store holds; see first_handle_to().
+    // Called once, before store is installed on its loop.
     static std::shared_ptr<storage> first_handle(const std::shared_ptr<storage>& store);
 
     // Stops this timer, the same as mark_invalid(), and, if it is still
@@ -61,14 +58,9 @@ public:
     void mark_invalid();
 
 private:
-    class handles;
-
     const std::chrono::milliseconds _interval;
     const bool _repeats;
-    // Empty while a fire is running it and once the timer has stopped, so
-    // a callback holding a handle to its own timer does not keep it alive.
-    std::mutex _callback_mutex;
-    std::function<void(timer)> _callback;
+    callback_slot<timer> _callback;
 
     // Set once, at construction, and never reassigned, so concurrent calls
     // to invalidate() from any thread can read it without their own lock.
@@ -80,9 +72,6 @@ private:
     // Set by first_handle() before the timer is installed, and only read
     // after, by the loop that fires it.
     std::weak_ptr<storage> _handle;
-
-    // Written only under _callback_mutex; read without it.
-    std::atomic<bool> _valid{ true };
 };
 
 #undef DROSS_TIMER_STORAGE_HIDDEN
