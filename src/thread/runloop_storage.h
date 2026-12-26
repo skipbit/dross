@@ -22,8 +22,9 @@
 
 // The state behind a runloop handle, and the timer bookkeeping that shares
 // its lock and condition variable. Given its own header, rather than living
-// only in runloop.cpp, because timer.cpp needs the complete type too: a
-// timer installs and removes itself here directly.
+// only in runloop.cpp, because timer.cpp and io_source.cpp need the
+// complete type too: a timer or a source installs and removes itself here
+// directly.
 namespace dross {
 
 // Hides a declaration from the library's exported symbol table, as

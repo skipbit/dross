@@ -42,7 +42,7 @@ std::expected<void, error> io_watch_set::change(const io_watch* which, const int
 {
     slot* const found = find(which, fd);
     if (found == nullptr) {
-        return std::unexpected(error{ std::errc::invalid_argument, "the descriptor is not watched on this run loop" });
+        return std::unexpected(error{ std::errc::invalid_argument, "the descriptor is no longer watched" });
     }
     // One left out goes back with its new interest in release().
     if (! found->left_out) {

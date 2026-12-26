@@ -71,7 +71,7 @@ public:
         if (const auto loop = _loop.lock()) {
             return loop->change_io_watch(this, _fd, wanted);
         }
-        return std::unexpected(error{ std::errc::invalid_argument, "the run loop has finished" });
+        return std::unexpected(error{ std::errc::invalid_argument, "the descriptor is no longer watched" });
     }
 
     void invalidate()
