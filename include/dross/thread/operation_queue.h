@@ -83,7 +83,8 @@ struct operation_options final {
  *   run and every worker it has is busy, until it has max_concurrency()
  *   of them, so no more tasks than that run at once
  * - A worker that has had nothing to do for about half a second ends. One
- *   with a task queued on its loop or a timer installed there stays
+ *   with a task queued on its loop, or a timer or an io_source installed
+ *   there, stays
  * - When the system will not start a worker, the tasks wait for the
  *   workers the queue has; when it has none, enqueue() refuses the task
  * - The tasks wait in one list that every worker takes from. A worker takes
@@ -114,7 +115,8 @@ struct operation_options final {
  * - When the last handle goes, the queue stops accepting tasks. Its
  *   workers run what is left, both the queue's tasks and what those tasks
  *   queued on their own worker's loop, and then end on their own; a worker
- *   with a timer installed on its loop ends after the timer has stopped
+ *   with a timer or an io_source installed on its loop ends after that has
+ *   stopped
  * - A callback that thread::create() or enqueue() hands to the queue is
  *   taken and run even once the queue has stopped, as part of a task some
  *   queue accepted
@@ -339,8 +341,8 @@ public:
      * called as many times as this.
      *
      * Only the queue's own tasks wait. Work queued straight onto a worker's
-     * loop, and timers installed there, still run, and so does what the main
-     * thread's loop runs besides the main queue's tasks.
+     * loop, and timers and io_sources installed there, still run, and so
+     * does what the main thread's loop runs besides the main queue's tasks.
      *
      * When the last handle goes while the queue is suspended, it is resumed,
      * so its workers run what is left as the class's "Lifetime" note says.

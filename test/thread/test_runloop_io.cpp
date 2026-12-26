@@ -31,7 +31,9 @@ using namespace std::chrono_literals;
 
 using dross_test::manual_loop;
 using dross_test::observed_time_source;
+using dross_test::send_byte;
 using dross_test::socket_pair;
+using dross_test::take_byte;
 using interest = dross::poller::interest;
 
 // Calls a function with what is ready, and takes itself off its loop when
@@ -46,7 +48,7 @@ public:
         , _target{ std::make_shared<target>(std::move(called)) }
     {
         const auto installed = dross::runloop_access::install_io_watch(_loop, _target, _fd, wanted);
-        EXPECT_TRUE(installed.has_value() && *installed);
+        EXPECT_TRUE(installed.has_value());
     }
 
     ~watch()
@@ -99,18 +101,6 @@ private:
     int _fd;
     std::shared_ptr<target> _target;
 };
-
-void send_byte(const int fd)
-{
-    const char byte = 'x';
-    EXPECT_EQ(::write(fd, &byte, 1), 1);
-}
-
-void take_byte(const int fd)
-{
-    char byte = 0;
-    EXPECT_EQ(::read(fd, &byte, 1), 1);
-}
 
 void ignore_event(const dross::poller::event& /*what*/)
 {
@@ -624,6 +614,6 @@ TEST(runloop_io_test, a_loop_that_ends_drops_its_watches_and_takes_no_more)
 
     EXPECT_TRUE(reading->dropped());
     const auto late = dross::runloop_access::install_io_watch(*ended, nullptr, pair.one(), interest::read);
-    ASSERT_TRUE(late.has_value());
-    EXPECT_FALSE(*late);
+    ASSERT_FALSE(late.has_value());
+    EXPECT_EQ(late.error(), dross::error(std::errc::invalid_argument));
 }

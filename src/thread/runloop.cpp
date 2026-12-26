@@ -28,6 +28,7 @@
 #include <mutex>
 #include <optional>
 #include <ostream>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -250,22 +251,22 @@ void runloop::storage::remove_timer(const timer::storage* which)
     _wake.notify_one();
 }
 
-std::expected<bool, error> runloop::storage::install_io_watch(const std::shared_ptr<io_watch>& which, const int fd, const poller::interest wanted)
+std::expected<void, error> runloop::storage::install_io_watch(const std::shared_ptr<io_watch>& which, const int fd, const poller::interest wanted)
 {
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
         if (_finished) {
-            return false;
+            return std::unexpected(error{ std::errc::invalid_argument, "the run loop has finished" });
         }
         if (auto installed = _watches.install(which, fd, wanted); ! installed) {
-            return std::unexpected(std::move(installed).error());
+            return installed;
         }
     }
 
     // A loop already asleep on the poller sees the descriptor there; one
     // asleep on _wake has yet to learn that there is a poller.
     _wake.notify_one();
-    return true;
+    return {};
 }
 
 std::expected<void, error> runloop::storage::change_io_watch(const io_watch* which, const int fd, const poller::interest wanted)
@@ -318,7 +319,7 @@ runloop::storage::held_task runloop::storage::take_ready_watch(pass& current_pas
     });
 }
 
-bool runloop::storage::out_of_work() const
+bool runloop::storage::out_of_work_locked() const
 {
     return _pending.empty() && _timers.empty() && _watches.empty();
 }
@@ -375,7 +376,7 @@ bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
                                             std::chrono::steady_clock::time_point deadline,
                                             when_idle idle)
 {
-    if ((idle == when_idle::finish) && out_of_work()) {
+    if ((idle == when_idle::finish) && out_of_work_locked()) {
         _finished = true;
         return false;
     }
@@ -480,7 +481,7 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             continue;
         }
 
-        if ((idle == when_idle::finish) && out_of_work()) {
+        if ((idle == when_idle::finish) && out_of_work_locked()) {
             _finished = true;
             return nullptr;
         }
@@ -745,6 +746,12 @@ bool runloop::storage::running_work() const
     return (_running_work > 0);
 }
 
+bool runloop::storage::out_of_work() const
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return out_of_work_locked();
+}
+
 runloop runloop::main()
 {
     // Asked on the main thread, this goes the long way round so the thread's
@@ -909,6 +916,11 @@ bool runloop_access::running_work(const runloop& loop)
     return loop._store->running_work();
 }
 
+bool runloop_access::out_of_work(const runloop& loop)
+{
+    return loop._store->out_of_work();
+}
+
 std::size_t runloop_access::run_to_end(runloop& loop)
 {
     return loop._store->run_to_end(runloop::storage::when_idle::wait);
@@ -919,7 +931,7 @@ std::size_t runloop_access::run_to_end_when_idle(runloop& loop)
     return loop._store->run_to_end(runloop::storage::when_idle::finish);
 }
 
-std::expected<bool, error> runloop_access::install_io_watch(const runloop& loop,
+std::expected<void, error> runloop_access::install_io_watch(const runloop& loop,
                                                             const std::shared_ptr<io_watch>& which,
                                                             const int fd,
                                                             const poller::interest wanted)

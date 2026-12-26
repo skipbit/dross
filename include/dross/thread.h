@@ -54,6 +54,9 @@
  * - dross::timer installs a callback on a loop, firing it once or on an
  *   interval; it is the same kind of handle again, and a timer runs only
  *   while a handle to it remains
+ * - dross::io_source watches a file descriptor on a loop, calling a callback
+ *   while it can be read or written. It is the same kind of handle as a
+ *   timer, and leaves the descriptor to its owner
  * - dross::operation_queue is the same kind of handle; the last one going
  *   stops the queue accepting tasks, and its workers end once they have run
  *   what is left. The main queue never stops
@@ -64,11 +67,14 @@
  * - A timer factory call that cannot install, because loop has already
  *   finished, returns a handle that is already invalid rather than failing
  *   outright
+ * - io_source::watch() returns an error when the descriptor is not watched,
+ *   because loop has already finished, watches it already, or the system
+ *   refuses it
  * - operation_result::get_as() returns an error of operation_errc, rather
  *   than a value, for a result that is not finished, was cancelled, or is
  *   not of the type asked for
- * - A task, whether given to perform() or to an operation_queue, and a
- *   timer's callback let no exception out. One that does is a misuse: a
+ * - A task, whether given to perform() or to an operation_queue, and the
+ *   callback of a timer or an io_source let no exception out. One that does is a misuse: a
  *   line goes to standard error, with what() for a std::exception, and the
  *   program stops
  * - An empty task, body or callback, a null function pointer or an empty
@@ -86,6 +92,7 @@
 
 #pragma once
 
+#include <dross/thread/io_source.h>
 #include <dross/thread/operation.h>
 #include <dross/thread/operation_queue.h>
 #include <dross/thread/runloop.h>
@@ -95,7 +102,7 @@
 /**
  * @brief Threading namespace members live directly in dross.
  *
- * The thread module adds runloop, thread, timer, operation_queue and
- * operation_result to the dross namespace, alongside the type and platform
+ * The thread module adds runloop, thread, timer, io_source, operation_queue
+ * and operation_result to the dross namespace, alongside the type and platform
  * layers, rather than a namespace of its own.
  */

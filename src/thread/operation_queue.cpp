@@ -655,11 +655,12 @@ private:
     }
 
     // Lets the worker go once it has been idle for a whole wait, or at once
-    // after the queue has stopped, as long as nothing is queued on its loop
-    // and no timer is installed there. The last worker stays while a task is
-    // left in the lists, as one held back by suspend() is, so resume() finds
-    // a worker to hand it to. Its handle is dropped once _mutex is released.
-    // Called between waits, when no sweep is running on it.
+    // after the queue has stopped, as long as nothing is queued on its loop,
+    // no timer is installed there and no descriptor is watched there. The
+    // last worker stays while a task is left in the lists, as one held back
+    // by suspend() is, so resume() finds a worker to hand it to. Its handle
+    // is dropped once _mutex is released. Called between waits, when no sweep
+    // is running on it.
     bool leave(std::uint64_t id, std::size_t ran, const runloop& loop)
     {
         std::optional<thread> gone;
@@ -668,7 +669,7 @@ private:
             if (accepting() && (ran > 0)) {
                 return false;
             }
-            if ((loop.pending_count() > 0) || (loop.timer_count() > 0)) {
+            if (! runloop_access::out_of_work(loop)) {
                 return false;
             }
             if ((_workers.size() == 1) && has_ready()) {

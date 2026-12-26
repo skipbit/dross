@@ -22,8 +22,9 @@
 
 // The state behind a runloop handle, and the timer bookkeeping that shares
 // its lock and condition variable. Given its own header, rather than living
-// only in runloop.cpp, because timer.cpp needs the complete type too: a
-// timer installs and removes itself here directly.
+// only in runloop.cpp, because timer.cpp and io_source.cpp need the
+// complete type too: a timer or a source installs and removes itself here
+// directly.
 namespace dross {
 
 // Hides a declaration from the library's exported symbol table, as
@@ -87,6 +88,10 @@ public:
     // Whether a task, a timer's callback or a watch is running on this loop.
     bool running_work() const;
 
+    // Whether nothing is left that could give this loop work, as
+    // out_of_work_locked() says.
+    [[nodiscard]] bool out_of_work() const;
+
     // Adds which to this loop's installed timers, due at first_deadline.
     // Returns false, without installing it, once this loop is finished.
     bool install_timer(std::shared_ptr<timer::storage> which, std::chrono::steady_clock::time_point first_deadline);
@@ -98,10 +103,9 @@ public:
 
     std::size_t timer_count() const;
 
-    // Watches fd for which. False, without watching, once this loop is
-    // finished. Fails as io_watch_set::install() does. False is not success:
-    // a caller checks both that there is a value and that it is true.
-    [[nodiscard]] std::expected<bool, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
+    // Watches fd for which. Fails once this loop is finished, and as
+    // io_watch_set::install() does.
+    [[nodiscard]] std::expected<void, error> install_io_watch(const std::shared_ptr<io_watch>& which, int fd, poller::interest wanted);
 
     // Changes what which waits for on fd. Fails when it is not installed.
     [[nodiscard]] std::expected<void, error> change_io_watch(const io_watch* which, int fd, poller::interest wanted);
@@ -222,7 +226,7 @@ private:
 
     // Whether nothing is left that could give this loop work, other than
     // another thread. Must hold _mutex.
-    [[nodiscard]] bool out_of_work() const;
+    [[nodiscard]] bool out_of_work_locked() const;
 
     // Sleeps until deadline, kNoDeadline for none, or a wake: on the poller
     // once a descriptor has been watched, and on _wake until then. May

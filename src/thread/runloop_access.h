@@ -40,6 +40,10 @@ public:
     // now.
     static bool running_work(const runloop& loop);
 
+    // Whether loop holds no queued task, installed timer or watched
+    // descriptor.
+    static bool out_of_work(const runloop& loop);
+
     // Runs loop until quit(), then ends it as its thread's end does: it
     // refuses tasks from then on and drops what it still holds.
     static std::size_t run_to_end(runloop& loop);
@@ -49,7 +53,7 @@ public:
     static std::size_t run_to_end_when_idle(runloop& loop);
 
     // The watching of file descriptors on loop; see runloop::storage.
-    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<bool, error> install_io_watch(const runloop& loop,
+    [[nodiscard]] DROSS_RUNLOOP_ACCESS_EXPORTED static std::expected<void, error> install_io_watch(const runloop& loop,
                                                                                                    const std::shared_ptr<io_watch>& which,
                                                                                                    int fd,
                                                                                                    poller::interest wanted);
