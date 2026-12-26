@@ -46,7 +46,7 @@ public:
     [[nodiscard]] bool give_back(function& taken)
     {
         const std::lock_guard<std::mutex> guard{ _mutex };
-        if (! _valid.load()) {
+        if (_stopped.load()) {
             return false;
         }
         _callback.swap(taken);
@@ -58,15 +58,15 @@ public:
     {
         function released;
         const std::lock_guard<std::mutex> guard{ _mutex };
-        _valid.store(false);
+        _stopped.store(true);
         released.swap(_callback);
         return released;
     }
 
-    // Whether stop() has yet to be called.
-    [[nodiscard]] bool valid() const
+    // Whether stop() has been called.
+    [[nodiscard]] bool stopped() const
     {
-        return _valid.load();
+        return _stopped.load();
     }
 
 private:
@@ -77,7 +77,7 @@ private:
     function _callback;
 
     // Written only under _mutex; read without it.
-    std::atomic<bool> _valid{ true };
+    std::atomic<bool> _stopped{ false };
 };
 
 #undef DROSS_CALLBACK_SLOT_HIDDEN

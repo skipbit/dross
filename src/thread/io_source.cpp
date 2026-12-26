@@ -77,7 +77,7 @@ public:
 
     [[nodiscard]] bool valid() const
     {
-        return _callback.valid();
+        return ! _callback.stopped();
     }
 
     [[nodiscard]] int fd() const noexcept

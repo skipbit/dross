@@ -53,7 +53,7 @@ void timer::storage::invalidate()
 
 bool timer::storage::valid() const
 {
-    return _callback.valid();
+    return ! _callback.stopped();
 }
 
 bool timer::storage::repeats() const
