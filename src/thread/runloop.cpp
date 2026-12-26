@@ -319,7 +319,7 @@ runloop::storage::held_task runloop::storage::take_ready_watch(pass& current_pas
     });
 }
 
-bool runloop::storage::out_of_work() const
+bool runloop::storage::out_of_work_locked() const
 {
     return _pending.empty() && _timers.empty() && _watches.empty();
 }
@@ -376,7 +376,7 @@ bool runloop::storage::wait_while_suspended(std::unique_lock<std::mutex>& lock,
                                             std::chrono::steady_clock::time_point deadline,
                                             when_idle idle)
 {
-    if ((idle == when_idle::finish) && out_of_work()) {
+    if ((idle == when_idle::finish) && out_of_work_locked()) {
         _finished = true;
         return false;
     }
@@ -481,7 +481,7 @@ runloop::storage::held_task runloop::storage::next(std::unique_lock<std::mutex>&
             continue;
         }
 
-        if ((idle == when_idle::finish) && out_of_work()) {
+        if ((idle == when_idle::finish) && out_of_work_locked()) {
             _finished = true;
             return nullptr;
         }
@@ -746,6 +746,12 @@ bool runloop::storage::running_work() const
     return (_running_work > 0);
 }
 
+bool runloop::storage::out_of_work() const
+{
+    const std::lock_guard<std::mutex> guard{ _mutex };
+    return out_of_work_locked();
+}
+
 runloop runloop::main()
 {
     // Asked on the main thread, this goes the long way round so the thread's
@@ -908,6 +914,11 @@ bool runloop_access::is_current(const runloop& loop)
 bool runloop_access::running_work(const runloop& loop)
 {
     return loop._store->running_work();
+}
+
+bool runloop_access::out_of_work(const runloop& loop)
+{
+    return loop._store->out_of_work();
 }
 
 std::size_t runloop_access::run_to_end(runloop& loop)

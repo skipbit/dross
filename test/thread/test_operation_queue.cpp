@@ -1,3 +1,4 @@
+#include "dross/thread/io_source.h"
 #include "dross/thread/operation.h"
 #include "dross/thread/operation_queue.h"
 #include "dross/thread/runloop.h"
@@ -5,6 +6,7 @@
 #include "dross/thread/timer.h"
 #include "dross/type/error.h"
 #include "observed_time_source.h"
+#include "socket_pair.h"
 #include "test_support.h"
 #include "thread/operation_queue_access.h"
 #include "thread/time_source.h"
@@ -359,6 +361,70 @@ TEST(operation_queue_test, a_worker_with_a_timer_stays_after_the_queue_stops_unt
     kept->reset();
 
     EXPECT_EQ(while_installed, 1U);
+    EXPECT_TRUE(eventually([&before]() {
+        return (dross_test::threads_not_in(before) == 0);
+    }));
+}
+
+TEST(operation_queue_test, a_worker_with_an_io_source_stays_until_the_source_stops)
+{
+    const std::vector<dross::thread> before = dross::thread::all();
+    const dross_test::socket_pair pair;
+    auto queue = dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value();
+    auto kept = std::make_shared<std::optional<dross::io_source>>();
+    const auto installed = queue.enqueue([kept, fd = pair.one()]() {
+        auto watched = dross::io_source::watch(fd, dross::io_source::interest::read, [](const dross::io_source&, dross::io_source::readiness) {
+        });
+        if (watched) {
+            *kept = std::move(*watched);
+        }
+        return std::this_thread::get_id();
+    });
+    ASSERT_TRUE(installed.has_value());
+    ASSERT_TRUE(installed->wait_for(kTimeout));
+    ASSERT_TRUE(kept->has_value());
+
+    // A thread with a source outlives its body, so whether the worker is
+    // still the queue's shows in where the next task runs.
+    std::this_thread::sleep_for(kShortIdle * 10);
+    const auto later = queue.enqueue([]() {
+        return std::this_thread::get_id();
+    });
+    ASSERT_TRUE(later.has_value());
+    ASSERT_TRUE(later->wait_for(kTimeout));
+    const std::size_t while_watched = dross_test::threads_not_in(before);
+    kept->reset();
+
+    EXPECT_EQ(later->get_as<std::thread::id>(), installed->get_as<std::thread::id>());
+    EXPECT_EQ(while_watched, 1U);
+    EXPECT_TRUE(eventually([&before]() {
+        return (dross_test::threads_not_in(before) == 0);
+    }));
+}
+
+TEST(operation_queue_test, a_worker_with_an_io_source_stays_after_the_queue_stops_until_the_source_stops)
+{
+    const std::vector<dross::thread> before = dross::thread::all();
+    const dross_test::socket_pair pair;
+    std::optional<dross::operation_queue> queue{ dross::operation_queue_access::make(1, dross::time_source::steady(), kShortIdle).value() };
+    auto kept = std::make_shared<std::optional<dross::io_source>>();
+    const auto installed = queue->enqueue([kept, fd = pair.one()]() {
+        auto watched = dross::io_source::watch(fd, dross::io_source::interest::read, [](const dross::io_source&, dross::io_source::readiness) {
+        });
+        if (watched) {
+            *kept = std::move(*watched);
+        }
+    });
+    ASSERT_TRUE(installed.has_value());
+    ASSERT_TRUE(installed->wait_for(kTimeout));
+    ASSERT_TRUE(kept->has_value());
+
+    queue.reset();
+    std::this_thread::sleep_for(kShortIdle * 10);
+    const std::size_t while_watched = dross_test::threads_not_in(before);
+    kept->reset();
+
+    EXPECT_EQ(while_watched, 1U);
     EXPECT_TRUE(eventually([&before]() {
         return (dross_test::threads_not_in(before) == 0);
     }));

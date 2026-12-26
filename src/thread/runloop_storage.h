@@ -87,6 +87,10 @@ public:
     // Whether a task, a timer's callback or a watch is running on this loop.
     bool running_work() const;
 
+    // Whether nothing is left that could give this loop work, as
+    // out_of_work_locked() says.
+    [[nodiscard]] bool out_of_work() const;
+
     // Adds which to this loop's installed timers, due at first_deadline.
     // Returns false, without installing it, once this loop is finished.
     bool install_timer(std::shared_ptr<timer::storage> which, std::chrono::steady_clock::time_point first_deadline);
@@ -221,7 +225,7 @@ private:
 
     // Whether nothing is left that could give this loop work, other than
     // another thread. Must hold _mutex.
-    [[nodiscard]] bool out_of_work() const;
+    [[nodiscard]] bool out_of_work_locked() const;
 
     // Sleeps until deadline, kNoDeadline for none, or a wake: on the poller
     // once a descriptor has been watched, and on _wake until then. May

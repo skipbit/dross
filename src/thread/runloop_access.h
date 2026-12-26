@@ -40,6 +40,10 @@ public:
     // now.
     static bool running_work(const runloop& loop);
 
+    // Whether loop holds no queued task, installed timer or watched
+    // descriptor.
+    static bool out_of_work(const runloop& loop);
+
     // Runs loop until quit(), then ends it as its thread's end does: it
     // refuses tasks from then on and drops what it still holds.
     static std::size_t run_to_end(runloop& loop);
