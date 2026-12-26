@@ -76,10 +76,10 @@ public:
 
     void invalidate()
     {
-        mark_invalid();
-        if (const auto loop = _loop.lock()) {
-            loop->remove_io_watch(this, _fd);
-        }
+        // Destroyed last, once the loop has let go of the descriptor: its
+        // captures may own the descriptor and close it.
+        const function released = stop();
+        leave_loop();
     }
 
     [[nodiscard]] bool valid() const
@@ -114,30 +114,43 @@ public:
 
         running(io_source{ std::move(handle) }, readiness{ .readable = what.readable, .writable = what.writable, .hangup = what.hangup });
 
-        // Puts the callback back unless the source has stopped; otherwise
-        // running releases it, outside the lock.
         {
             const std::lock_guard<std::mutex> guard{ _callback_mutex };
             if (_valid.load()) {
                 _callback.swap(running);
+                return;
             }
         }
+        // Stopped during the call. The thread that stopped it may not have
+        // reached the loop yet, and running is destroyed on return.
+        leave_loop();
     }
 
     void mark_invalid() override
     {
-        function released;
-        {
-            const std::lock_guard<std::mutex> guard{ _callback_mutex };
-            _valid.store(false);
-            released.swap(_callback);
-        }
-        // released is destroyed here, outside the lock: its captures may
-        // hold a handle to this source, and the last one going calls
-        // invalidate().
+        const function released = stop();
     }
 
 private:
+    // Returns the callback for the caller to destroy, empty while a call is
+    // running it. No lock may be held by then: its captures may hold a
+    // handle to this source, and the last one going calls invalidate().
+    [[nodiscard]] function stop()
+    {
+        function released;
+        const std::lock_guard<std::mutex> guard{ _callback_mutex };
+        _valid.store(false);
+        released.swap(_callback);
+        return released;
+    }
+
+    void leave_loop() const
+    {
+        if (const auto loop = _loop.lock()) {
+            loop->remove_io_watch(this, _fd);
+        }
+    }
+
     // Owned by every handle to one source, and only by them; stops the
     // source when the last handle goes.
     class handles final {

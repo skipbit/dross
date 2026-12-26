@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <functional>
@@ -25,6 +26,7 @@
 namespace {
 
 using dross::io_source;
+using dross_test::call_on_destroy;
 using dross_test::manual_loop;
 using dross_test::send_byte;
 using dross_test::socket_pair;
@@ -365,6 +367,75 @@ TEST(io_source_test, the_captures_are_released_with_no_lock_held)
 
     EXPECT_GT(probe->checked.load(), 0);
     EXPECT_EQ(probe->blocked.load(), 0);
+}
+
+TEST(io_source_test, the_captures_are_released_once_the_loop_has_let_go_of_the_descriptor)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    int released = 0;
+    // Watching the descriptor again works only when nothing watches it.
+    const auto callback = [&]() {
+        return [last = std::make_shared<call_on_destroy>([&]() {
+            ++released;
+            EXPECT_TRUE(io_source::watch(pair.one(), interest::read, ignore_call, on.loop).has_value());
+        })](const io_source& /*self*/, const readiness /*ready*/) {
+        };
+    };
+
+    io_source source = watch(pair.one(), interest::read, callback(), on.loop);
+    source.invalidate();
+    EXPECT_EQ(released, 1);
+
+    std::optional<io_source> dropped = watch(pair.one(), interest::read, callback(), on.loop);
+    dropped.reset();
+    EXPECT_EQ(released, 2);
+}
+
+TEST(io_source_test, a_callback_stopped_by_another_thread_is_released_once_the_loop_has_let_go)
+{
+    manual_loop on;
+    const socket_pair pair;
+    std::atomic<int> refused{ 0 };
+
+    // The two threads have to meet in a short window. Others taking the
+    // loop's lock widen it, and it is tried many times.
+    std::atomic<bool> done{ false };
+    std::array<std::thread, 2> contenders;
+    for (auto& each : contenders) {
+        each = std::thread{ [&]() {
+            while (! done.load()) {
+                std::ignore = on.loop.pending_count();
+            }
+        } };
+    }
+    for (int round = 0; round < 500; ++round) {
+        std::atomic<bool> running{ false };
+        auto last = std::make_shared<call_on_destroy>([&]() {
+            if (! io_source::watch(pair.one(), interest::read, ignore_call, on.loop)) {
+                ++refused;
+            }
+        });
+        io_source source = watch(pair.one(), interest::write, [&running, last = std::move(last)](const io_source& self, const readiness /*ready*/) {
+            running = true;
+            while (self.valid()) {
+                std::this_thread::yield();
+            }
+        }, on.loop);
+        std::thread stopper{ [&]() {
+            while (! running.load()) {
+                std::this_thread::yield();
+            }
+            source.invalidate();
+        } };
+        EXPECT_EQ(on.loop.run_pending(), 1U);
+        stopper.join();
+    }
+    done = true;
+    for (auto& each : contenders) {
+        each.join();
+    }
+    EXPECT_EQ(refused.load(), 0);
 }
 
 TEST(io_source_test, a_loop_whose_thread_ends_stops_its_sources_there)

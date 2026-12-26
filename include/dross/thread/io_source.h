@@ -35,7 +35,8 @@ namespace dross {
  *   in the callback's own captures keeps it going until invalidate()
  * - A source releases its callback, and with it the callback's captures,
  *   once it has stopped: at once if the callback is not running, or else
- *   when it returns
+ *   when it returns. The loop no longer watches the descriptor by then, so
+ *   a capture may own the descriptor and close it
  * - A source stops, and valid() becomes false, when its loop's thread ends
  * - A thread made with thread::create(body) does not end before the sources
  *   on its loop have stopped
