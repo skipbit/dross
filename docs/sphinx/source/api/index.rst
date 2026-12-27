@@ -25,7 +25,7 @@ Platform Utilities
 
 Cross-platform utilities for system interaction:
 
-- :doc:`platform` - Environment variables, filesystem paths, and XDG Base Directory support
+- :doc:`platform` - Environment variables, file descriptors, filesystem paths, and XDG Base Directory support
 
 Naming Conventions
 ------------------

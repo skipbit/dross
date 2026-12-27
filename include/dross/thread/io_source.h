@@ -1,5 +1,6 @@
 #pragma once
 
+#include <dross/platform/file_descriptor.h>
 #include <dross/thread/runloop.h>
 #include <dross/type/error.h>
 
@@ -35,19 +36,25 @@ namespace dross {
  *   in the callback's own captures keeps it going until invalidate()
  * - A source releases its callback, and with it the callback's captures,
  *   once it has stopped: at once if the callback is not running, or else
- *   when it returns. The loop no longer watches the descriptor by then, so
- *   a capture may own the descriptor and close it
+ *   when it returns. The loop no longer watches the descriptor by then
  * - A source stops, and valid() becomes false, when its loop's thread ends
  * - A thread made with thread::create(body) does not end before the sources
  *   on its loop have stopped
  *
  * The descriptor:
- * - It stays the caller's: dross neither reads, writes nor closes it
- * - Call invalidate() before closing it. A descriptor closed while watched
- *   may go on being reported, or its number may be given to another file
- * - invalidate() does not wait for a callback running on the loop's thread,
- *   so the place to close the descriptor is that thread, such as in the
- *   callback itself or in a task
+ * - dross neither reads nor writes it
+ * - Given as a file_descriptor, it is the source's to close. The source
+ *   closes it once it has stopped and released its callback, so it is open
+ *   for as long as the callback runs, even after invalidate() there, and
+ *   while the captures are destroyed. watch() closes it too when it fails
+ * - Given as a number, it stays the caller's to close. Call invalidate()
+ *   before that: a descriptor closed while watched may go on being
+ *   reported, or its number may be given to another file. invalidate() does
+ *   not wait for a callback running on the loop's thread, so the place to
+ *   close it is that thread, such as in the callback itself or in a task
+ * - fd() is -1 once the source has closed it, since the system may give the
+ *   number to another file. A number taken from fd() on another thread may
+ *   be closed right after, so use it where the source cannot stop meanwhile
  * - One run loop watches a descriptor once; watch it for reading and
  *   writing together with interest::read_write
  *
@@ -83,9 +90,10 @@ namespace dross {
  * int connect_somewhere();
  * void take(std::span<const char> bytes);
  *
- * // Takes what arrives until the other end is done, then closes.
+ * // Takes what arrives until the other end is done. The source closes the
+ * // descriptor once it has stopped.
  * auto incoming = dross::io_source::watch(
- *     connect_somewhere(), dross::io_source::interest::read,
+ *     dross::file_descriptor{ connect_somewhere() }, dross::io_source::interest::read,
  *     [](dross::io_source self, dross::io_source::readiness) {
  *         std::array<char, 4096> buffer{};
  *         const auto count = ::read(self.fd(), buffer.data(), buffer.size());
@@ -94,7 +102,6 @@ namespace dross {
  *             return;
  *         }
  *         self.invalidate();
- *         ::close(self.fd());
  *     });
  * if (! incoming) {
  *     // incoming.error() tells why the descriptor is not watched.
@@ -161,11 +168,43 @@ public:
     watch(int fd, interest wanted, std::function<void(io_source, readiness)> callback, const runloop& loop);
 
     /**
+     * @brief Watch a file descriptor on runloop::current(), and close it
+     * once the source has stopped.
+     * @param fd The owner of the descriptor, handed over to the source
+     * @param wanted What to wait for
+     * @param callback Called with the source itself and what is ready
+     * @return A handle to the source, or an error as the overload taking a
+     * loop returns
+     */
+    [[nodiscard]] static std::expected<io_source, error>
+    watch(file_descriptor fd, interest wanted, std::function<void(io_source, readiness)> callback);
+
+    /**
+     * @brief Watch a file descriptor on the given loop, and close it once
+     * the source has stopped.
+     * @param fd The owner of the descriptor, handed over to the source
+     * @param wanted What to wait for
+     * @param callback Called with the source itself and what is ready
+     * @param loop The loop to watch it on
+     * @return A handle to the source, or an error as the overload taking a
+     * number returns, with the descriptor closed. An empty fd is
+     * std::errc::bad_file_descriptor
+     *
+     * Callable from any thread.
+     */
+    [[nodiscard]] static std::expected<io_source, error>
+    watch(file_descriptor fd, interest wanted, std::function<void(io_source, readiness)> callback, const runloop& loop);
+
+    /**
      * @brief Refuses nullptr, which is an empty callback.
      */
     static std::expected<io_source, error> watch(int fd, interest wanted, std::nullptr_t) = delete;
 
     static std::expected<io_source, error> watch(int fd, interest wanted, std::nullptr_t, const runloop& loop) = delete;
+
+    static std::expected<io_source, error> watch(file_descriptor fd, interest wanted, std::nullptr_t) = delete;
+
+    static std::expected<io_source, error> watch(file_descriptor fd, interest wanted, std::nullptr_t, const runloop& loop) = delete;
 
     /**
      * @brief Copy constructor, giving another handle to the same source.
@@ -220,7 +259,8 @@ public:
 
     /**
      * @brief Get the descriptor given to watch().
-     * @return The descriptor, also after the source has stopped
+     * @return The descriptor, also after the source has stopped, or -1 once
+     * the source has closed it
      */
     [[nodiscard]] int fd() const noexcept;
 

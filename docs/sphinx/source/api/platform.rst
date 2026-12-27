@@ -35,6 +35,44 @@ through a single static accessor, ``value()``:
     std::string shell = dross::environment::value("SHELL").value_or("/bin/sh");
     std::cout << "Shell: " << shell << std::endl;
 
+file_descriptor
+---------------
+
+.. doxygenclass:: dross::file_descriptor
+   :project: dross
+   :members:
+   :protected-members:
+   :undoc-members:
+
+The ``file_descriptor`` class owns one open file descriptor and closes it on
+destruction:
+
+.. code-block:: cpp
+
+    #include <iostream>
+    #include <utility>
+
+    #include <fcntl.h>
+    #include <unistd.h>
+
+    #include <dross/platform/file_descriptor.h>
+
+    // What ::open() returns can be given to it before it is checked: a
+    // negative number makes an empty one.
+    dross::file_descriptor source{::open("/etc/hosts", O_RDONLY | O_CLOEXEC)};
+    if (source.valid()) {
+        char first = 0;
+        if (::read(source.get(), &first, 1) == 1) {
+            std::cout << "First byte: " << first << std::endl;
+        }
+    }
+
+    // Moving hands the descriptor over; source is empty from here on
+    dross::file_descriptor owner = std::move(source);
+
+It has no copy, so a descriptor is closed once. Given to
+``io_source::watch()``, it is closed when the source has stopped.
+
 path
 ----
 

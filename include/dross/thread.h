@@ -56,7 +56,8 @@
  *   while a handle to it remains
  * - dross::io_source watches a file descriptor on a loop, calling a callback
  *   while it can be read or written. It is the same kind of handle as a
- *   timer, and leaves the descriptor to its owner
+ *   timer, and closes the descriptor when it was given as a
+ *   dross::file_descriptor
  * - dross::operation_queue is the same kind of handle; the last one going
  *   stops the queue accepting tasks, and its workers end once they have run
  *   what is left. The main queue never stops

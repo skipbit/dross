@@ -1,3 +1,4 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/thread/io_source.h"
 #include "dross/thread/runloop.h"
 #include "dross/thread/thread.h"
@@ -13,6 +14,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <fcntl.h>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -21,10 +23,12 @@
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unistd.h>
 #include <utility>
 
 namespace {
 
+using dross::file_descriptor;
 using dross::io_source;
 using dross_test::call_on_destroy;
 using dross_test::manual_loop;
@@ -40,10 +44,20 @@ concept watch_callback_type = requires(F callback) { io_source::watch(0, interes
 template <typename F>
 concept watch_callback_on_a_loop_type = requires(F callback, const dross::runloop& loop) { io_source::watch(0, interest::read, callback, loop); };
 
+template <typename F>
+concept owning_watch_callback_type = requires(F callback) { io_source::watch(file_descriptor{}, interest::read, callback); };
+
+template <typename F>
+concept owning_watch_callback_on_a_loop_type = requires(F callback, const dross::runloop& loop) { io_source::watch(file_descriptor{}, interest::read, callback, loop); };
+
 static_assert(watch_callback_type<void (*)(io_source, readiness)>);
 static_assert(! watch_callback_type<std::nullptr_t>);
 static_assert(watch_callback_on_a_loop_type<void (*)(io_source, readiness)>);
 static_assert(! watch_callback_on_a_loop_type<std::nullptr_t>);
+static_assert(owning_watch_callback_type<void (*)(io_source, readiness)>);
+static_assert(! owning_watch_callback_type<std::nullptr_t>);
+static_assert(owning_watch_callback_on_a_loop_type<void (*)(io_source, readiness)>);
+static_assert(! owning_watch_callback_on_a_loop_type<std::nullptr_t>);
 static_assert(! std::is_default_constructible_v<io_source>);
 
 void ignore_call(const io_source& /*self*/, const readiness /*ready*/)
@@ -54,6 +68,19 @@ void ignore_call(const io_source& /*self*/, const readiness /*ready*/)
 io_source watch(const int fd, const interest wanted, std::function<void(io_source, readiness)> callback, const dross::runloop& loop)
 {
     return io_source::watch(fd, wanted, std::move(callback), loop).value();
+}
+
+// Another descriptor for the same socket, which the test gives away.
+int duplicate_of(const int fd)
+{
+    const int made = ::dup(fd);
+    EXPECT_GE(made, 0);
+    return made;
+}
+
+bool is_open(const int fd)
+{
+    return ::fcntl(fd, F_GETFD) != -1;
 }
 
 // The loop of a thread that has ended.
@@ -291,6 +318,169 @@ TEST(io_source_test, a_source_lasts_until_its_last_handle_goes)
 
     second.reset();
     EXPECT_EQ(on.loop.run_pending(), 0U);
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_when_the_source_stops)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    auto source = io_source::watch(file_descriptor{ fd }, interest::read, ignore_call, on.loop).value();
+    EXPECT_EQ(source.fd(), fd);
+    EXPECT_TRUE(is_open(fd));
+
+    source.invalidate();
+    EXPECT_FALSE(is_open(fd));
+    EXPECT_EQ(source.fd(), -1);
+
+    // The number is another file's from here on, and stays open.
+    const file_descriptor next{ duplicate_of(pair.one()) };
+    EXPECT_EQ(next.get(), fd);
+    source.invalidate();
+    EXPECT_TRUE(is_open(fd));
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_when_the_last_handle_goes)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    std::optional<io_source> first = io_source::watch(file_descriptor{ fd }, interest::read, ignore_call, on.loop).value();
+    std::optional<io_source> second = first;
+    first.reset();
+    EXPECT_TRUE(is_open(fd));
+    second.reset();
+    EXPECT_FALSE(is_open(fd));
+}
+
+TEST(io_source_test, an_owned_descriptor_stays_open_until_the_callback_returns)
+{
+    manual_loop on;
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    const auto source = io_source::watch(file_descriptor{ fd }, interest::write, [fd](io_source self, const readiness /*ready*/) {
+        self.invalidate();
+        EXPECT_EQ(self.fd(), fd);
+        send_byte(self.fd());
+    }, on.loop)
+                            .value();
+
+    EXPECT_EQ(on.loop.run_pending(), 1U);
+    take_byte(pair.other());
+    EXPECT_FALSE(is_open(fd));
+    EXPECT_EQ(source.fd(), -1);
+}
+
+TEST(io_source_test, an_owned_descriptor_is_open_while_the_captures_are_released)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    std::optional<io_source> source;
+    int released = 0;
+    auto last = std::make_shared<call_on_destroy>([&]() {
+        ++released;
+        EXPECT_EQ(source->fd(), fd);
+        send_byte(fd);
+    });
+    source = io_source::watch(file_descriptor{ fd }, interest::read, [last = std::move(last)](const io_source& /*self*/, const readiness /*ready*/) {
+    }, on.loop)
+                 .value();
+
+    source->invalidate();
+    EXPECT_EQ(released, 1);
+    take_byte(pair.other());
+    EXPECT_FALSE(is_open(fd));
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_when_the_captures_hold_the_last_handle)
+{
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    std::thread owner{ [&]() {
+        const auto mine = std::make_shared<std::optional<io_source>>();
+        *mine = io_source::watch(file_descriptor{ fd }, interest::read, [mine](const io_source& /*self*/, const readiness /*ready*/) {
+        }).value();
+    } };
+    owner.join();
+    EXPECT_FALSE(is_open(fd));
+}
+
+TEST(io_source_test, invalidate_through_a_handle_the_captures_hold_closes_the_owned_descriptor)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    auto mine = std::make_shared<std::optional<io_source>>();
+    *mine = io_source::watch(file_descriptor{ fd }, interest::read, [mine](const io_source& /*self*/, const readiness /*ready*/) {
+    }, on.loop)
+                .value();
+
+    // The only handle left goes with the captures during this call.
+    io_source& last = **mine;
+    mine.reset();
+    last.invalidate();
+    EXPECT_FALSE(is_open(fd));
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_when_the_loop_ends)
+{
+    const socket_pair pair;
+    const int fd = duplicate_of(pair.one());
+    std::optional<io_source> source;
+    std::thread owner{ [&]() {
+        source = io_source::watch(file_descriptor{ fd }, interest::read, ignore_call).value();
+        EXPECT_TRUE(is_open(fd));
+    } };
+    owner.join();
+    EXPECT_FALSE(is_open(fd));
+    EXPECT_EQ(source->fd(), -1);
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_when_it_is_not_watched)
+{
+    const manual_loop on;
+    const socket_pair pair;
+    const int late = duplicate_of(pair.one());
+    const auto finished = io_source::watch(file_descriptor{ late }, interest::read, ignore_call, ended_loop());
+    ASSERT_FALSE(finished.has_value());
+    EXPECT_EQ(finished.error(), dross::error(std::errc::invalid_argument));
+    EXPECT_FALSE(is_open(late));
+
+    const auto empty = io_source::watch(file_descriptor{}, interest::read, ignore_call, on.loop);
+    ASSERT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error(), dross::error(std::errc::bad_file_descriptor));
+}
+
+TEST(io_source_test, an_owned_descriptor_is_closed_once_when_another_thread_stops_the_source)
+{
+    manual_loop on;
+    const socket_pair pair;
+    for (int round = 0; round < 500; ++round) {
+        const int fd = duplicate_of(pair.one());
+        std::atomic<bool> running{ false };
+        auto source = io_source::watch(file_descriptor{ fd }, interest::write, [&running, fd](const io_source& self, const readiness /*ready*/) {
+            running = true;
+            while (self.valid()) {
+                std::this_thread::yield();
+            }
+            EXPECT_EQ(self.fd(), fd);
+            EXPECT_TRUE(is_open(fd));
+        }, on.loop)
+                          .value();
+        std::thread stopper{ [&]() {
+            while (! running.load()) {
+                std::this_thread::yield();
+            }
+            source.invalidate();
+        } };
+        EXPECT_EQ(on.loop.run_pending(), 1U);
+        // Taken before the stopper is done, so a second close would hit it.
+        const file_descriptor next{ duplicate_of(pair.one()) };
+        stopper.join();
+        EXPECT_EQ(source.fd(), -1);
+        EXPECT_TRUE(is_open(next.get()));
+    }
 }
 
 TEST(io_source_test, handles_to_different_sources_are_not_equal)
