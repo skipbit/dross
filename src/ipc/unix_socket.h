@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 
@@ -19,26 +20,6 @@ namespace dross {
 #else
 #define DROSS_UNIX_SOCKET_HIDDEN
 #endif
-
-// A file descriptor that is closed when this goes away.
-class DROSS_UNIX_SOCKET_HIDDEN socket_handle final {
-public:
-    socket_handle() noexcept = default;
-    explicit socket_handle(int fd) noexcept;
-
-    socket_handle(socket_handle&& other) noexcept;
-    socket_handle& operator=(socket_handle&& other) noexcept;
-    ~socket_handle();
-
-    socket_handle(const socket_handle& other) = delete;
-    socket_handle& operator=(const socket_handle& other) = delete;
-
-    // -1 when there is none.
-    [[nodiscard]] int get() const noexcept;
-
-private:
-    int _fd{ -1 };
-};
 
 // A Unix domain stream socket listening at a path in the file system. The
 // socket file is made readable and writable by its owner alone.
@@ -76,12 +57,12 @@ public:
     [[nodiscard]] int fd() const noexcept;
 
     // A new connection, or nothing when none is waiting.
-    [[nodiscard]] std::expected<std::optional<socket_handle>, error> accept();
+    [[nodiscard]] std::expected<std::optional<file_descriptor>, error> accept();
 
 private:
-    unix_listener(socket_handle socket, std::string name, dev_t device, ino_t inode) noexcept;
+    unix_listener(file_descriptor socket, std::string name, dev_t device, ino_t inode) noexcept;
 
-    socket_handle _socket;
+    file_descriptor _socket;
     std::string _name;
     dev_t _device{};
     ino_t _inode{};
@@ -94,16 +75,16 @@ private:
 // Connects to a socket listening at location. The connection does not wait:
 // a listener with no room left fails it, with resource_unavailable_try_again
 // on Linux and with connection_refused on macOS.
-[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> unix_connect(const path& location);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<file_descriptor, error> unix_connect(const path& location);
 
 // What differs between platforms; each has its own file,
 // unix_socket_linux.cpp and unix_socket_macos.cpp. Every socket these
 // return is non-blocking, is closed on exec, and does not raise SIGPIPE.
 
-[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<socket_handle, error> open_unix_socket();
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<file_descriptor, error> open_unix_socket();
 
 // A new connection on a listening socket, or nothing when none is waiting.
-[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<socket_handle>, error> accept_unix_socket(int listening);
+[[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<std::optional<file_descriptor>, error> accept_unix_socket(int listening);
 
 // The user at the other end of a connected socket.
 [[nodiscard]] DROSS_UNIX_SOCKET_HIDDEN std::expected<uid_t, error> peer_uid(int fd);

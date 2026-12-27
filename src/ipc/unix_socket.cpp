@@ -1,5 +1,6 @@
 #include "ipc/unix_socket.h"
 
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 #include "platform/last_error.h"
@@ -43,7 +44,7 @@ const sockaddr* as_socket_address(const sockaddr_un& address)
     return reinterpret_cast<const sockaddr*>(&address);
 }
 
-[[nodiscard]] std::expected<socket_handle, error> connect_to(const sockaddr_un& address)
+[[nodiscard]] std::expected<file_descriptor, error> connect_to(const sockaddr_un& address)
 {
     auto made = open_unix_socket();
     if (! made) {
@@ -136,39 +137,6 @@ constexpr int kTemporaryNameTries = 4;
 
 }  // namespace
 
-socket_handle::socket_handle(const int fd) noexcept
-    : _fd{ fd }
-{
-}
-
-socket_handle::socket_handle(socket_handle&& other) noexcept
-    : _fd{ std::exchange(other._fd, -1) }
-{
-}
-
-socket_handle& socket_handle::operator=(socket_handle&& other) noexcept
-{
-    if (this != &other) {
-        if (_fd >= 0) {
-            ::close(_fd);
-        }
-        _fd = std::exchange(other._fd, -1);
-    }
-    return *this;
-}
-
-socket_handle::~socket_handle()
-{
-    if (_fd >= 0) {
-        ::close(_fd);
-    }
-}
-
-int socket_handle::get() const noexcept
-{
-    return _fd;
-}
-
 std::expected<unix_listener, error> unix_listener::listen(const path& location)
 {
     std::string name = location.string();
@@ -220,7 +188,7 @@ std::expected<unix_listener, error> unix_listener::listen(const path& location)
     return made;
 }
 
-unix_listener::unix_listener(socket_handle socket, std::string name, const dev_t device, const ino_t inode) noexcept
+unix_listener::unix_listener(file_descriptor socket, std::string name, const dev_t device, const ino_t inode) noexcept
     : _socket{ std::move(socket) }
     , _name{ std::move(name) }
     , _device{ device }
@@ -244,7 +212,7 @@ int unix_listener::fd() const noexcept
     return _socket.get();
 }
 
-std::expected<std::optional<socket_handle>, error> unix_listener::accept()
+std::expected<std::optional<file_descriptor>, error> unix_listener::accept()
 {
     return accept_unix_socket(_socket.get());
 }
@@ -261,7 +229,7 @@ std::expected<std::optional<std::size_t>, error> receive_some(const int fd, cons
     return static_cast<std::size_t>(received);
 }
 
-std::expected<socket_handle, error> unix_connect(const path& location)
+std::expected<file_descriptor, error> unix_connect(const path& location)
 {
     const auto address = address_of(location.string());
     if (! address) {

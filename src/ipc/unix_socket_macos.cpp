@@ -1,3 +1,4 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/unix_socket.h"
 #include "platform/last_error.h"
@@ -18,7 +19,7 @@ namespace {
 // macOS has neither the socket() flags nor accept4(), so each socket is set
 // up after it is made. SO_NOSIGPIPE keeps a peer that has gone from raising
 // SIGPIPE.
-[[nodiscard]] std::expected<socket_handle, error> set_up(socket_handle socket)
+[[nodiscard]] std::expected<file_descriptor, error> set_up(file_descriptor socket)
 {
     const int fd = socket.get();
     if (::fcntl(fd, F_SETFD, FD_CLOEXEC) != 0) {
@@ -37,16 +38,16 @@ namespace {
 
 }  // namespace
 
-std::expected<socket_handle, error> open_unix_socket()
+std::expected<file_descriptor, error> open_unix_socket()
 {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) {
         return std::unexpected(last_error("socket"));
     }
-    return set_up(socket_handle{ fd });
+    return set_up(file_descriptor{ fd });
 }
 
-std::expected<std::optional<socket_handle>, error> accept_unix_socket(const int listening)
+std::expected<std::optional<file_descriptor>, error> accept_unix_socket(const int listening)
 {
     const int fd = ::accept(listening, nullptr, nullptr);
     if (fd < 0) {
@@ -55,7 +56,7 @@ std::expected<std::optional<socket_handle>, error> accept_unix_socket(const int 
         }
         return std::unexpected(last_error("accept"));
     }
-    auto made = set_up(socket_handle{ fd });
+    auto made = set_up(file_descriptor{ fd });
     if (! made) {
         return std::unexpected(std::move(made).error());
     }

@@ -15,8 +15,12 @@ Added
 - ``io_source``, which watches a file descriptor, such as a socket or a
   pipe, on a run loop. ``io_source::watch()`` takes the descriptor, whether
   to wait until it can be read, written or either, and a callback the loop
-  calls on its own thread for as long as that lasts. The descriptor stays
-  the caller's to close
+  calls on its own thread for as long as that lasts. A descriptor given as
+  a ``file_descriptor`` is closed once the source has stopped; one given as
+  a number stays the caller's to close
+
+- ``file_descriptor``, which owns one open file descriptor and closes it on
+  destruction. It can be moved but not copied
 
 Changed
 ~~~~~~~

@@ -1,3 +1,4 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/unix_socket.h"
 #include "platform/last_error.h"
@@ -11,16 +12,16 @@
 
 namespace dross {
 
-std::expected<socket_handle, error> open_unix_socket()
+std::expected<file_descriptor, error> open_unix_socket()
 {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd < 0) {
         return std::unexpected(last_error("socket"));
     }
-    return socket_handle{ fd };
+    return file_descriptor{ fd };
 }
 
-std::expected<std::optional<socket_handle>, error> accept_unix_socket(const int listening)
+std::expected<std::optional<file_descriptor>, error> accept_unix_socket(const int listening)
 {
     const int fd = ::accept4(listening, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
     if (fd < 0) {
@@ -29,7 +30,7 @@ std::expected<std::optional<socket_handle>, error> accept_unix_socket(const int 
         }
         return std::unexpected(last_error("accept4"));
     }
-    return socket_handle{ fd };
+    return file_descriptor{ fd };
 }
 
 std::expected<uid_t, error> peer_uid(const int fd)
