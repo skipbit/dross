@@ -158,6 +158,7 @@ public:
      * @param callback Called with the source itself and what is ready
      * @param loop The loop to watch it on
      * @return A handle to the source, or an error when it is not watched:
+     * std::errc::bad_file_descriptor when fd is negative,
      * std::errc::file_exists when loop already watches fd,
      * std::errc::invalid_argument when loop has already finished, or what
      * the system says when it refuses fd. Linux refuses a regular file

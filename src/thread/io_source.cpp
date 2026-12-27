@@ -74,6 +74,9 @@ public:
         const auto wait_for = to_poller(wanted, "io_source::watch");
 
         const auto store = std::make_shared<storage>(std::move(fd), std::move(callback), loop);
+        if (store->_fd < 0) {
+            return std::unexpected(error{ std::errc::bad_file_descriptor, "the descriptor is negative" });
+        }
         auto handle = store->_handles.first(store);
         if (auto installed = loop->install_io_watch(store, store->_fd, wait_for); ! installed) {
             return std::unexpected(std::move(installed).error());

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <fcntl.h>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -223,7 +224,8 @@ TEST(io_source_test, a_descriptor_the_system_refuses_is_an_error_and_releases_th
 {
     const manual_loop on;
     const auto held = std::make_shared<int>(0);
-    const auto refused = io_source::watch(-1, interest::read, [held](const io_source& /*self*/, const readiness /*ready*/) {
+    const int never_open = std::numeric_limits<int>::max();
+    const auto refused = io_source::watch(never_open, interest::read, [held](const io_source& /*self*/, const readiness /*ready*/) {
     }, on.loop);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::error(std::errc::bad_file_descriptor));
@@ -236,6 +238,18 @@ TEST(io_source_test, a_finished_loop_is_an_error)
     const auto late = io_source::watch(pair.one(), interest::read, ignore_call, ended_loop());
     ASSERT_FALSE(late.has_value());
     EXPECT_EQ(late.error(), dross::error(std::errc::invalid_argument));
+}
+
+TEST(io_source_test, a_negative_descriptor_is_refused_before_the_loop_is_asked)
+{
+    const auto ended = ended_loop();
+    const auto number = io_source::watch(-1, interest::read, ignore_call, ended);
+    ASSERT_FALSE(number.has_value());
+    EXPECT_EQ(number.error(), dross::error(std::errc::bad_file_descriptor));
+
+    const auto empty = io_source::watch(file_descriptor{}, interest::read, ignore_call, ended);
+    ASSERT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error(), dross::error(std::errc::bad_file_descriptor));
 }
 
 TEST(io_source_test, set_interest_replaces_what_the_source_waits_for)
