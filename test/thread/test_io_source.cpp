@@ -1,3 +1,4 @@
+#include "descriptor.h"
 #include "dross/platform/file_descriptor.h"
 #include "dross/thread/io_source.h"
 #include "dross/thread/runloop.h"
@@ -14,7 +15,6 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
-#include <fcntl.h>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -32,6 +32,7 @@ namespace {
 using dross::file_descriptor;
 using dross::io_source;
 using dross_test::call_on_destroy;
+using dross_test::is_open;
 using dross_test::manual_loop;
 using dross_test::send_byte;
 using dross_test::socket_pair;
@@ -77,11 +78,6 @@ int duplicate_of(const int fd)
     const int made = ::dup(fd);
     EXPECT_GE(made, 0);
     return made;
-}
-
-bool is_open(const int fd)
-{
-    return ::fcntl(fd, F_GETFD) != -1;
 }
 
 // The loop of a thread that has ended.

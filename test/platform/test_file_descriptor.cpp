@@ -1,3 +1,4 @@
+#include "descriptor.h"
 #include "dross/platform/file_descriptor.h"
 
 #include <gtest/gtest.h>
@@ -9,6 +10,7 @@
 namespace {
 
 using dross::file_descriptor;
+using dross_test::is_open;
 
 static_assert(! std::is_copy_constructible_v<file_descriptor>);
 static_assert(! std::is_copy_assignable_v<file_descriptor>);
@@ -21,11 +23,6 @@ int open_one()
     const int fd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
     EXPECT_GE(fd, 0);
     return fd;
-}
-
-bool is_open(const int fd)
-{
-    return ::fcntl(fd, F_GETFD) != -1;
 }
 
 }  // namespace
