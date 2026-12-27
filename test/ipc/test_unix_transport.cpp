@@ -1,4 +1,5 @@
 #include "dross/ipc/error.h"
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 #include "ipc/frame.h"
@@ -181,14 +182,14 @@ void link(linked& both, const std::string& name)
 }
 
 // Connects a plain socket, so a test can send bytes no transport would.
-dross::socket_handle raw_peer(recorder& server_events, const std::string& name)
+dross::file_descriptor raw_peer(recorder& server_events, const std::string& name)
 {
     auto connected = dross::unix_connect(dross::path{ name });
     EXPECT_TRUE(connected.has_value());
     EXPECT_TRUE(server_events.wait_for([](const std::vector<entry>& entries) {
         return has(entries, entry::kind::connected);
     }));
-    return connected ? std::move(*connected) : dross::socket_handle{};
+    return connected ? std::move(*connected) : dross::file_descriptor{};
 }
 
 std::optional<dross::error> reason_closed(recorder& events)

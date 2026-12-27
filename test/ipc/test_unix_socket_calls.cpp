@@ -1,3 +1,4 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 #include "ipc/socket_directory.h"
@@ -30,8 +31,8 @@ dross::path path_of(const std::string& name)
 
 // A connected pair: the listener's end and the connecting end.
 struct connection final {
-    dross::socket_handle accepted;
-    dross::socket_handle connected;
+    dross::file_descriptor accepted;
+    dross::file_descriptor connected;
 };
 
 connection connect_pair(dross::unix_listener& listener, const std::string& name)
@@ -59,13 +60,13 @@ void leave_stale_socket(const std::string& name)
 // A listener at name that never accepts, with its queue of one filled by
 // connections that wait.
 struct full_listener final {
-    dross::socket_handle listening;
-    std::vector<dross::socket_handle> waiting;
+    dross::file_descriptor listening;
+    std::vector<dross::file_descriptor> waiting;
 };
 
 full_listener fill_listener(const std::string& name)
 {
-    full_listener made{ dross::socket_handle{ ::socket(AF_UNIX, SOCK_STREAM, 0) }, {} };
+    full_listener made{ dross::file_descriptor{ ::socket(AF_UNIX, SOCK_STREAM, 0) }, {} };
     sockaddr_un address{};
     address.sun_family = AF_UNIX;
     name.copy(address.sun_path, sizeof(address.sun_path) - 1);
@@ -290,7 +291,7 @@ TEST_F(unix_socket_test, sending_to_a_peer_that_has_gone_fails_without_a_signal)
     auto listener = dross::unix_listener::listen(path_of(name));
     ASSERT_TRUE(listener.has_value());
     auto pair = connect_pair(*listener, name);
-    pair.accepted = dross::socket_handle{};
+    pair.accepted = dross::file_descriptor{};
 
     const std::array<std::byte, 1> sent{ std::byte{ 1 } };
     const auto written = dross::send_some(pair.connected.get(), sent);

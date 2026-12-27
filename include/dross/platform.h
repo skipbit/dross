@@ -4,12 +4,13 @@
  *
  * This header provides access to platform-specific functionality in a
  * cross-platform manner. It includes utilities for environment variable
- * access, filesystem operations, and XDG Base Directory specification
- * support for proper application data storage.
+ * access, filesystem operations, ownership of file descriptors, and XDG
+ * Base Directory specification support for proper application data storage.
  *
  * Key features:
  * - Environment variable access with safe error handling
  * - Cross-platform filesystem path operations
+ * - An owner that closes a file descriptor
  * - XDG Base Directory specification compliance on Unix-like systems
  * - Modern C++23 error handling with std::optional and std::expected
  *
@@ -51,6 +52,7 @@
 #pragma once
 
 #include <dross/platform/environment.h>
+#include <dross/platform/file_descriptor.h>
 #include <dross/platform/path.h>
 #include <dross/platform/xdg.h>
 

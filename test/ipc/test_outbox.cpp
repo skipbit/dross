@@ -1,4 +1,5 @@
 #include "dross/ipc/error.h"
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 #include "ipc/limits.h"
@@ -52,12 +53,12 @@ protected:
 
     void close_receiving() noexcept
     {
-        _receiving = dross::socket_handle{};
+        _receiving = dross::file_descriptor{};
     }
 
 private:
-    dross::socket_handle _sending;
-    dross::socket_handle _receiving;
+    dross::file_descriptor _sending;
+    dross::file_descriptor _receiving;
 };
 
 std::vector<std::byte> counting(const std::size_t size, const std::size_t from)

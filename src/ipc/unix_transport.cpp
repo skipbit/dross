@@ -1,6 +1,7 @@
 #include "ipc/unix_transport.h"
 
 #include "dross/ipc/error.h"
+#include "dross/platform/file_descriptor.h"
 #include "dross/platform/path.h"
 #include "dross/type/error.h"
 #include "ipc/accept_pause.h"
@@ -36,7 +37,7 @@ namespace {
 // One connection. The members of shared are touched only under the lock,
 // the others only on the thread of the transport.
 struct connection final {
-    explicit connection(socket_handle accepted)
+    explicit connection(file_descriptor accepted)
         : socket{ std::move(accepted) }
     {
     }
@@ -47,7 +48,7 @@ struct connection final {
         std::optional<error> ending;
     };
 
-    socket_handle socket;
+    file_descriptor socket;
     frame_reader reader;
     // Whether the socket was added to the poller.
     bool added{ false };
@@ -84,7 +85,7 @@ public:
 
     // Before the thread starts, or on it. Returns why the connection ends
     // at once, when it does.
-    [[nodiscard]] std::optional<error> adopt(socket_handle socket)
+    [[nodiscard]] std::optional<error> adopt(file_descriptor socket)
     {
         const int fd = socket.get();
         connection made{ std::move(socket) };
@@ -243,7 +244,7 @@ private:
                 pause_accepting(listening);
                 return;
             }
-            std::optional<socket_handle>& handle = *accepted;
+            std::optional<file_descriptor>& handle = *accepted;
             if (! handle) {
                 return;
             }

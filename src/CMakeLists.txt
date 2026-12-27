@@ -37,6 +37,7 @@ endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/environment.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/platform/file_descriptor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/path.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/xdg.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type.cpp
