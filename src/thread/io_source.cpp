@@ -47,10 +47,18 @@ poller::interest to_poller(const io_source::interest wanted, const char* where)
 // The state behind an io_source handle.
 class DROSS_IO_SOURCE_STORAGE_HIDDEN io_source::storage final : public io_watch, public std::enable_shared_from_this<storage> {
 public:
-    // Watches fd, which owned holds unless it is the caller's to close.
-    storage(const int fd, file_descriptor owned, std::function<void(io_source, readiness)> callback, std::weak_ptr<runloop::storage> loop)
+    // Watches fd, which stays the caller's to close.
+    storage(const int fd, std::function<void(io_source, readiness)> callback, std::weak_ptr<runloop::storage> loop)
         : _fd{ fd }
-        , _owned{ std::move(owned) }
+        , _callback{ std::move(callback) }
+        , _loop{ std::move(loop) }
+    {
+    }
+
+    // Watches fd and takes it over.
+    storage(file_descriptor fd, std::function<void(io_source, readiness)> callback, std::weak_ptr<runloop::storage> loop)
+        : _fd{ fd.get() }
+        , _owned{ std::move(fd) }
         , _callback{ std::move(callback) }
         , _loop{ std::move(loop) }
     {
@@ -58,15 +66,16 @@ public:
 
     // Puts a source on loop. On failure it stops as its handle goes, which
     // closes the descriptor it owns.
+    template <typename Descriptor>
     static std::expected<io_source, error>
-    start(const int fd, file_descriptor owned, const interest wanted, std::function<void(io_source, readiness)> callback, const std::shared_ptr<runloop::storage>& loop)
+    start(Descriptor fd, const interest wanted, std::function<void(io_source, readiness)> callback, const std::shared_ptr<runloop::storage>& loop)
     {
         function_check::require(callback, "io_source::watch", "the callback is empty");
         const auto wait_for = to_poller(wanted, "io_source::watch");
 
-        const auto store = std::make_shared<storage>(fd, std::move(owned), std::move(callback), loop);
+        const auto store = std::make_shared<storage>(std::move(fd), std::move(callback), loop);
         auto handle = store->_handles.first(store);
-        if (auto installed = loop->install_io_watch(store, fd, wait_for); ! installed) {
+        if (auto installed = loop->install_io_watch(store, store->_fd, wait_for); ! installed) {
             return std::unexpected(std::move(installed).error());
         }
         return io_source{ std::move(handle) };
@@ -174,7 +183,7 @@ std::expected<io_source, error> io_source::watch(const int fd, const interest wa
 std::expected<io_source, error>
 io_source::watch(const int fd, const interest wanted, std::function<void(io_source, readiness)> callback, const runloop& loop)
 {
-    return storage::start(fd, file_descriptor{}, wanted, std::move(callback), loop._store);
+    return storage::start(fd, wanted, std::move(callback), loop._store);
 }
 
 std::expected<io_source, error> io_source::watch(file_descriptor fd, const interest wanted, std::function<void(io_source, readiness)> callback)
@@ -185,8 +194,7 @@ std::expected<io_source, error> io_source::watch(file_descriptor fd, const inter
 std::expected<io_source, error>
 io_source::watch(file_descriptor fd, const interest wanted, std::function<void(io_source, readiness)> callback, const runloop& loop)
 {
-    const int number = fd.get();
-    return storage::start(number, std::move(fd), wanted, std::move(callback), loop._store);
+    return storage::start(std::move(fd), wanted, std::move(callback), loop._store);
 }
 
 io_source::io_source(std::shared_ptr<storage> store) noexcept
