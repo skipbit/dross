@@ -322,7 +322,7 @@ TEST_F(unix_transport_test, a_length_over_the_limit_closes_the_connection_with_m
     ASSERT_TRUE(server.has_value());
     ASSERT_TRUE((*server)->start().has_value());
     const auto peer = raw_peer(events, at("s"));
-    ASSERT_TRUE(dross::send_some(peer.get(), bytes_of({ 0, 1, 0, 1 })).has_value());
+    ASSERT_TRUE(dross::send_some(peer.get(), bytes_of({ 0, 0x10, 0, 1 })).has_value());
 
     const auto reason = reason_closed(events);
     ASSERT_TRUE(reason.has_value());
@@ -397,8 +397,8 @@ TEST_F(unix_transport_test, a_peer_that_does_not_read_overflows_the_queue_and_is
     gate_changed.notify_all();
     ASSERT_TRUE(failure.has_value());
     EXPECT_EQ(*failure, dross::ipc_errc::queue_overflow);
-    // 15 framed messages fit in 1 MiB, so the 16th is the first to fail.
-    EXPECT_EQ(sent, 16);
+    // 3 framed messages fit in 4 MiB, so the 4th is the first to fail.
+    EXPECT_EQ(sent, 4);
 
     const auto reason = reason_closed(events);
     ASSERT_TRUE(reason.has_value());

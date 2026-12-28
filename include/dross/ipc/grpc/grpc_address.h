@@ -39,7 +39,7 @@ namespace dross::ipc {
  * format other programs are promised.
  *
  * Connections:
- * - A message is at most 64 KiB, and at most 1 MiB waits to be sent on one
+ * - A message is at most 1 MiB, and at most 4 MiB waits to be sent on one
  *   connection, as at a dross::ipc::unix_socket
  * - gRPC calls the events from threads of its own
  */

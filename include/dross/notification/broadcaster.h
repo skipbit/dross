@@ -143,16 +143,21 @@ struct notify_options final {
  *   arrays and dictionaries more than 127 deep or holds a number of more
  *   than 4096 digits from its first nonzero digit to its last, or after the
  *   decimal point, is not sent to other processes, while listeners in this
- *   process still get it. A listener that falls further behind than the
- *   place lets wait is disconnected, and connects again
+ *   process still get it. dross::notification::unsent() on what notify()
+ *   returned tells why
+ * - So is one whose floating-point numbers, written out without exponents,
+ *   have more than 16777216 zeros in all at the end of whole numbers and at
+ *   the start of fractions, as about 56 thousand times 1e300 has
+ * - A listener that falls further behind than the place lets wait is
+ *   disconnected, and connects again
  * - When what listens stops on a failure of its own, the place is listened
  *   at once more
  * - Nothing tells the sender that a listener connected, went or fell
  *   behind
  *
  * Published at a dross::ipc::unix_socket:
- * - A notification is at most 64 KiB once turned into bytes, and at most
- *   1 MiB waits to be sent to one listener
+ * - A notification is at most 1 MiB once turned into bytes, and at most
+ *   4 MiB waits to be sent to one listener
  * - Only processes of the same effective user can connect. The socket file
  *   is made for its owner alone, and removed when the last handle goes
  * - When a connection cannot be accepted, as when the process has no file
@@ -218,7 +223,8 @@ public:
      * handed
      * @param how How to send it; by default, direct subscribers run before
      * this returns
-     * @return The notification sent, through which it can be cancelled
+     * @return The notification sent, through which it can be cancelled, and
+     * which tells whether it could go to other processes
      *
      * Returns once each subscriber has been handed the notification: after
      * the function has run for one given dross::delivery::direct() unless

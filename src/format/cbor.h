@@ -26,7 +26,8 @@ namespace dross::cbor {
  * std::errc::operation_not_supported for what deserialize() refuses: arrays
  * and maps nested deeper than 128, and a number of more than 4096 digits
  * from its first nonzero digit to its last, or with more than 4096 digits
- * after the decimal point, as arithmetic can make
+ * after the decimal point, as arithmetic can make; and floating-point
+ * numbers whose exponents stand for more than 16777216 zeros in all
  *
  * Each kind is written so that reading it back gives an equal value with
  * the same form:
@@ -70,16 +71,18 @@ DROSS_CBOR_HIDDEN std::expected<data, error> serialize(const value& input);
  * - an infinity; a number of more than 4096 digits from its first nonzero
  *   digit to its last, or with more than 4096 digits after the decimal
  *   point; a date and time outside the years 0 to 9999
+ * - decimal fractions whose exponents stand for more than 16777216 zeros in
+ *   all, before the one that goes past it is made
  * - an indefinite length, a tag other than 0 to 4, and a simple value other
  *   than false, true and null
  *
  * A text string is not checked to be UTF-8, as dross::string does not
  * check it.
  *
- * Each number is bounded, but the input as a whole is not: a decimal
- * fraction of six bytes makes a number of 4096 digits, and the time a bignum
- * takes grows with the square of its length. Whoever receives the input
- * bounds its size.
+ * What a value takes in memory is bounded by the size of the input, apart
+ * from those zeros: an empty map of one byte takes the most. The time a
+ * bignum takes grows with the square of its length. Whoever receives the
+ * input bounds its size.
  */
 DROSS_CBOR_HIDDEN std::expected<value, error> deserialize(const data& input);
 

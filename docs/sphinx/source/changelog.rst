@@ -22,8 +22,25 @@ Added
 - ``file_descriptor``, which owns one open file descriptor and closes it on
   destruction. It can be moved but not copied
 
+- ``notification::unsent()``, which tells why a notification did not go to
+  the listeners in other processes: it was larger than the place carries,
+  or its value could not be turned into bytes. Nothing used to tell the
+  sender
+
 Changed
 ~~~~~~~
+
+- A message between processes, and so a notification, may be up to 1 MiB
+  instead of 64 KiB, and up to 4 MiB instead of 1 MiB may wait to be sent
+  on one connection. This holds for ``ipc::unix_socket`` and
+  ``ipc::grpc_address``. Use the same version of dross on both sides: an
+  earlier one ends the connection when a message over 64 KiB comes
+
+- A notification is not sent to other processes when its floating-point
+  numbers, written out without exponents, have more than 16777216 zeros in
+  all at the end of whole numbers and at the start of fractions. A few
+  bytes stand for thousands of such zeros, so a listener could be made to
+  use far more memory than the message takes
 
 - The line written to standard error when a task or a callback lets an
   exception out of a run loop says "a task or a callback let an exception

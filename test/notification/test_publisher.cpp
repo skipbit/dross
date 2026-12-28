@@ -1,3 +1,4 @@
+#include "dross/ipc/error.h"
 #include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
 #include "dross/type/array.h"
@@ -11,6 +12,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <system_error>
@@ -27,6 +29,9 @@ class kept_channel final : public dross::ipc::message_channel {
 public:
     std::expected<void, dross::error> send(std::span<const std::byte> message) override
     {
+        if (refusal) {
+            return std::unexpected(*refusal);
+        }
         sent.emplace_back(message.begin(), message.end());
         return {};
     }
@@ -37,6 +42,8 @@ public:
     }
 
     std::vector<bytes> sent;
+    // What send() fails with, when set.
+    std::optional<dross::error> refusal;
     int closes{ 0 };
 };
 
@@ -119,13 +126,13 @@ TEST(publisher_test, a_notification_goes_only_to_the_channels_that_subscribed_to
     wanting_events->received(subscribe("a"));
     other_events->received(subscribe("b"));
 
-    out.send("a", dross::value{ 1 });
+    EXPECT_FALSE(out.send("a", dross::value{ 1 }).has_value());
     ASSERT_EQ(wanting->sent.size(), 1u);
     EXPECT_EQ(wanting->sent[0], dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }).value());
     EXPECT_TRUE(other->sent.empty());
 
     wanting_events->received(unsubscribe("a"));
-    out.send("a", dross::value{ 2 });
+    EXPECT_FALSE(out.send("a", dross::value{ 2 }).has_value());
     EXPECT_EQ(wanting->sent.size(), 1u);
 }
 
@@ -144,12 +151,50 @@ TEST(publisher_test, a_notification_a_listener_would_refuse_is_not_sent_and_the_
     for (int i = 0; i < 128; ++i) {
         content = dross::array{ content };
     }
-    out.send("a", content);
+    EXPECT_EQ(out.send("a", content), dross::error(std::errc::operation_not_supported));
     EXPECT_TRUE(channel->sent.empty());
     EXPECT_EQ(channel->closes, 0);
 
-    out.send("a", dross::value{ 2 });
+    EXPECT_FALSE(out.send("a", dross::value{ 2 }).has_value());
     EXPECT_EQ(channel->sent.size(), 1u);
+}
+
+TEST(publisher_test, a_notification_too_large_is_told_even_when_another_channel_has_closed)
+{
+    fake_place place;
+    auto made = dross::publisher::listen(place.listen());
+    ASSERT_TRUE(made.has_value());
+    auto& out = **made;
+
+    const std::vector<dross::error> refusals{
+        dross::error{ std::errc::not_connected },
+        dross::error{ dross::ipc_errc::message_too_large },
+        dross::error{ std::errc::not_connected },
+    };
+    std::vector<std::shared_ptr<dross::ipc::message_channel_events>> events;
+    for (const auto& refusal : refusals) {
+        auto channel = std::make_shared<kept_channel>();
+        channel->refusal = refusal;
+        events.push_back(place.events->accepted(channel));
+        events.back()->received(subscribe("a"));
+    }
+    EXPECT_EQ(out.send("a", dross::value{ 1 }), dross::error(dross::ipc_errc::message_too_large));
+}
+
+TEST(publisher_test, a_channel_that_closed_or_fell_behind_is_not_told_to_the_sender)
+{
+    fake_place place;
+    auto made = dross::publisher::listen(place.listen());
+    ASSERT_TRUE(made.has_value());
+    auto& out = **made;
+
+    auto channel = std::make_shared<kept_channel>();
+    auto events = place.events->accepted(channel);
+    events->received(subscribe("a"));
+    channel->refusal = dross::error{ std::errc::not_connected };
+    EXPECT_FALSE(out.send("a", dross::value{ 1 }).has_value());
+    channel->refusal = dross::error{ dross::ipc_errc::queue_overflow };
+    EXPECT_FALSE(out.send("a", dross::value{ 1 }).has_value());
 }
 
 TEST(publisher_test, a_channel_that_sends_anything_else_is_closed)
@@ -224,7 +269,7 @@ TEST(publisher_test, when_listening_again_fails_nothing_more_is_tried)
     place.refuse = true;
     place.events->stopped(dross::error{ std::errc::io_error });
     EXPECT_EQ(place.listens, 2);
-    (*made)->send("a", dross::value{ 1 });
+    EXPECT_FALSE((*made)->send("a", dross::value{ 1 }).has_value());
 }
 
 TEST(publisher_test, a_failure_to_listen_is_returned)
@@ -296,7 +341,7 @@ TEST(publisher_test, channels_told_from_many_threads_at_once_are_each_kept)
         part.join();
     }
     EXPECT_FALSE(out.wanted("b"));
-    out.send("a", dross::value{ 1 });
+    EXPECT_FALSE(out.send("a", dross::value{ 1 }).has_value());
     for (const auto& channel : channels) {
         EXPECT_EQ(channel->sent, std::vector<bytes>{ dross::wire::encode(dross::wire::notice{ "a", dross::value{ 1 } }).value() });
     }

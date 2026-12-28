@@ -57,6 +57,7 @@ constexpr int kMaximumDepth = 128;
 constexpr std::size_t kMaximumDigits = 4096;
 // 256^1701 is below 10^4097, so no more bytes are needed for 4096 digits.
 constexpr std::uint64_t kMaximumBignumBytes = 1701;
+constexpr std::size_t kMaximumAddedZeros = std::size_t{ 16 } * 1024 * 1024;
 
 // Big integers are converted between bytes and decimal nine digits at a time.
 constexpr std::uint64_t kLimbBase = 1000000000;
@@ -75,6 +76,41 @@ std::string too_many_digits_message(const std::string_view what)
 {
     return std::string(what) + " has more than " + std::to_string(kMaximumDigits) + " digits";
 }
+
+std::string too_many_zeros_message()
+{
+    return "decimal fractions stand for more than " + std::to_string(kMaximumAddedZeros) + " zeros in all";
+}
+
+// Counts the zeros that the decimal fractions of one input add to their
+// mantissas when they are written out, which the exponents keep out of the
+// bytes. The writer and the reader count alike, so that one takes what the
+// other does.
+class added_zeros final {
+public:
+    // A mantissa with exponent zeros after it. Like add_fraction(), returns
+    // false once there are more than kMaximumAddedZeros in all.
+    [[nodiscard]] bool add_whole(const std::size_t exponent) noexcept
+    {
+        return add(exponent);
+    }
+
+    // A mantissa of digits digits that ends fraction_digits places after the
+    // decimal point.
+    [[nodiscard]] bool add_fraction(const std::size_t digits, const std::size_t fraction_digits) noexcept
+    {
+        return add((fraction_digits > digits) ? (fraction_digits - digits) : 0);
+    }
+
+private:
+    [[nodiscard]] bool add(const std::size_t zeros) noexcept
+    {
+        _total += zeros;
+        return _total <= kMaximumAddedZeros;
+    }
+
+    std::size_t _total{ 0 };
+};
 
 // One less than a positive decimal integer, given and returned as its
 // digits.
@@ -280,6 +316,10 @@ private:
         if ((fraction_digits > kMaximumDigits) || (text.size() + trailing_zeros > kMaximumDigits)) {
             return refuse(too_many_digits_message("a number"));
         }
+        const bool within = (fraction_digits != 0) ? _zeros.add_fraction(text.size(), fraction_digits) : _zeros.add_whole(trailing_zeros);
+        if (! within) {
+            return refuse(too_many_zeros_message());
+        }
         head(major_type::tag, kDecimalFractionTag);
         head(major_type::array, 2);
         write_integer(fraction_digits != 0, std::to_string((fraction_digits != 0) ? fraction_digits : trailing_zeros));
@@ -288,6 +328,7 @@ private:
     }
 
     std::vector<std::uint8_t> _bytes;
+    added_zeros _zeros;
 };
 
 // One more than a non-negative decimal integer, given and returned as its
@@ -783,9 +824,15 @@ private:
             if ((digits.size() + static_cast<std::size_t>(exponent)) > kMaximumDigits) {
                 return fail(too_many_digits_message("a decimal fraction"));
             }
+            if (! _zeros.add_whole(static_cast<std::size_t>(exponent))) {
+                return fail(too_many_zeros_message());
+            }
             text = digits + std::string(static_cast<std::size_t>(exponent), '0') + ".0";
         } else {
             const auto fraction_digits = static_cast<std::size_t>(-exponent);
+            if (! _zeros.add_fraction(digits.size(), fraction_digits)) {
+                return fail(too_many_zeros_message());
+            }
             if (digits.size() > fraction_digits) {
                 text = digits.substr(0, digits.size() - fraction_digits) + "." + digits.substr(digits.size() - fraction_digits);
             } else {
@@ -802,6 +849,7 @@ private:
     std::size_t _position{ 0 };
     // Where the data item being read starts, for the error.
     std::size_t _start{ 0 };
+    added_zeros _zeros;
 };
 
 }  // namespace

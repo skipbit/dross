@@ -63,8 +63,8 @@ public:
     transport(transport&& other) = delete;
     transport& operator=(transport&& other) = delete;
 
-    // Queues a message to be sent. A message larger than 64 KiB fails with
-    // message_too_large. A message that would leave more than 1 MiB waiting
+    // Queues a message to be sent. A message larger than 1 MiB fails with
+    // message_too_large. A message that would leave more than 4 MiB waiting
     // fails with queue_overflow, and closes the connection with that
     // reason. A connection that is not open fails with not_connected.
     [[nodiscard]] virtual std::expected<void, error> send(connection_id id, std::span<const std::byte> message) = 0;

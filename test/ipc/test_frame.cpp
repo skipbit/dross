@@ -130,7 +130,7 @@ TEST(frame_test, a_message_of_the_largest_size_is_read)
 TEST(frame_test, a_length_over_the_largest_fails_before_its_bytes_arrive)
 {
     dross::frame_reader reader;
-    const auto taken = reader.take(bytes_of({ 0, 1, 0, 1 }));
+    const auto taken = reader.take(bytes_of({ 0, 0x10, 0, 1 }));
     ASSERT_FALSE(taken.has_value());
     EXPECT_EQ(taken.error(), dross::ipc_errc::message_too_large);
 }
