@@ -4,17 +4,18 @@
 #include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/shared_memory_layout.h"
-#include "ipc/shared_memory_size.h"
+#include "ipc/shared_memory_system.h"
 #include "platform/last_error.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <fcntl.h>
 #include <memory>
-#include <random>
+#include <new>
 #include <span>
 #include <string>
 #include <sys/mman.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <system_error>
@@ -31,6 +32,8 @@ constexpr std::size_t kMaxNameLength = 30;
 // Memory mapped from a descriptor, let go of on destruction.
 class mapping final {
 public:
+    mapping() noexcept = default;
+
     [[nodiscard]] static std::expected<mapping, error> make(const int fd, const std::size_t size, const int protection)
     {
         void* const start = ::mmap(nullptr, size, protection, MAP_SHARED, fd, 0);
@@ -55,7 +58,13 @@ public:
 
     mapping(const mapping& other) = delete;
     mapping& operator=(const mapping& other) = delete;
-    mapping& operator=(mapping&& other) = delete;
+
+    mapping& operator=(mapping&& other) noexcept
+    {
+        std::swap(_start, other._start);
+        std::swap(_size, other._size);
+        return *this;
+    }
 
     [[nodiscard]] std::span<std::byte> whole() const noexcept
     {
@@ -69,8 +78,8 @@ private:
     {
     }
 
-    std::byte* _start;
-    std::size_t _size;
+    std::byte* _start{ nullptr };
+    std::size_t _size{ 0 };
 };
 
 // The name as the system takes it.
@@ -94,17 +103,20 @@ private:
     return status;
 }
 
-[[nodiscard]] std::uint64_t new_id()
+[[nodiscard]] std::expected<std::uint64_t, error> new_id()
 {
-    std::random_device source;
-    return (std::uint64_t{ source() } << 32U) | source();
+    std::uint64_t id = 0;
+    if (::getentropy(&id, sizeof(id)) != 0) {
+        return std::unexpected(last_error("getentropy"));
+    }
+    return id;
 }
 
 // Memory of this layout as mapped, with what its trailer says.
 struct region {
     mapping memory;
-    std::uint64_t id;
-    std::size_t size;
+    std::uint64_t id{ 0 };
+    std::size_t size{ 0 };
 
     // The user's bytes.
     [[nodiscard]] std::span<std::byte> bytes() const noexcept
@@ -141,14 +153,23 @@ struct region {
     return region{ .memory = std::move(*memory), .id = contents->id, .size = contents->size };
 }
 
-// Sizes, maps and finishes the new shared memory open at fd.
-[[nodiscard]] std::expected<region, error> lay_out(const int fd, const std::size_t size, const std::uint64_t id)
+// Whether path stands for the memory of this id. false when that cannot be
+// found out.
+[[nodiscard]] bool stands_for(const std::string& path, const std::uint64_t id) noexcept
 {
-    const auto needed = shared_memory_whole_size(size);
-    if (! needed) {
-        return std::unexpected(needed.error());
+    try {
+        const auto named = open_to_read(path);
+        return named && (named->id == id);
+    } catch (const std::bad_alloc&) {
+        return false;
     }
-    if (auto sized = set_shared_memory_size(fd, static_cast<off_t>(*needed)); ! sized) {
+}
+
+// Gives the new shared memory open at fd its whole size, maps it and finishes
+// it for size bytes of the user's.
+[[nodiscard]] std::expected<region, error> lay_out(const int fd, const std::size_t whole, const std::size_t size, const std::uint64_t id)
+{
+    if (auto sized = set_shared_memory_size(fd, static_cast<off_t>(whole)); ! sized) {
         return std::unexpected(std::move(sized).error());
     }
     const auto status = status_of(fd);
@@ -165,20 +186,47 @@ struct region {
 
 }  // namespace
 
-// The memory and its name, which goes with it.
+// The memory and its name, which goes with it in the process that made it.
 class shared_memory::storage final {
 public:
-    storage(std::string path, region memory) noexcept
+    explicit storage(std::string path) noexcept
         : _path{ std::move(path) }
-        , _region{ std::move(memory) }
     {
     }
 
     ~storage()
     {
-        if (const auto named = open_to_read(_path); named && (named->id == _region.id)) {
+        if ((_maker == ::getpid()) && stands_for(_path, _region.id)) {
             ::shm_unlink(_path.c_str());
         }
+    }
+
+    // Makes the memory. Everything else is allocated by then, so that running
+    // out leaves no name.
+    [[nodiscard]] std::expected<void, error> make(const std::size_t size)
+    {
+        const auto whole = shared_memory_whole_size(size);
+        if (! whole) {
+            return std::unexpected(whole.error());
+        }
+        const auto id = new_id();
+        if (! id) {
+            return std::unexpected(id.error());
+        }
+        const file_descriptor made{ ::shm_open(_path.c_str(), O_RDWR | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR) };
+        if (! made.valid()) {
+            return std::unexpected(last_error("shm_open"));
+        }
+        auto memory = lay_out(made.get(), *whole, size, *id);
+        if (! memory) {
+            if (! shared_memory_lost_its_name(made.get())) {
+                ::shm_unlink(_path.c_str());
+            }
+            return std::unexpected(std::move(memory).error());
+        }
+        _region = std::move(*memory);
+        _maker = ::getpid();
+        return {};
     }
 
     storage(const storage& other) = delete;
@@ -199,6 +247,7 @@ public:
 private:
     std::string _path;
     region _region;
+    pid_t _maker{ 0 };  // 0 until made. A forked child is not the maker
 };
 
 std::expected<shared_memory, error> shared_memory::create(const std::string& name, const std::size_t size)
@@ -207,17 +256,11 @@ std::expected<shared_memory, error> shared_memory::create(const std::string& nam
     if (! path) {
         return std::unexpected(std::move(path).error());
     }
-    const std::uint64_t id = new_id();
-    const file_descriptor made{ ::shm_open(path->c_str(), O_RDWR | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR) };
-    if (! made.valid()) {
-        return std::unexpected(last_error("shm_open"));
+    auto store = std::make_unique<storage>(std::move(*path));
+    if (auto made = store->make(size); ! made) {
+        return std::unexpected(std::move(made).error());
     }
-    auto memory = lay_out(made.get(), size, id);
-    if (! memory) {
-        ::shm_unlink(path->c_str());
-        return std::unexpected(std::move(memory).error());
-    }
-    return shared_memory{ std::make_unique<storage>(std::move(*path), std::move(*memory)) };
+    return shared_memory{ std::move(store) };
 }
 
 std::expected<void, error> shared_memory::remove(const std::string& name)

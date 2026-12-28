@@ -1,9 +1,10 @@
 #include "dross/type/error.h"
-#include "ipc/shared_memory_size.h"
+#include "ipc/shared_memory_system.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <system_error>
 
@@ -34,6 +35,12 @@ std::expected<void, error> set_shared_memory_size(const int fd, const off_t size
         done += asked;
     }
     return {};
+}
+
+bool shared_memory_lost_its_name(const int fd) noexcept
+{
+    struct stat status { };
+    return (::fstat(fd, &status) == 0) && (status.st_nlink == 0);
 }
 
 }  // namespace dross

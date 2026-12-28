@@ -2,6 +2,7 @@
 #include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/shared_memory_layout.h"
+#include "ipc/shared_memory_system.h"
 
 #include <gtest/gtest.h>
 
@@ -281,6 +282,17 @@ TEST_F(shared_memory_test, too_little_room_is_told_when_it_is_made_and_leaves_no
     EXPECT_EQ(made.error(), dross::error(std::errc::no_space_on_device));
     EXPECT_TRUE(shared_memory::create(name(), 16).has_value());
 }
+
+TEST_F(shared_memory_test, whether_the_name_is_lost_is_told_from_the_memory)
+{
+    const auto made = make_by_hand(0);
+    EXPECT_FALSE(dross::shared_memory_lost_its_name(made.get()));
+    ASSERT_TRUE(shared_memory::remove(name()).has_value());
+    EXPECT_TRUE(dross::shared_memory_lost_its_name(made.get()));
+    const auto again = make_by_hand(0);
+    EXPECT_TRUE(dross::shared_memory_lost_its_name(made.get()));
+    EXPECT_FALSE(dross::shared_memory_lost_its_name(again.get()));
+}
 #endif
 
 TEST_F(shared_memory_test, memory_still_being_made_is_told_from_memory_of_another_kind)
@@ -369,6 +381,22 @@ TEST_F(shared_memory_death_test, another_process_reads_it)
         },
         ::testing::ExitedWithCode(0),
         "");
+}
+
+TEST_F(shared_memory_death_test, a_forked_child_leaves_the_name)
+{
+    auto made = shared_memory::create(name(), 16);
+    ASSERT_TRUE(made.has_value());
+    EXPECT_EXIT(
+        {
+            {
+                const shared_memory taken = std::move(*made);
+            }
+            ::_exit(0);
+        },
+        ::testing::ExitedWithCode(0),
+        "");
+    EXPECT_TRUE(shared_memory_reader::open(name()).has_value());
 }
 
 TEST_F(shared_memory_death_test, one_left_by_a_process_that_ended_is_read_and_removed)

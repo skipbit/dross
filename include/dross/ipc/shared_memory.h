@@ -54,6 +54,12 @@ namespace dross::ipc {
  * - Destroying it opens the name again to see that it is still its own, and
  *   leaves the name when that fails, such as with no file descriptor or
  *   memory left, or after a change of the effective user
+ * - Only the process that made it removes the name. A child it forks has the
+ *   memory too, but destroying it there leaves the name. A program that
+ *   forks to go on in the child makes its shared memory after that
+ * - Do not remove() a name that may be in use to make it again. The process
+ *   that had it looks at the name and then removes it, and one made again
+ *   just in between loses its name
  *
  * Access:
  * - Only processes of the same effective user open it, and they are

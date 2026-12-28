@@ -1,5 +1,5 @@
 #include "dross/type/error.h"
-#include "ipc/shared_memory_size.h"
+#include "ipc/shared_memory_system.h"
 #include "platform/last_error.h"
 
 #include <unistd.h>
@@ -14,6 +14,12 @@ std::expected<void, error> set_shared_memory_size(const int fd, const off_t size
         return std::unexpected(last_error("ftruncate"));
     }
     return {};
+}
+
+// macOS keeps no count of the names of shared memory.
+bool shared_memory_lost_its_name(const int /*fd*/) noexcept
+{
+    return false;
 }
 
 }  // namespace dross
