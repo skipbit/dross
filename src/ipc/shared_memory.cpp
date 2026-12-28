@@ -7,6 +7,7 @@
 #include "ipc/shared_memory_system.h"
 #include "platform/last_error.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <fcntl.h>
@@ -125,10 +126,22 @@ struct region {
     }
 };
 
+// Whether the system says this is something other than shared memory, such as
+// a FIFO put among the names on Linux. macOS says nothing of the kind.
+[[nodiscard]] bool is_another_kind(const struct stat& status) noexcept
+{
+    return ((status.st_mode & S_IFMT) != 0) && ! S_ISREG(status.st_mode);
+}
+
 [[nodiscard]] std::expected<region, error> open_to_read(const std::string& path)
 {
-    const file_descriptor source{ ::shm_open(path.c_str(), O_RDONLY, 0) };
+    // O_NONBLOCK keeps a FIFO of that name from holding this up.
+    const file_descriptor source{ ::shm_open(path.c_str(), O_RDONLY | O_NONBLOCK, 0) };
     if (! source.valid()) {
+        // The user who makes it can always read it.
+        if (errno == EACCES) {
+            return std::unexpected(error{ ipc_errc::peer_not_same_user });
+        }
         return std::unexpected(last_error("shm_open"));
     }
     const auto status = status_of(source.get());
@@ -137,6 +150,9 @@ struct region {
     }
     if (status->st_uid != ::geteuid()) {
         return std::unexpected(error{ ipc_errc::peer_not_same_user });
+    }
+    if (is_another_kind(*status)) {
+        return std::unexpected(error{ std::errc::bad_message, "not shared memory" });
     }
     // mmap() refuses a length of 0.
     if (status->st_size == 0) {
@@ -148,6 +164,11 @@ struct region {
     }
     const auto contents = read_shared_memory_trailer(memory->whole());
     if (! contents) {
+        // While it grows, its end is somewhere else by now.
+        const auto later = status_of(source.get());
+        if (later && (later->st_size != status->st_size)) {
+            return std::unexpected(read_shared_memory_trailer({}).error());
+        }
         return std::unexpected(contents.error());
     }
     return region{ .memory = std::move(*memory), .id = contents->id, .size = contents->size };

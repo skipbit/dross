@@ -1,3 +1,4 @@
+#include "dross/ipc/error.h"
 #include "dross/ipc/shared_memory.h"
 #include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
@@ -283,6 +284,20 @@ TEST_F(shared_memory_test, too_little_room_is_told_when_it_is_made_and_leaves_no
     EXPECT_TRUE(shared_memory::create(name(), 16).has_value());
 }
 
+TEST_F(shared_memory_death_test, a_fifo_of_the_name_is_refused_without_waiting)
+{
+    const std::string path = "/dev/shm/" + name();
+    ASSERT_EQ(::mkfifo(path.c_str(), S_IRUSR | S_IWUSR), 0);
+    EXPECT_EXIT(
+        {
+            ::alarm(10);
+            const auto seen = shared_memory_reader::open(name());
+            ::_exit((! seen && (seen.error() == dross::error(std::errc::bad_message))) ? 0 : 1);
+        },
+        ::testing::ExitedWithCode(0),
+        "");
+}
+
 TEST_F(shared_memory_test, whether_the_name_is_lost_is_told_from_the_memory)
 {
     const auto made = make_by_hand(0);
@@ -346,6 +361,19 @@ TEST_F(shared_memory_test, only_its_user_has_access)
     struct stat status { };
     ASSERT_EQ(::fstat(source.get(), &status), 0);
     EXPECT_EQ(status.st_mode & 0777U, 0600U);
+}
+
+TEST_F(shared_memory_test, memory_the_system_keeps_from_this_user_is_told_as_another_users)
+{
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is kept from root";
+    }
+    const std::string path = "/" + name();
+    const dross::file_descriptor made{ ::shm_open(path.c_str(), O_RDWR | O_CREAT | O_EXCL, 0) };
+    ASSERT_TRUE(made.valid());
+    const auto seen = shared_memory_reader::open(name());
+    ASSERT_FALSE(seen.has_value());
+    EXPECT_EQ(seen.error(), dross::error(dross::ipc_errc::peer_not_same_user));
 }
 
 TEST_F(shared_memory_test, moving_hands_the_memory_and_the_name_over)
