@@ -145,6 +145,9 @@ struct notify_options final {
  *   decimal point, is not sent to other processes, while listeners in this
  *   process still get it. dross::notification::unsent() on what notify()
  *   returned tells why
+ * - So is one whose floating-point numbers, written out without exponents,
+ *   have more than 16777216 zeros in all at the end of whole numbers and at
+ *   the start of fractions, as about 56 thousand times 1e300 has
  * - A listener that falls further behind than the place lets wait is
  *   disconnected, and connects again
  * - When what listens stops on a failure of its own, the place is listened

@@ -36,6 +36,12 @@ Changed
   ``ipc::grpc_address``. Use the same version of dross on both sides: an
   earlier one ends the connection when a message over 64 KiB comes
 
+- A notification is not sent to other processes when its floating-point
+  numbers, written out without exponents, have more than 16777216 zeros in
+  all at the end of whole numbers and at the start of fractions. A few
+  bytes stand for thousands of such zeros, so a listener could be made to
+  use far more memory than the message takes
+
 - The line written to standard error when a task or a callback lets an
   exception out of a run loop says "a task or a callback let an exception
   out"

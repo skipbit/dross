@@ -457,6 +457,74 @@ TEST(cbor_serialize_test, numbers_are_written_to_4096_digits)
     }
 }
 
+// 4097 numbers that each stand for 4095 zeros, then some that stand for
+// none, and 10.0 for each zero added after them. One more zero makes
+// 16777216.
+class zeros_test : public testing::TestWithParam<bool> {
+protected:
+    static dross::array numbers(const int zeros_after)
+    {
+        const std::string zeros(4095, '0');
+        const dross::number long_one{ GetParam() ? "1" + zeros + ".0" : "0." + zeros + "1" };
+        dross::array items;
+        for (int i = 0; i < 4097; ++i) {
+            items.append(long_one);
+        }
+        for (const auto* none : { "0.0", "1.5", "70000" }) {
+            items.append(dross::number{ none });
+        }
+        for (int i = 0; i < zeros_after; ++i) {
+            items.append(dross::number{ "10.0" });
+        }
+        return items;
+    }
+
+    // The same in bytes.
+    static dross::data bytes(const int zeros_after)
+    {
+        const auto count = static_cast<unsigned int>(4097 + 3 + zeros_after);
+        std::vector<std::uint8_t> result{ 0x99, static_cast<std::uint8_t>(count >> 8U), static_cast<std::uint8_t>(count & 0xffU) };
+        for (int i = 0; i < 4097; ++i) {
+            if (GetParam()) {
+                result.insert(result.end(), { 0xc4, 0x82, 0x19, 0x0f, 0xff, 0x01 });
+            } else {
+                result.insert(result.end(), { 0xc4, 0x82, 0x39, 0x0f, 0xff, 0x01 });
+            }
+        }
+        result.insert(result.end(), { 0xc4, 0x82, 0x00, 0x00, 0xc4, 0x82, 0x20, 0x0f, 0x1a, 0x00, 0x01, 0x11, 0x70 });
+        for (int i = 0; i < zeros_after; ++i) {
+            result.insert(result.end(), { 0xc4, 0x82, 0x01, 0x01 });
+        }
+        return dross::data{ result };
+    }
+};
+
+TEST_P(zeros_test, are_written_up_to_16777216_in_all)
+{
+    const auto within = dross::cbor::serialize(numbers(1));
+    ASSERT_TRUE(within.has_value());
+    EXPECT_EQ(*within, bytes(1));
+
+    const auto beyond = dross::cbor::serialize(numbers(2));
+    ASSERT_FALSE(beyond.has_value());
+    EXPECT_TRUE(beyond.error() == std::errc::operation_not_supported);
+    EXPECT_EQ(beyond.error().detail(), "decimal fractions stand for more than 16777216 zeros in all");
+}
+
+TEST_P(zeros_test, are_read_up_to_16777216_in_all)
+{
+    EXPECT_TRUE(dross::cbor::deserialize(bytes(1)).has_value());
+
+    const auto beyond = dross::cbor::deserialize(bytes(2));
+    ASSERT_FALSE(beyond.has_value());
+    EXPECT_TRUE(beyond.error() == std::errc::invalid_argument);
+    EXPECT_TRUE(beyond.error().detail().ends_with("decimal fractions stand for more than 16777216 zeros in all"));
+}
+
+INSTANTIATE_TEST_SUITE_P(cbor, zeros_test, testing::Bool(), [](const testing::TestParamInfo<bool>& each) {
+    return each.param ? "whole_numbers" : "fractions";
+});
+
 TEST(cbor_deserialize_test, forms_dross_does_not_write_are_refused)
 {
     // RFC 8949, Appendix A.
