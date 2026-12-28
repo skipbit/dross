@@ -1,14 +1,24 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/shared_memory_system.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include <string>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <system_error>
 
 namespace dross {
+
+// Any user can put a FIFO among the names, and opening one waits for a writer
+// without O_NONBLOCK.
+file_descriptor open_shared_memory(const std::string& path)
+{
+    return file_descriptor{ ::shm_open(path.c_str(), O_RDONLY | O_NONBLOCK, 0) };
+}
 
 // ftruncate() would leave the pages to be found on the first write, which
 // ends the process with SIGBUS when there is no room.

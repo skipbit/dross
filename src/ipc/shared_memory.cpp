@@ -135,8 +135,7 @@ struct region {
 
 [[nodiscard]] std::expected<region, error> open_to_read(const std::string& path)
 {
-    // O_NONBLOCK keeps a FIFO of that name from holding this up.
-    const file_descriptor source{ ::shm_open(path.c_str(), O_RDONLY | O_NONBLOCK, 0) };
+    const file_descriptor source = open_shared_memory(path);
     if (! source.valid()) {
         // The user who makes it can always read it.
         if (errno == EACCES) {

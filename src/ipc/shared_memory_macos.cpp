@@ -1,10 +1,20 @@
+#include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 #include "ipc/shared_memory_system.h"
 #include "platform/last_error.h"
 
+#include <fcntl.h>
+#include <string>
+#include <sys/mman.h>
 #include <unistd.h>
 
 namespace dross {
+
+// Only shared memory has these names. macOS 26 refuses O_NONBLOCK.
+file_descriptor open_shared_memory(const std::string& path)
+{
+    return file_descriptor{ ::shm_open(path.c_str(), O_RDONLY, 0) };
+}
 
 // macOS sets the size of shared memory once and has no posix_fallocate().
 // Its shared memory has no limit of its own to run out of.

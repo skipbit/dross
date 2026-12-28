@@ -1,8 +1,10 @@
 #pragma once
 
+#include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
 
 #include <expected>
+#include <string>
 #include <sys/types.h>
 
 namespace dross {
@@ -14,6 +16,10 @@ namespace dross {
 #else
 #define DROSS_SHARED_MEMORY_SYSTEM_HIDDEN
 #endif
+
+// Opens what path stands for to read, without waiting where something else can
+// be there. errno tells why when the result is not valid.
+[[nodiscard]] DROSS_SHARED_MEMORY_SYSTEM_HIDDEN file_descriptor open_shared_memory(const std::string& path);
 
 // Gives the new, empty shared memory open at fd at least size bytes, all
 // zero, and sets them aside where the system would otherwise find out only
