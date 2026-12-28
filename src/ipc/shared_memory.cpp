@@ -3,14 +3,13 @@
 #include "dross/ipc/error.h"
 #include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
+#include "ipc/shared_memory_layout.h"
 #include "ipc/shared_memory_size.h"
 #include "platform/last_error.h"
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <fcntl.h>
-#include <limits>
 #include <memory>
 #include <random>
 #include <span>
@@ -28,19 +27,6 @@ namespace {
 
 // macOS takes 31 characters, with the slash in front.
 constexpr std::size_t kMaxNameLength = 30;
-
-// What follows the bytes, at the very end of the memory. The size is kept
-// here because the system may round the one it was given up to whole pages.
-struct trailer {
-    std::atomic<std::uint64_t> mark{ 0 };  // kFinished once the rest is written
-    std::uint64_t id{ 0 };                 // Tells one from another of the same name
-    std::uint64_t size{ 0 };               // How many bytes the user asked for
-};
-
-static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
-
-// "drossshm", which also stands for this layout.
-constexpr std::uint64_t kFinished = 0x64726f737373686d;
 
 // Memory mapped from a descriptor, let go of on destruction.
 class mapping final {
@@ -71,14 +57,9 @@ public:
     mapping& operator=(const mapping& other) = delete;
     mapping& operator=(mapping&& other) = delete;
 
-    [[nodiscard]] std::byte* start() const noexcept
+    [[nodiscard]] std::span<std::byte> whole() const noexcept
     {
-        return _start;
-    }
-
-    [[nodiscard]] std::byte* end_part() const noexcept
-    {
-        return _start + (_size - sizeof(trailer));
+        return { _start, _size };
     }
 
 private:
@@ -119,14 +100,20 @@ private:
     return (std::uint64_t{ source() } << 32U) | source();
 }
 
-// Memory of this layout opened to read, with what its trailer says.
-struct opened {
+// Memory of this layout as mapped, with what its trailer says.
+struct region {
     mapping memory;
     std::uint64_t id;
     std::size_t size;
+
+    // The user's bytes.
+    [[nodiscard]] std::span<std::byte> bytes() const noexcept
+    {
+        return memory.whole().first(size);
+    }
 };
 
-[[nodiscard]] std::expected<opened, error> open_to_read(const std::string& path)
+[[nodiscard]] std::expected<region, error> open_to_read(const std::string& path)
 {
     const file_descriptor source{ ::shm_open(path.c_str(), O_RDONLY, 0) };
     if (! source.valid()) {
@@ -139,40 +126,29 @@ struct opened {
     if (status->st_uid != ::geteuid()) {
         return std::unexpected(error{ ipc_errc::peer_not_same_user });
     }
-    const error unfinished{ std::errc::resource_unavailable_try_again, "the shared memory is still being made" };
-    const error foreign{ std::errc::bad_message, "not made by shared_memory" };
+    // mmap() refuses a length of 0.
     if (status->st_size == 0) {
-        return std::unexpected(unfinished);
+        return std::unexpected(read_shared_memory_trailer({}).error());
     }
-    const auto whole = static_cast<std::size_t>(status->st_size);
-    if ((whole < sizeof(trailer)) || ((whole % alignof(trailer)) != 0)) {
-        return std::unexpected(foreign);
-    }
-
-    auto memory = mapping::make(source.get(), whole, PROT_READ);
+    auto memory = mapping::make(source.get(), static_cast<std::size_t>(status->st_size), PROT_READ);
     if (! memory) {
         return std::unexpected(std::move(memory).error());
     }
-    const auto* const end = reinterpret_cast<const trailer*>(memory->end_part());
-    const std::uint64_t mark = end->mark.load(std::memory_order_acquire);
-    if (mark == 0) {
-        return std::unexpected(unfinished);
+    const auto contents = read_shared_memory_trailer(memory->whole());
+    if (! contents) {
+        return std::unexpected(contents.error());
     }
-    const std::uint64_t size = end->size;
-    if ((mark != kFinished) || (size > (whole - sizeof(trailer)))) {
-        return std::unexpected(foreign);
-    }
-    return opened{ .memory = std::move(*memory), .id = end->id, .size = static_cast<std::size_t>(size) };
+    return region{ .memory = std::move(*memory), .id = contents->id, .size = contents->size };
 }
 
 // Sizes, maps and finishes the new shared memory open at fd.
-[[nodiscard]] std::expected<mapping, error> lay_out(const int fd, const std::size_t size, const std::uint64_t id)
+[[nodiscard]] std::expected<region, error> lay_out(const int fd, const std::size_t size, const std::uint64_t id)
 {
-    if (size > (static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) - sizeof(trailer) - alignof(trailer))) {
-        return std::unexpected(error{ std::errc::file_too_large, "too large for shared memory" });
+    const auto needed = shared_memory_whole_size(size);
+    if (! needed) {
+        return std::unexpected(needed.error());
     }
-    const std::size_t needed = ((size + alignof(trailer) - 1) / alignof(trailer) * alignof(trailer)) + sizeof(trailer);
-    if (auto sized = set_shared_memory_size(fd, static_cast<off_t>(needed)); ! sized) {
+    if (auto sized = set_shared_memory_size(fd, static_cast<off_t>(*needed)); ! sized) {
         return std::unexpected(std::move(sized).error());
     }
     const auto status = status_of(fd);
@@ -183,11 +159,8 @@ struct opened {
     if (! memory) {
         return std::unexpected(std::move(memory).error());
     }
-    auto* const end = std::construct_at(reinterpret_cast<trailer*>(memory->end_part()));
-    end->id = id;
-    end->size = size;
-    end->mark.store(kFinished, std::memory_order_release);
-    return memory;
+    write_shared_memory_trailer(memory->whole(), id, size);
+    return region{ .memory = std::move(*memory), .id = id, .size = size };
 }
 
 }  // namespace
@@ -195,17 +168,15 @@ struct opened {
 // The memory and its name, which goes with it.
 class shared_memory::storage final {
 public:
-    storage(std::string path, mapping memory, const std::size_t size, const std::uint64_t id) noexcept
+    storage(std::string path, region memory) noexcept
         : _path{ std::move(path) }
-        , _memory{ std::move(memory) }
-        , _size{ size }
-        , _id{ id }
+        , _region{ std::move(memory) }
     {
     }
 
     ~storage()
     {
-        if (const auto named = open_to_read(_path); named && (named->id == _id)) {
+        if (const auto named = open_to_read(_path); named && (named->id == _region.id)) {
             ::shm_unlink(_path.c_str());
         }
     }
@@ -217,7 +188,7 @@ public:
 
     [[nodiscard]] std::span<std::byte> bytes() const noexcept
     {
-        return { _memory.start(), _size };
+        return _region.bytes();
     }
 
     [[nodiscard]] std::string name() const
@@ -227,9 +198,7 @@ public:
 
 private:
     std::string _path;
-    mapping _memory;
-    std::size_t _size;
-    std::uint64_t _id;
+    region _region;
 };
 
 std::expected<shared_memory, error> shared_memory::create(const std::string& name, const std::size_t size)
@@ -248,7 +217,7 @@ std::expected<shared_memory, error> shared_memory::create(const std::string& nam
         ::shm_unlink(path->c_str());
         return std::unexpected(std::move(memory).error());
     }
-    return shared_memory{ std::make_unique<storage>(std::move(*path), std::move(*memory), size, id) };
+    return shared_memory{ std::make_unique<storage>(std::move(*path), std::move(*memory)) };
 }
 
 std::expected<void, error> shared_memory::remove(const std::string& name)
@@ -290,18 +259,18 @@ std::string shared_memory::name() const
 // The memory as it was opened.
 class shared_memory_reader::storage final {
 public:
-    explicit storage(opened source) noexcept
-        : _source{ std::move(source) }
+    explicit storage(region memory) noexcept
+        : _region{ std::move(memory) }
     {
     }
 
     [[nodiscard]] std::span<const std::byte> bytes() const noexcept
     {
-        return { _source.memory.start(), _source.size };
+        return _region.bytes();
     }
 
 private:
-    opened _source;
+    region _region;
 };
 
 std::expected<shared_memory_reader, error> shared_memory_reader::open(const std::string& name)

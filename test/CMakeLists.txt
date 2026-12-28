@@ -67,6 +67,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_outbox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_part_calls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_shared_memory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_shared_memory_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_place.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_socket.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_unix_socket_calls.cpp
@@ -103,6 +104,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${PROJECT_SOURCE_DIR}/src/ipc/frame.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/outbox.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/part_calls.cpp
+    ${PROJECT_SOURCE_DIR}/src/ipc/shared_memory_layout.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/unix_socket.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/unix_transport.cpp
     ${PROJECT_SOURCE_DIR}/src/notification/connector.cpp

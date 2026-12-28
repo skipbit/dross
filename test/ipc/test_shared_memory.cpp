@@ -1,6 +1,7 @@
 #include "dross/ipc/shared_memory.h"
 #include "dross/platform/file_descriptor.h"
 #include "dross/type/error.h"
+#include "ipc/shared_memory_layout.h"
 
 #include <gtest/gtest.h>
 
@@ -50,6 +51,47 @@ bool has_pattern(const std::span<const std::byte> bytes)
         return one == static_cast<std::byte>(at++ % 251);
     });
 }
+
+// All of what fd holds, mapped to write until destroyed.
+class writable_mapping final {
+public:
+    explicit writable_mapping(const int fd)
+    {
+        struct stat status { };
+        EXPECT_EQ(::fstat(fd, &status), 0);
+        const auto size = static_cast<std::size_t>(status.st_size);
+        void* const start = ::mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        EXPECT_NE(start, MAP_FAILED);
+        if (start != MAP_FAILED) {
+            _bytes = { static_cast<std::byte*>(start), size };
+        }
+    }
+
+    ~writable_mapping()
+    {
+        if (! _bytes.empty()) {
+            ::munmap(_bytes.data(), _bytes.size());
+        }
+    }
+
+    writable_mapping(const writable_mapping& other) = delete;
+    writable_mapping(writable_mapping&& other) = delete;
+    writable_mapping& operator=(const writable_mapping& other) = delete;
+    writable_mapping& operator=(writable_mapping&& other) = delete;
+
+    [[nodiscard]] std::span<std::byte> bytes() const noexcept
+    {
+        return _bytes;
+    }
+
+    [[nodiscard]] dross::shared_memory_trailer& trailer() const noexcept
+    {
+        return *reinterpret_cast<dross::shared_memory_trailer*>(_bytes.last(sizeof(dross::shared_memory_trailer)).data());
+    }
+
+private:
+    std::span<std::byte> _bytes;
+};
 
 // Gives each test names of its own, removed at its end.
 class shared_memory_test : public ::testing::Test {
@@ -259,12 +301,12 @@ TEST_F(shared_memory_test, memory_still_being_made_is_told_from_memory_of_anothe
         ASSERT_TRUE(shared_memory::remove(name()).has_value());
     }
     const auto foreign = make_by_hand(16384);
-    void* const start = ::mmap(nullptr, 16384, PROT_READ | PROT_WRITE, MAP_SHARED, foreign.get(), 0);
-    ASSERT_NE(start, MAP_FAILED);
-    // The last number, where the size would be, stays 0 and so believable.
-    std::ranges::fill(std::span{ static_cast<std::byte*>(start), 16384 - sizeof(std::uint64_t) }, std::byte{ 1 });
+    const writable_mapping memory{ foreign.get() };
+    ASSERT_FALSE(memory.bytes().empty());
+    std::ranges::fill(memory.bytes(), std::byte{ 1 });
+    // The size stays 0 and so believable.
+    memory.trailer().size = 0;
     opening_fails_with(std::errc::bad_message);
-    ::munmap(start, 16384);
 }
 
 TEST_F(shared_memory_test, a_size_beyond_the_memory_is_not_believed)
@@ -274,17 +316,12 @@ TEST_F(shared_memory_test, a_size_beyond_the_memory_is_not_believed)
     const std::string path = "/" + name();
     const dross::file_descriptor source{ ::shm_open(path.c_str(), O_RDWR, 0) };
     ASSERT_TRUE(source.valid());
-    struct stat status { };
-    ASSERT_EQ(::fstat(source.get(), &status), 0);
-    const auto whole = static_cast<std::size_t>(status.st_size);
-    void* const start = ::mmap(nullptr, whole, PROT_READ | PROT_WRITE, MAP_SHARED, source.get(), 0);
-    ASSERT_NE(start, MAP_FAILED);
-    // The size is the last number in the memory.
-    std::ranges::fill(std::span{ static_cast<std::byte*>(start), whole }.last(sizeof(std::uint64_t)), std::byte{ 0xff });
+    const writable_mapping memory{ source.get() };
+    ASSERT_FALSE(memory.bytes().empty());
+    memory.trailer().size = UINT64_MAX;
     const auto seen = shared_memory_reader::open(name());
     ASSERT_FALSE(seen.has_value());
     EXPECT_EQ(seen.error(), dross::error(std::errc::bad_message));
-    ::munmap(start, whole);
 }
 
 TEST_F(shared_memory_test, only_its_user_has_access)

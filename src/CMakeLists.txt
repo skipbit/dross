@@ -64,6 +64,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/outbox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/part_calls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_place.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_transport.cpp
