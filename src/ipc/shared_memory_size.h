@@ -17,7 +17,8 @@ namespace dross {
 
 // Gives the new, empty shared memory open at fd at least size bytes, all
 // zero, and sets them aside where the system would otherwise find out only
-// as they are written that it has no room.
+// as they are written that it has no room. Another process that looks before
+// this returns finds the size 0, a multiple of 1 MiB, or size.
 [[nodiscard]] DROSS_SHARED_MEMORY_SIZE_HIDDEN std::expected<void, error> set_shared_memory_size(int fd, off_t size);
 
 #undef DROSS_SHARED_MEMORY_SIZE_HIDDEN

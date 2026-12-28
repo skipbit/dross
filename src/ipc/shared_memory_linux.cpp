@@ -14,8 +14,8 @@ namespace dross {
 //
 // A signal undoes the call it interrupts, so asking for a large size at once
 // might never finish in a process with a profiling timer. Each interruption
-// halves what the next call asks for. The first asks for everything, which
-// the system refuses at once when it could never fit.
+// halves what the next call asks for, in whole steps of 1 MiB. The first asks
+// for everything, which the system refuses at once when it could never fit.
 std::expected<void, error> set_shared_memory_size(const int fd, const off_t size)
 {
     constexpr off_t kSmallestStep = 1048576;
@@ -25,7 +25,7 @@ std::expected<void, error> set_shared_memory_size(const int fd, const off_t size
         const off_t asked = std::min(step, size - done);
         const int failure = ::posix_fallocate(fd, done, asked);
         if (failure == EINTR) {
-            step = std::max(asked / 2, kSmallestStep);
+            step = std::max(asked / 2 / kSmallestStep * kSmallestStep, kSmallestStep);
             continue;
         }
         if (failure != 0) {

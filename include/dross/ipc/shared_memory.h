@@ -50,8 +50,10 @@ namespace dross::ipc {
  *   one that opens the name later does not find it. Keep the shared_memory
  *   until every reader has opened it
  * - A process that ends without destroying it leaves the name, and the
- *   memory, until the system restarts or remove() is called. So does one
- *   with no file descriptor left when it is destroyed
+ *   memory, until the system restarts or remove() is called
+ * - Destroying it opens the name again to see that it is still its own, and
+ *   leaves the name when that fails, such as with no file descriptor or
+ *   memory left, or after a change of the effective user
  *
  * Access:
  * - Only processes of the same effective user open it, and they are
