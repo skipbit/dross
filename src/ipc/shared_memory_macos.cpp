@@ -2,7 +2,6 @@
 #include "ipc/shared_memory_size.h"
 #include "platform/last_error.h"
 
-#include <sys/types.h>
 #include <unistd.h>
 
 namespace dross {
