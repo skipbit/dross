@@ -143,8 +143,10 @@ struct notify_options final {
  *   arrays and dictionaries more than 127 deep or holds a number of more
  *   than 4096 digits from its first nonzero digit to its last, or after the
  *   decimal point, is not sent to other processes, while listeners in this
- *   process still get it. A listener that falls further behind than the
- *   place lets wait is disconnected, and connects again
+ *   process still get it. dross::notification::unsent() on what notify()
+ *   returned tells why
+ * - A listener that falls further behind than the place lets wait is
+ *   disconnected, and connects again
  * - When what listens stops on a failure of its own, the place is listened
  *   at once more
  * - Nothing tells the sender that a listener connected, went or fell
@@ -218,7 +220,8 @@ public:
      * handed
      * @param how How to send it; by default, direct subscribers run before
      * this returns
-     * @return The notification sent, through which it can be cancelled
+     * @return The notification sent, through which it can be cancelled, and
+     * which tells whether it could go to other processes
      *
      * Returns once each subscriber has been handed the notification: after
      * the function has run for one given dross::delivery::direct() unless

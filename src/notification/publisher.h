@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace dross {
@@ -43,8 +44,10 @@ public:
     // Whether a listener subscribed to name.
     [[nodiscard]] bool wanted(std::string_view name) const;
 
-    // Sends content on name to each listener subscribed to it.
-    void send(std::string_view name, const value& content);
+    // Sends content on name to each listener subscribed to it. Returns why
+    // it could not be sent to them, when it is larger than the place
+    // carries or cannot be turned into bytes.
+    [[nodiscard]] std::optional<error> send(std::string_view name, const value& content);
 
 private:
     class core;

@@ -1,3 +1,4 @@
+#include "dross/ipc/error.h"
 #include "dross/ipc/unix_socket.h"
 #include "dross/notification/broadcaster.h"
 #include "dross/notification/delivery.h"
@@ -36,6 +37,8 @@ using published_broadcaster_test = dross_test::socket_directory_test;
 
 inline constexpr dross::topic<std::int64_t> kCount{ "com.example.test.count" };
 inline constexpr dross::topic<std::int64_t> kOther{ "com.example.test.other" };
+
+inline constexpr dross::topic<std::string> kText{ "com.example.test.text" };
 
 struct no_traits {
     int n;
@@ -287,6 +290,39 @@ TEST_F(published_broadcaster_test, a_listener_in_this_process_hears_it_directly)
 
     news->notify(kCount, 7);
     EXPECT_EQ(heard, 7);
+}
+
+TEST_F(published_broadcaster_test, a_notification_too_large_tells_the_sender_and_reaches_listeners_here)
+{
+    auto news = dross::broadcaster::create(dross::ipc::unix_socket{ dross::path{ at("s") } });
+    ASSERT_TRUE(news.has_value());
+    const std::string text(std::size_t{ 1024 } * 1024, 'x');
+
+    // No one in another process is subscribed yet.
+    EXPECT_FALSE(news->notify(kText, text).unsent().has_value());
+
+    remote peer{ at("s") };
+    ASSERT_TRUE(peer.ready());
+    peer.send(dross::wire::subscribe{ std::string{ kText.name() } });
+    peer.send(dross::wire::subscribe{ std::string{ kCount.name() } });
+    ASSERT_TRUE(notify_until_received(*news, peer, kCount, 1));
+    EXPECT_EQ(news->notify(kText, text).unsent(), dross::error(dross::ipc_errc::message_too_large));
+
+    auto ears = dross::listener::create(*news);
+    std::size_t heard = 0;
+    auto subscribed = ears.subscribe(kText, [&heard](const std::string& got) {
+        heard = got.size();
+    }, dross::delivery::direct());
+    ASSERT_TRUE(subscribed.has_value());
+    EXPECT_EQ(news->notify(kText, text).unsent(), dross::error(dross::ipc_errc::message_too_large));
+    EXPECT_EQ(heard, text.size());
+
+    // The connection stays.
+    EXPECT_FALSE(news->notify(kText, "small").unsent().has_value());
+    ASSERT_TRUE(peer.wait_for([&peer] {
+        return peer.notices_held().back().name == kText.name();
+    }));
+    EXPECT_EQ(peer.notices().back().content, dross::value{ "small" });
 }
 
 TEST_F(published_broadcaster_test, a_peer_that_sends_a_notice_is_disconnected)

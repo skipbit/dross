@@ -1,6 +1,9 @@
 #pragma once
 
+#include "dross/type/error.h"
+
 #include <memory>
+#include <optional>
 
 namespace dross {
 
@@ -28,6 +31,27 @@ namespace dross {
  * - Calling it again, from any thread or from inside a subscriber's
  *   function, does nothing more. On a sending no one was subscribed to, it
  *   does nothing
+ *
+ * Sending to other processes:
+ * - unsent() tells why a notification did not go to the listeners in other
+ *   processes: it is larger than the place carries, or its value cannot be
+ *   turned into bytes. Listeners in this process still get it
+ * @code
+ * inline constexpr dross::topic<std::string> kReport{ "com.example.player.report" };
+ *
+ * int main()
+ * {
+ *     const dross::ipc::unix_socket place{ dross::path{ std::string{ "/run/user/1000/player.sock" } } };
+ *     const auto news = dross::broadcaster::create(place);
+ *     if (! news) {
+ *         return 1;
+ *     }
+ *     auto sender = *news;
+ *     if (const auto reason = sender.notify(kReport, "a long report").unsent()) {
+ *         std::cerr << "not sent to other processes: " << reason->message() << '\n';
+ *     }
+ * }
+ * @endcode
  */
 class notification final {  // NOLINT(cppcoreguidelines-special-member-functions): a handle has no empty state, so moving copies
 public:
@@ -53,6 +77,19 @@ public:
      * @brief Stop every delivery of this sending that has not started.
      */
     void cancel() noexcept;
+
+    /**
+     * @brief Get why this sending did not go to other processes.
+     * @return ipc_errc::message_too_large when it is larger than the place
+     *         carries, or std::errc::operation_not_supported when its value
+     *         cannot be turned into bytes; std::nullopt otherwise
+     *
+     * It is known once notify() returns, and stays the same after that. It
+     * is std::nullopt when no listener in another process was subscribed,
+     * and says nothing of a listener that fell behind or whose connection
+     * ended.
+     */
+    [[nodiscard]] std::optional<error> unsent() const;
 
 private:
     class storage;

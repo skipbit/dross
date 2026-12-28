@@ -210,7 +210,7 @@ int main()
 - **`link_event`** - What happened to a listener's connection to another process: connected, disconnected, or a value its type could not be made from
 - **`delivery`** - Where a subscriber's function runs: on a run loop, on the sending thread, or on an operation queue's worker
 - **`subscription`** - The right to go on receiving, which ends when it is reset or destroyed
-- **`notification`** - What one call to `notify()` sent, through which its deliveries not yet started can be cancelled
+- **`notification`** - What one call to `notify()` sent, through which its deliveries not yet started can be cancelled, and which tells why it could not go to other processes
 - **`notify_options`** - How `notify()` sends, such as deferring the subscribers that run on the sending thread until it returns
 - **`observable`** - A value its owner thread changes, whose changes reach the functions given to `when_changed()`, and which other threads set through a `proxy`
 

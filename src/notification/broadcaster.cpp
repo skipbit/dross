@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <typeinfo>
@@ -163,16 +164,20 @@ notification broadcaster::notify_any(std::string_view name,
     }
 
     const auto value = make();
+    std::optional<error> unsent;
     if (sent_out) {
-        outside->send(name, write(value.get()));
+        unsent = outside->send(name, write(value.get()));
     }
-    if (! subscribers) {
+    if (! subscribers && ! unsent) {
         return notification{ nullptr };
     }
 
     // A subscription removes itself from the list when it ends, so one that
     // ends after this copy was taken is skipped by deliver() itself.
-    auto sent = std::make_shared<notification::storage>();
+    auto sent = std::make_shared<notification::storage>(std::move(unsent));
+    if (! subscribers) {
+        return notification{ std::move(sent) };
+    }
     const bool deferred = (how.timing == notify_timing::deferred);
     for (const auto& each : *subscribers) {
         each->deliver(value, sent, deferred);

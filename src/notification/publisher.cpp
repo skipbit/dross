@@ -1,5 +1,6 @@
 #include "notification/publisher.h"
 
+#include "dross/ipc/error.h"
 #include "dross/ipc/message_acceptor.h"
 #include "dross/ipc/message_channel.h"
 #include "dross/type/error.h"
@@ -11,9 +12,9 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -68,7 +69,7 @@ public:
         return _subscribers.wanted(name);
     }
 
-    void send(const std::string_view name, const value& content)
+    [[nodiscard]] std::optional<error> send(const std::string_view name, const value& content)
     {
         std::vector<subscriber_table::channel> receivers;
         {
@@ -76,20 +77,24 @@ public:
             receivers = _subscribers.receivers(name);
         }
         if (receivers.empty()) {
-            return;
+            return std::nullopt;
         }
-        const auto bytes = wire::encode(wire::notice{ std::string{ name }, content });
+        auto bytes = wire::encode(wire::notice{ std::string{ name }, content });
         // Content a listener would refuse is not sent, so its connection
         // stays.
         if (! bytes) {
-            return;
+            return std::move(bytes).error();
         }
         // A message larger than the channel carries is not sent and the
         // connection stays; a channel whose queue overflows is closed by
         // the part, and its listener connects again.
+        std::optional<error> unsent;
         for (const auto& channel : receivers) {
-            std::ignore = channel->send(*bytes);
+            if (auto sent = channel->send(*bytes); ! sent && (sent.error() == ipc_errc::message_too_large)) {
+                unsent = std::move(sent).error();
+            }
         }
+        return unsent;
     }
 
     [[nodiscard]] std::shared_ptr<ipc::message_channel_events> accepted(const std::shared_ptr<ipc::message_channel>& channel)
@@ -248,9 +253,9 @@ bool publisher::wanted(const std::string_view name) const
     return _core->wanted(name);
 }
 
-void publisher::send(const std::string_view name, const value& content)
+std::optional<error> publisher::send(const std::string_view name, const value& content)
 {
-    _core->send(name, content);
+    return _core->send(name, content);
 }
 
 }  // namespace dross

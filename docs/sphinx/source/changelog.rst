@@ -22,6 +22,11 @@ Added
 - ``file_descriptor``, which owns one open file descriptor and closes it on
   destruction. It can be moved but not copied
 
+- ``notification::unsent()``, which tells why a notification did not go to
+  the listeners in other processes: it was larger than the place carries,
+  or its value could not be turned into bytes. Nothing used to tell the
+  sender
+
 Changed
 ~~~~~~~
 
