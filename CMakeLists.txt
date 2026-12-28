@@ -72,6 +72,12 @@ if(NOT IS_ABSOLUTE "${DROSS_PC_INCLUDEDIR}")
     set(DROSS_PC_INCLUDEDIR "\${prefix}/${DROSS_PC_INCLUDEDIR}")
 endif()
 
+# See the same condition in src/CMakeLists.txt.
+set(DROSS_PC_PLATFORM_LIBS "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(DROSS_PC_PLATFORM_LIBS " -lrt")
+endif()
+
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/dross.pc.in"
     "${CMAKE_CURRENT_BINARY_DIR}/dross.pc"

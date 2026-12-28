@@ -10,5 +10,5 @@ URL: https://github.com/skipbit/dross
 
 Requires:
 Libs: -L${libdir} -ldross
-Libs.private: -pthread
+Libs.private: -pthread@DROSS_PC_PLATFORM_LIBS@
 Cflags: -I${includedir}

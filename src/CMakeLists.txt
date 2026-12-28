@@ -98,6 +98,11 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
 
+# shm_open() is in librt before glibc 2.34. Later ones keep an empty librt.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(${PROJECT_NAME} PRIVATE rt)
+endif()
+
 # PRIVATE keeps these out of the exported target: a consumer decides its own
 # warning policy and optimization level.
 target_compile_options(${PROJECT_NAME}
