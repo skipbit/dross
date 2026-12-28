@@ -153,8 +153,8 @@ struct notify_options final {
  *   behind
  *
  * Published at a dross::ipc::unix_socket:
- * - A notification is at most 64 KiB once turned into bytes, and at most
- *   1 MiB waits to be sent to one listener
+ * - A notification is at most 1 MiB once turned into bytes, and at most
+ *   4 MiB waits to be sent to one listener
  * - Only processes of the same effective user can connect. The socket file
  *   is made for its owner alone, and removed when the last handle goes
  * - When a connection cannot be accepted, as when the process has no file

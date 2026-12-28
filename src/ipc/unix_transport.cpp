@@ -6,7 +6,6 @@
 #include "dross/type/error.h"
 #include "ipc/accept_pause.h"
 #include "ipc/frame.h"
-#include "ipc/limits.h"
 #include "ipc/outbox.h"
 #include "ipc/transport.h"
 #include "ipc/unix_socket.h"
@@ -33,6 +32,9 @@
 namespace dross {
 
 namespace {
+
+// The most bytes read from a connection at once.
+inline constexpr std::size_t kReadSize = std::size_t{ 64 } * 1024;
 
 // One connection. The members of shared are touched only under the lock,
 // the others only on the thread of the transport.
@@ -79,7 +81,7 @@ public:
         , _events{ events }
         , _poller{ std::move(watcher) }
         , _listening{ std::move(listening) }
-        , _buffer(kMaxMessageSize)
+        , _buffer(kReadSize)
     {
     }
 

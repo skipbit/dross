@@ -395,12 +395,12 @@ TEST_F(grpc_place_test, a_message_over_the_largest_fails_and_the_connection_stay
     auto channel = connector()->connect(std::make_shared<recorder>());
     ASSERT_TRUE(channel.has_value());
 
-    const bytes over(std::size_t{ 64 } * 1024 + 1, std::byte{ 1 });
+    const bytes over(std::size_t{ 1024 } * 1024 + 1, std::byte{ 1 });
     const auto refused = (*channel)->send(over);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::message_too_large);
 
-    const bytes largest(std::size_t{ 64 } * 1024, std::byte{ 2 });
+    const bytes largest(std::size_t{ 1024 } * 1024, std::byte{ 2 });
     ASSERT_TRUE((*channel)->send(largest).has_value());
     ASSERT_TRUE(above->wait_for_accepted(1));
     ASSERT_TRUE(above->events(0)->wait_for_messages(1));
@@ -422,7 +422,7 @@ TEST_F(grpc_place_test, a_queue_that_overflows_closes_the_connection)
 
     // The peer takes no more once its events hold the first message, so
     // what is sent waits, until there is more than a connection holds.
-    const bytes large(std::size_t{ 64 } * 1024, std::byte{ 3 });
+    const bytes large(std::size_t{ 1024 } * 1024, std::byte{ 3 });
     std::optional<dross::error> refused;
     for (int sent = 0; sent < 10'000 && ! refused; ++sent) {
         if (auto result = (*channel)->send(large); ! result) {

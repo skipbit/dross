@@ -361,7 +361,7 @@ TEST_F(unix_place_test, a_message_over_the_largest_fails)
     auto channel = place().connector()->connect(std::make_shared<recorder>());
     ASSERT_TRUE(channel.has_value());
 
-    const bytes over(64 * 1024 + 1, std::byte{ 1 });
+    const bytes over(1024 * 1024 + 1, std::byte{ 1 });
     const auto refused = (*channel)->send(over);
     ASSERT_FALSE(refused.has_value());
     EXPECT_EQ(refused.error(), dross::ipc_errc::message_too_large);

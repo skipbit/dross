@@ -292,6 +292,24 @@ TEST_F(published_broadcaster_test, a_listener_in_this_process_hears_it_directly)
     EXPECT_EQ(heard, 7);
 }
 
+TEST_F(published_broadcaster_test, a_text_over_64_kib_arrives_whole)
+{
+    auto news = dross::broadcaster::create(dross::ipc::unix_socket{ dross::path{ at("s") } });
+    ASSERT_TRUE(news.has_value());
+    remote peer{ at("s") };
+    ASSERT_TRUE(peer.ready());
+    peer.send(dross::wire::subscribe{ std::string{ kText.name() } });
+    peer.send(dross::wire::subscribe{ std::string{ kCount.name() } });
+    ASSERT_TRUE(notify_until_received(*news, peer, kCount, 1));
+
+    const std::string text(1'000'000, 'x');
+    EXPECT_FALSE(news->notify(kText, text).unsent().has_value());
+    ASSERT_TRUE(peer.wait_for([&peer] {
+        return peer.notices_held().back().name == kText.name();
+    }));
+    EXPECT_EQ(peer.notices().back().content, dross::value{ text });
+}
+
 TEST_F(published_broadcaster_test, a_notification_too_large_tells_the_sender_and_reaches_listeners_here)
 {
     auto news = dross::broadcaster::create(dross::ipc::unix_socket{ dross::path{ at("s") } });

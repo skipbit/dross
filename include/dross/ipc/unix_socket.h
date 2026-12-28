@@ -32,7 +32,7 @@ namespace dross::ipc {
  * - Only processes of the same effective user connect. The socket file is
  *   made for its owner alone, and removed when the acceptor goes, unless
  *   another process has put its own file at the path in the meantime
- * - A message is at most 64 KiB, and at most 1 MiB waits to be sent on one
+ * - A message is at most 1 MiB, and at most 4 MiB waits to be sent on one
  *   connection. A larger message fails with ipc_errc::message_too_large;
  *   one that would leave more waiting fails with ipc_errc::queue_overflow
  *   and closes the connection
