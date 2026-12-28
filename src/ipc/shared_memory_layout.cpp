@@ -2,6 +2,7 @@
 
 #include "dross/type/error.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +31,9 @@ namespace {
 std::expected<std::size_t, error> shared_memory_whole_size(const std::size_t size)
 {
     constexpr std::size_t kAlignment = alignof(shared_memory_trailer);
-    if (size > (static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) - sizeof(shared_memory_trailer) - kAlignment)) {
+    // off_t can be the wider of the two on a 32-bit system.
+    constexpr std::uint64_t kLargest = std::min<std::uint64_t>(std::numeric_limits<off_t>::max(), std::numeric_limits<std::size_t>::max());
+    if (size > (kLargest - sizeof(shared_memory_trailer) - kAlignment)) {
         return std::unexpected(error{ std::errc::file_too_large, "too large for shared memory" });
     }
     return ((size + kAlignment - 1) / kAlignment * kAlignment) + sizeof(shared_memory_trailer);
