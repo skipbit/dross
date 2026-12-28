@@ -1,0 +1,39 @@
+#include "dross/type/error.h"
+#include "ipc/shared_memory_size.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <system_error>
+
+namespace dross {
+
+// ftruncate() would leave the pages to be found on the first write, which
+// ends the process with SIGBUS when there is no room.
+//
+// A signal undoes the call it interrupts, so asking for a large size at once
+// might never finish in a process with a profiling timer. Each interruption
+// halves what the next call asks for. The first asks for everything, which
+// the system refuses at once when it could never fit.
+std::expected<void, error> set_shared_memory_size(const int fd, const off_t size)
+{
+    constexpr off_t kSmallestStep = 1048576;
+    off_t step = size;
+    off_t done = 0;
+    while (done < size) {
+        const off_t asked = std::min(step, size - done);
+        const int failure = ::posix_fallocate(fd, done, asked);
+        if (failure == EINTR) {
+            step = std::max(asked / 2, kSmallestStep);
+            continue;
+        }
+        if (failure != 0) {
+            return std::unexpected(error{ static_cast<std::errc>(failure), "posix_fallocate" });
+        }
+        done += asked;
+    }
+    return {};
+}
+
+}  // namespace dross

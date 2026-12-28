@@ -189,6 +189,7 @@ int main()
 
 ### IPC Layer
 - **`ipc::unix_socket`** - A place where processes meet: a Unix domain socket at a path
+- **`ipc::shared_memory`** / **`ipc::shared_memory_reader`** - Memory one process makes and writes under a name, and the same memory opened by that name to read in another, for what is too large to send
 - **`ipc::grpc_address`** / **`ipc::grpc_target`** - In the optional gRPC part, a place to listen at and one to connect to over gRPC, each with the credentials the user gives; only dross talks to dross there
 - **`ipc::message_channel`** - One connection between two processes, carrying whole messages, and what it tells through `message_channel_events`
 - **`ipc::message_acceptor`** - What listens at a place, telling of each connection it takes through `message_acceptor_events`

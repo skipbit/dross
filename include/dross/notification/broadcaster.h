@@ -148,6 +148,9 @@ struct notify_options final {
  * - So is one whose floating-point numbers, written out without exponents,
  *   have more than 16777216 zeros in all at the end of whole numbers and at
  *   the start of fractions, as about 56 thousand times 1e300 has
+ * - For what is too large to send, or holds up the notifications after it,
+ *   put the bytes in a dross::ipc::shared_memory and notify its name. The
+ *   place has to reach only processes of the same machine and user
  * - A listener that falls further behind than the place lets wait is
  *   disconnected, and connects again
  * - When what listens stops on a failure of its own, the place is listened
