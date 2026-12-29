@@ -222,7 +222,9 @@ private:
  * Giving an end to a program:
  * - Both ends are closed on exec. In the child, between fork() and exec,
  *   give the program its end with dup2(), such as
- *   dup2(writer.fd(), STDOUT_FILENO). The copy stays open
+ *   dup2(writer.fd(), STDOUT_FILENO). The copy stays open. Neither end has
+ *   the number of standard input, output or error, even in a process that has
+ *   closed those
  * - Leave that end waiting. Many programs fail when their input or output
  *   does not wait
  * - On macOS the two ends are made first and set to close on exec after

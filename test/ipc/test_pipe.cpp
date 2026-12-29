@@ -252,6 +252,25 @@ TEST(pipe_test, both_ends_wait_and_close_on_exec)
     EXPECT_FALSE(is_nonblocking(made.writer.fd()));
 }
 
+TEST(pipe_test, the_ends_keep_off_the_standard_streams)
+{
+    const pid_t child = ::fork();
+    ASSERT_GE(child, 0);
+    if (child == 0) {
+        ::close(STDIN_FILENO);
+        ::close(STDOUT_FILENO);
+        ::close(STDERR_FILENO);
+        const auto made = ends::create();
+        const bool kept_off = made && (made->reader.fd() > STDERR_FILENO) && (made->writer.fd() > STDERR_FILENO);
+        const bool left_open = (::fcntl(STDIN_FILENO, F_GETFD) != -1) || (::fcntl(STDOUT_FILENO, F_GETFD) != -1);
+        const bool close = kept_off && closes_on_exec(made->reader.fd()) && closes_on_exec(made->writer.fd());
+        ::_exit((close && ! left_open) ? 0 : 1);
+    }
+    int status = 0;
+    ASSERT_EQ(::waitpid(child, &status, 0), child);
+    EXPECT_TRUE(WIFEXITED(status) && (WEXITSTATUS(status) == 0));
+}
+
 TEST(pipe_test, a_waiting_write_returns_once_all_is_taken)
 {
     auto [reader, writer] = make();

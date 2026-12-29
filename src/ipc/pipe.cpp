@@ -37,6 +37,22 @@ constexpr std::size_t kMostInOneCall = std::numeric_limits<int>::max();
     return {};
 }
 
+// Moves an end off the numbers of standard input, output and error. A child
+// puts its end there with dup2(), which would close the other end if that had
+// the number, and does nothing for an end that has it already, leaving it to be
+// closed on exec.
+[[nodiscard]] std::expected<file_descriptor, error> keep_off_standard_streams(file_descriptor end)
+{
+    if (end.get() > STDERR_FILENO) {
+        return end;
+    }
+    file_descriptor moved{ ::fcntl(end.get(), F_DUPFD_CLOEXEC, STDERR_FILENO + 1) };
+    if (! moved.valid()) {
+        return std::unexpected(last_error("fcntl"));
+    }
+    return moved;
+}
+
 }  // namespace
 
 pipe_reader::pipe_reader(file_descriptor end) noexcept
@@ -130,7 +146,15 @@ std::expected<pipe, error> pipe::create()
     if (! made) {
         return std::unexpected(std::move(made).error());
     }
-    return pipe{ .reader = pipe_reader{ std::move(made->reader) }, .writer = pipe_writer{ std::move(made->writer) } };
+    auto reader = keep_off_standard_streams(std::move(made->reader));
+    if (! reader) {
+        return std::unexpected(std::move(reader).error());
+    }
+    auto writer = keep_off_standard_streams(std::move(made->writer));
+    if (! writer) {
+        return std::unexpected(std::move(writer).error());
+    }
+    return pipe{ .reader = pipe_reader{ std::move(*reader) }, .writer = pipe_writer{ std::move(*writer) } };
 }
 
 }  // namespace dross::ipc
