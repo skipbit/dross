@@ -239,6 +239,9 @@ private:
  * - On macOS that ends with the first write() of a pipe_writer, for every copy
  *   of the end. To a program that relies on SIGPIPE to stop, give an end not
  *   written to yet
+ *
+ * <unistd.h> declares a function pipe(), so where the type itself is named,
+ * write it in full as dross::ipc::pipe.
  */
 struct pipe final {
     /** Where the bytes come out. */
