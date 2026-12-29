@@ -13,12 +13,14 @@ find_package(Threads REQUIRED)
 # The tests compile the hidden ones too, so the list reaches the parent scope.
 if (APPLE)
     set(DROSS_PLATFORM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_macos.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_macos.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_kqueue.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/thread/native_macos.cpp
     )
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(DROSS_PLATFORM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_linux.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_linux.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_epoll.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/thread/native_linux.cpp
@@ -61,6 +63,8 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/message_channel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/outbox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/part_calls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_place.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_transport.cpp
@@ -93,6 +97,11 @@ target_sources(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+
+# shm_open() is in librt before glibc 2.34. Later ones keep an empty librt.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(${PROJECT_NAME} PRIVATE rt)
+endif()
 
 # PRIVATE keeps these out of the exported target: a consumer decides its own
 # warning policy and optimization level.

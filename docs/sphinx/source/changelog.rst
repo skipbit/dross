@@ -22,6 +22,14 @@ Added
 - ``file_descriptor``, which owns one open file descriptor and closes it on
   destruction. It can be moved but not copied
 
+- ``ipc::shared_memory``, which makes memory other processes of the same
+  user can read, and ``ipc::shared_memory_reader``, which opens it there by
+  its name. Only the process that made it writes it. The name is removed
+  when the ``ipc::shared_memory`` is destroyed;
+  ``ipc::shared_memory::remove()`` removes one left by a process that ended
+  without doing so. For what is too large to notify, put it there and
+  notify the name
+
 - ``notification::unsent()``, which tells why a notification did not go to
   the listeners in other processes: it was larger than the place carries,
   or its value could not be turned into bytes. Nothing used to tell the

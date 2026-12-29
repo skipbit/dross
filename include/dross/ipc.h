@@ -1,6 +1,6 @@
 /**
  * @file ipc.h
- * @brief Places where processes meet.
+ * @brief Places where processes meet, and memory they share.
  *
  * A place names where one process listens and others connect, and is given
  * to what communicates there:
@@ -22,6 +22,12 @@
  *   they are in <dross/ipc/grpc/grpc_address.h> and
  *   <dross/ipc/grpc/grpc_target.h>
  *
+ * Sharing memory:
+ * - shared_memory: memory one process makes and writes under a name, for
+ *   what is too large to send
+ * - shared_memory_reader: the same memory opened by its name to read, in
+ *   another process
+ *
  * Carrying messages:
  * - A part that carries messages between processes implements
  *   message_acceptor, message_connector and message_channel, and the
@@ -42,10 +48,11 @@
 #include <dross/ipc/message_channel.h>
 #include <dross/ipc/message_connector.h>
 #include <dross/ipc/message_place.h>
+#include <dross/ipc/shared_memory.h>
 #include <dross/ipc/unix_socket.h>
 
 /**
- * @brief Places where processes meet.
+ * @brief Places where processes meet, and memory they share.
  *
  * @namespace dross::ipc
  */
