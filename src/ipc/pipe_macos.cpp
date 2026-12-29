@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <fcntl.h>
 #include <span>
-#include <sys/types.h>
 #include <system_error>
 #include <unistd.h>
 
