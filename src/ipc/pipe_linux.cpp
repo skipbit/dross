@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <span>
 #include <sys/types.h>
+#include <system_error>
 #include <unistd.h>
 
 namespace dross {
@@ -70,21 +71,19 @@ std::expected<pipe_ends, error> open_pipe()
     return pipe_ends{ .reader = file_descriptor{ ends[0] }, .writer = file_descriptor{ ends[1] } };
 }
 
-ssize_t write_without_signal(const int fd, const std::span<const std::byte> bytes) noexcept
+std::expected<std::size_t, std::errc> write_without_signal(const int fd, const std::span<const std::byte> bytes) noexcept
 {
-    ssize_t written = 0;
-    int failure = 0;
-    {
-        const sigpipe_guard guard;
-        written = ::write(fd, bytes.data(), bytes.size());
-        failure = errno;
-        // One that wrote some before the reader went raises it as well.
-        if (written != static_cast<ssize_t>(bytes.size())) {
-            guard.take_back();
-        }
+    const sigpipe_guard guard;
+    const ssize_t written = ::write(fd, bytes.data(), bytes.size());
+    const auto failure = static_cast<std::errc>(errno);
+    // One that wrote some before the reader went raises it as well.
+    if (written != static_cast<ssize_t>(bytes.size())) {
+        guard.take_back();
     }
-    errno = failure;
-    return written;
+    if (written < 0) {
+        return std::unexpected(failure);
+    }
+    return static_cast<std::size_t>(written);
 }
 
 }  // namespace dross

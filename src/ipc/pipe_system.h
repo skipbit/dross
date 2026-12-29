@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <expected>
 #include <span>
-#include <sys/types.h>
+#include <system_error>
 
 namespace dross {
 
@@ -26,9 +26,9 @@ struct pipe_ends final {
 // Makes a pipe whose ends are blocking and closed on exec.
 [[nodiscard]] DROSS_PIPE_SYSTEM_HIDDEN std::expected<pipe_ends, error> open_pipe();
 
-// Calls ::write() once, without raising SIGPIPE. The result and errno are
-// those of the call.
-[[nodiscard]] DROSS_PIPE_SYSTEM_HIDDEN ssize_t write_without_signal(int fd, std::span<const std::byte> bytes) noexcept;
+// Calls ::write() once, without raising SIGPIPE, and gives how many bytes it
+// wrote or why it failed.
+[[nodiscard]] DROSS_PIPE_SYSTEM_HIDDEN std::expected<std::size_t, std::errc> write_without_signal(int fd, std::span<const std::byte> bytes) noexcept;
 
 #undef DROSS_PIPE_SYSTEM_HIDDEN
 

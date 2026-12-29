@@ -9,8 +9,10 @@
 #include <cerrno>
 #include <cstddef>
 #include <fcntl.h>
+#include <limits>
 #include <span>
 #include <sys/types.h>
+#include <system_error>
 #include <unistd.h>
 #include <utility>
 
@@ -19,7 +21,7 @@ namespace dross::ipc {
 namespace {
 
 // macOS refuses a call for more than INT_MAX bytes.
-constexpr std::size_t kMostInOneCall = 1073741824;
+constexpr std::size_t kMostInOneCall = std::numeric_limits<int>::max();
 
 [[nodiscard]] std::expected<void, error> set_nonblocking_at(const int fd, const bool on)
 {
@@ -92,16 +94,16 @@ std::expected<std::size_t, error> pipe_writer::write(const std::span<const std::
 {
     auto rest = bytes;
     while (! rest.empty()) {
-        const ssize_t count = write_without_signal(_end.get(), rest.first(std::min(rest.size(), kMostInOneCall)));
-        if (count >= 0) {
-            rest = rest.subspan(static_cast<std::size_t>(count));
+        const auto count = write_without_signal(_end.get(), rest.first(std::min(rest.size(), kMostInOneCall)));
+        if (count) {
+            rest = rest.subspan(*count);
             continue;
         }
-        if (errno == EAGAIN) {
+        if (count.error() == std::errc::resource_unavailable_try_again) {
             break;
         }
-        if (errno != EINTR) {
-            return std::unexpected(last_error("write"));
+        if (count.error() != std::errc::interrupted) {
+            return std::unexpected(error{ count.error(), "write" });
         }
     }
     return bytes.size() - rest.size();
