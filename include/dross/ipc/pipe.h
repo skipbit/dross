@@ -238,9 +238,11 @@ private:
  * SIGPIPE:
  * - Writing to fd() by other means raises it as usual when the reader has gone,
  *   also in a child
- * - On macOS that ends with the first write() of a pipe_writer, for every copy
- *   of the end. To a program that relies on SIGPIPE to stop, give an end not
- *   written to yet
+ * - On Linux, a write() that fails while a SIGPIPE another process sent is
+ *   blocked and pending leaves one more pending for the thread
+ * - On macOS raising it ends with the first write() of a pipe_writer, for
+ *   every copy of the end. To a program that relies on SIGPIPE to stop, give
+ *   an end not written to yet
  *
  * <unistd.h> declares a function pipe(), so where the type itself is named,
  * write it in full as dross::ipc::pipe.
