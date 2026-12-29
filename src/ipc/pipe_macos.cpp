@@ -30,18 +30,17 @@ std::expected<pipe_ends, error> open_pipe()
     return made;
 }
 
-// F_SETNOSIGPIPE is on only for the write, so that a program given the end in a
-// child, which may rely on SIGPIPE to stop, is not left with it.
+// F_SETNOSIGPIPE stays on once set. Every copy of the end shares it, so turning
+// it off after a write would let SIGPIPE end another process that is writing at
+// that moment.
 std::expected<std::size_t, std::errc> write_without_signal(const int fd, const std::span<const std::byte> bytes) noexcept
 {
     if (::fcntl(fd, F_SETNOSIGPIPE, 1) != 0) {
         return std::unexpected(static_cast<std::errc>(errno));
     }
     const ssize_t written = ::write(fd, bytes.data(), bytes.size());
-    const auto failure = static_cast<std::errc>(errno);
-    ::fcntl(fd, F_SETNOSIGPIPE, 0);
     if (written < 0) {
-        return std::unexpected(failure);
+        return std::unexpected(static_cast<std::errc>(errno));
     }
     return static_cast<std::size_t>(written);
 }

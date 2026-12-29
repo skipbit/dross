@@ -233,8 +233,12 @@ private:
  *   end so that a call does not keep the loop. The source stops before the
  *   end is destroyed
  *
- * Writing to fd() by other means raises SIGPIPE as usual when the reader has
- * gone, also in a child.
+ * SIGPIPE:
+ * - Writing to fd() by other means raises it as usual when the reader has gone,
+ *   also in a child
+ * - On macOS that ends with the first write() of a pipe_writer, for every copy
+ *   of the end. To a program that relies on SIGPIPE to stop, give an end not
+ *   written to yet
  */
 struct pipe final {
     /** Where the bytes come out. */

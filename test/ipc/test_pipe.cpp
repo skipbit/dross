@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#if defined(__APPLE__)
+#include <cerrno>
+#endif
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -105,6 +108,13 @@ bool sigpipe_is_pending()
     sigset_t pending{};
     sigpending(&pending);
     return sigismember(&pending, SIGPIPE) == 1;
+}
+
+bool sigpipe_is_blocked()
+{
+    sigset_t blocked{};
+    pthread_sigmask(SIG_SETMASK, nullptr, &blocked);
+    return sigismember(&blocked, SIGPIPE) == 1;
 }
 
 // Blocks SIGPIPE on this thread, and on destruction drops one that is pending
@@ -359,10 +369,22 @@ TEST(pipe_test, a_failed_write_keeps_a_signal_that_was_pending)
     EXPECT_TRUE(sigpipe_is_pending());
 }
 
+TEST(pipe_test, a_write_leaves_the_signal_unblocked)
+{
+    auto [reader, writer] = make();
+    ASSERT_FALSE(sigpipe_is_blocked());
+    EXPECT_TRUE(writer.write(pattern(1)).has_value());
+    EXPECT_FALSE(sigpipe_is_blocked());
+    {
+        const auto closed = std::move(reader);
+    }
+    EXPECT_FALSE(writer.write(pattern(1)).has_value());
+    EXPECT_FALSE(sigpipe_is_blocked());
+}
+
 TEST(pipe_test, a_child_still_gets_the_signal_for_its_own_writes)
 {
     auto [reader, writer] = make();
-    ASSERT_TRUE(writer.write(pattern(1)).has_value());
     {
         const auto closed = std::move(reader);
     }
@@ -378,6 +400,28 @@ TEST(pipe_test, a_child_still_gets_the_signal_for_its_own_writes)
     ASSERT_TRUE(WIFSIGNALED(status));
     EXPECT_EQ(WTERMSIG(status), SIGPIPE);
 }
+
+#if defined(__APPLE__)
+// Every copy of the end shares F_SETNOSIGPIPE, the child's too.
+TEST(pipe_test, an_end_written_to_raises_no_signal_in_a_child)
+{
+    auto [reader, writer] = make();
+    ASSERT_TRUE(writer.write(pattern(1)).has_value());
+    {
+        const auto closed = std::move(reader);
+    }
+    const pid_t child = ::fork();
+    ASSERT_GE(child, 0);
+    if (child == 0) {
+        std::ignore = ::signal(SIGPIPE, SIG_DFL);
+        const bool refused = (::write(writer.fd(), "x", 1) == -1) && (errno == EPIPE);
+        ::_exit(refused ? 0 : 1);
+    }
+    int status = 0;
+    ASSERT_EQ(::waitpid(child, &status, 0), child);
+    EXPECT_TRUE(WIFEXITED(status) && (WEXITSTATUS(status) == 0));
+}
+#endif
 
 TEST(pipe_test, a_program_writes_to_the_end_given_to_it)
 {
