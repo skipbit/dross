@@ -190,6 +190,7 @@ int main()
 ### IPC Layer
 - **`ipc::unix_socket`** - A place where processes meet: a Unix domain socket at a path
 - **`ipc::shared_memory`** / **`ipc::shared_memory_reader`** - Memory one process makes and writes under a name, and the same memory opened by that name to read in another, for what is too large to send
+- **`ipc::pipe`** - The two ends of a new pipe, an `ipc::pipe_reader` and an `ipc::pipe_writer`, which carries bytes between a process and the children it starts; writing after the reader has gone is an error rather than a `SIGPIPE`
 - **`ipc::grpc_address`** / **`ipc::grpc_target`** - In the optional gRPC part, a place to listen at and one to connect to over gRPC, each with the credentials the user gives; only dross talks to dross there
 - **`ipc::message_channel`** - One connection between two processes, carrying whole messages, and what it tells through `message_channel_events`
 - **`ipc::message_acceptor`** - What listens at a place, telling of each connection it takes through `message_acceptor_events`
@@ -228,7 +229,7 @@ The documentation includes:
 
 dross follows modern C++ best practices:
 
-- **Pimpl Idiom** - Types keep their representation behind an opaque pointer, apart from `error`, `path`, `xdg`, `ipc::unix_socket`, `ipc::grpc_address`, `ipc::grpc_target`, `timestamp`, `timezone` and the `data` iterators, which hold theirs directly, and the `ipc::message_*` interfaces, which a part implements; the ABI can change in any 0.x release
+- **Pimpl Idiom** - Types keep their representation behind an opaque pointer, apart from `error`, `file_descriptor`, `path`, `xdg`, `ipc::unix_socket`, `ipc::pipe_reader`, `ipc::pipe_writer`, `ipc::grpc_address`, `ipc::grpc_target`, `timestamp`, `timezone` and the `data` iterators, which hold theirs directly, and the `ipc::message_*` interfaces, which a part implements; the ABI can change in any 0.x release
 - **Value Semantics** - The value types are copyable and assignable; `environment` exposes only static members
 - **Error Handling** - Failures are returned through `std::expected` and `std::optional`. Where a call throws, lets an exception through, or reports its outcome another way, its comment in the public headers says so
 - **Type Safety** - Concepts for compile-time constraints

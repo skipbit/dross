@@ -30,6 +30,11 @@ Added
   without doing so. For what is too large to notify, put it there and
   notify the name
 
+- ``ipc::pipe``, the two ends of a new pipe, for a process and the children
+  it starts: an ``ipc::pipe_reader`` and an ``ipc::pipe_writer``. Writing
+  after the reader has gone is an error rather than a ``SIGPIPE``. Reading
+  and writing wait, until ``set_nonblocking()`` is called on that end
+
 - ``notification::unsent()``, which tells why a notification did not go to
   the listeners in other processes: it was larger than the place carries,
   or its value could not be turned into bytes. Nothing used to tell the
