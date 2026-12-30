@@ -5,7 +5,6 @@
 #include "../type/value.h"
 #include "../type/value_traits.h"
 
-#include <concepts>
 #include <expected>
 
 namespace dross::cbor {
@@ -132,7 +131,6 @@ std::expected<value, error> deserialize(const data& input);
  * @return What serialize(const value&) returns for the value it becomes
  */
 template <value_convertible_type T>
-    requires(! std::same_as<T, value>)
 std::expected<data, error> serialize(const T& object)
 {
     return serialize(value_traits<T>::to_value(object));

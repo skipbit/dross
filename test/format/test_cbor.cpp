@@ -784,6 +784,7 @@ TEST(cbor_object_test, a_type_with_value_traits_comes_back)
     expect_object_round_trip(dross::array{ 1, "two" });
     expect_object_round_trip(dross::value{ "held" });
     expect_object_round_trip(dross::data{ 1, 2 });
+    EXPECT_EQ(dross::cbor::serialize<dross::value>(1).value(), dross::data{ 0x01 });
     EXPECT_EQ(dross::cbor::serialize(point{ .x = 1, .y = 2 }).value(), (dross::data{ 0x82, 0x01, 0x02 }));
 }
 
