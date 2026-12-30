@@ -101,7 +101,6 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_timer_schedule.cpp
     # Hidden in the shared library, and used by the internal headers the
     # tests include.
-    ${PROJECT_SOURCE_DIR}/src/format/cbor.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/frame.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/outbox.cpp
     ${PROJECT_SOURCE_DIR}/src/ipc/part_calls.cpp

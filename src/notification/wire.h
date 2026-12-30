@@ -16,7 +16,7 @@
 namespace dross::wire {
 
 // Hides a declaration from the library's exported symbol table, as
-// cbor.h does.
+// deadline.h does.
 #if defined(__GNUC__) || defined(__clang__)
 #define DROSS_WIRE_HIDDEN __attribute__((visibility("hidden")))
 #else
