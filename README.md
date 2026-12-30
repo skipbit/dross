@@ -7,7 +7,7 @@
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
 [![CMake](https://img.shields.io/badge/build-CMake-brightgreen.svg)](CMakeLists.txt)
 
-**dross** is a general-purpose C++23 library of building blocks for applications: value types held together by a dynamic `value`, including arbitrary precision numbers, TOML reading and writing, platform utilities for the environment, paths and XDG directories, per-thread run loops with the threads, timers and operation queue built on them, and typed notifications delivered on the thread each subscriber chose, within a process or from one process to another through a place such as a Unix domain socket, or, with the optional gRPC part, across machines over gRPC.
+**dross** is a general-purpose C++23 library of building blocks for applications: value types held together by a dynamic `value`, including arbitrary precision numbers, TOML and CBOR reading and writing, platform utilities for the environment, paths and XDG directories, per-thread run loops with the threads, timers and operation queue built on them, and typed notifications delivered on the thread each subscriber chose, within a process or from one process to another through a place such as a Unix domain socket, or, with the optional gRPC part, across machines over gRPC.
 
 ## ✨ Key Features
 
@@ -179,6 +179,7 @@ int main()
 - **`error`** - A `std::error_code` with its category, returned through `std::expected`
 
 ### Format Layer
+- **`cbor`** - CBOR (RFC 8949) reading and writing of any `value`, or of a type with `value_traits`, exchangeable with other CBOR libraries
 - **`toml`** - TOML parsing into a `dictionary` and serialization back to TOML
 
 ### Platform Layer

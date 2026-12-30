@@ -180,6 +180,7 @@ Features
 - **Dynamic Type System**: Polymorphic value type using ``std::variant``
 - **UTF-8 Strings**: Text held as UTF-8 bytes, with byte-oriented operations
 - **Arbitrary Precision**: Number type with string-based storage
+- **Formats**: TOML and CBOR reading and writing
 - **Error Handling**: Consistent use of ``std::optional`` and ``std::expected``
 - **Modern C++**: Concepts, ranges, three-way comparison, and more
 - **Platform Utilities**: Cross-platform environment and filesystem operations

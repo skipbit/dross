@@ -135,6 +135,73 @@ Building Data Structures
         return 0;
     }
 
+Exchanging Data as CBOR
+-----------------------
+
+A type with ``dross::value_traits`` is written straight to ``data`` and read
+back, as are standard containers of it, and the bytes can be exchanged with
+other CBOR libraries.
+
+.. code-block:: cpp
+
+    #include <expected>
+    #include <iostream>
+    #include <string>
+    #include <vector>
+
+    #include <dross/format/cbor.h>
+    #include <dross/type/dictionary.h>
+    #include <dross/type/value_traits.h>
+
+    struct reading {
+        std::string sensor;
+        double celsius;
+    };
+
+    template <>
+    struct dross::value_traits<reading> {
+        static dross::value to_value(const reading& r)
+        {
+            dross::dictionary d;
+            d["sensor"] = r.sensor;
+            d["celsius"] = r.celsius;
+            return d;
+        }
+
+        static std::expected<reading, dross::error> from_value(const dross::value& v)
+        {
+            const auto* d = v.get_if<dross::dictionary>();
+            if (d == nullptr || !d->contains("sensor") || !d->contains("celsius")) {
+                return std::unexpected(dross::value_errc::kind_mismatch);
+            }
+            auto sensor = dross::value_traits<std::string>::from_value((*d)["sensor"]);
+            auto celsius = dross::value_traits<double>::from_value((*d)["celsius"]);
+            if (!sensor || !celsius) {
+                return std::unexpected(!sensor ? sensor.error() : celsius.error());
+            }
+            return reading{*sensor, *celsius};
+        }
+    };
+
+    int main()
+    {
+        const std::vector<reading> readings{{"roof", 21.5}, {"cellar", 12.0}};
+
+        const auto bytes = dross::cbor::serialize(readings);
+        if (!bytes) {
+            std::cerr << bytes.error().message() << std::endl;
+            return 1;
+        }
+
+        const auto back = dross::cbor::deserialize<std::vector<reading>>(*bytes);
+        if (!back) {
+            std::cerr << back.error().message() << std::endl;
+            return 1;
+        }
+        std::cout << back->front().sensor << ": " << back->front().celsius << std::endl;
+        return 0;
+    }
+
 Advanced Examples
 -----------------
 
