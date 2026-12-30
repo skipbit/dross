@@ -356,30 +356,9 @@ private:
         return true;
     }
 
-    std::expected<void, error> write_number(const number& amount)
+    // A decimal fraction: [exponent, mantissa], the value mantissa * 10^exponent.
+    std::expected<void, error> write_decimal_fraction(const bool negative, std::string text)
     {
-        if (amount.is_nan()) {
-            _bytes.insert(_bytes.end(), { kHalfFloat, 0x7e, 0x00 });
-            return {};
-        }
-        if (amount.is_floating_point() && write_float(amount)) {
-            return {};
-        }
-        // The text is an optional minus sign and digits, with a decimal point
-        // when there is a fraction; it has no exponent.
-        std::string text = static_cast<std::string>(amount);
-        const bool negative = text.starts_with('-');
-        if (negative) {
-            text.erase(0, 1);
-        }
-        if (! amount.is_floating_point()) {
-            if (text.size() > kMaximumDigits) {
-                return refuse(too_many_digits_message("a number"));
-            }
-            write_integer(negative, std::move(text));
-            return {};
-        }
-        // A decimal fraction: [exponent, mantissa], the value mantissa * 10^exponent.
         const auto point = text.find('.');
         std::size_t fraction_digits = 0;
         if (point != std::string::npos) {
@@ -407,6 +386,32 @@ private:
         write_integer(fraction_digits != 0, std::to_string((fraction_digits != 0) ? fraction_digits : trailing_zeros));
         write_integer(negative && (text != "0"), std::move(text));
         return {};
+    }
+
+    std::expected<void, error> write_number(const number& amount)
+    {
+        if (amount.is_nan()) {
+            _bytes.insert(_bytes.end(), { kHalfFloat, 0x7e, 0x00 });
+            return {};
+        }
+        if (amount.is_floating_point() && write_float(amount)) {
+            return {};
+        }
+        // The text is an optional minus sign and digits, with a decimal point
+        // when there is a fraction; it has no exponent.
+        std::string text = static_cast<std::string>(amount);
+        const bool negative = text.starts_with('-');
+        if (negative) {
+            text.erase(0, 1);
+        }
+        if (! amount.is_floating_point()) {
+            if (text.size() > kMaximumDigits) {
+                return refuse(too_many_digits_message("a number"));
+            }
+            write_integer(negative, std::move(text));
+            return {};
+        }
+        return write_decimal_fraction(negative, std::move(text));
     }
 
     std::vector<std::uint8_t> _bytes;
@@ -573,15 +578,15 @@ private:
         return chunk;
     }
 
-    // The bytes of the string of a head, which last until the next string is
-    // taken.
-    std::expected<std::span<const std::uint8_t>, error> take_string(const item_head& head)
+    // The bytes of the string of a head, which lie in the input, or in joined
+    // for a string of indefinite length.
+    std::expected<std::span<const std::uint8_t>, error> take_string(const item_head& head, std::vector<std::uint8_t>& joined)
     {
         if (! head.indefinite) {
             return take_chunk(head);
         }
         const std::size_t start = _start;
-        _joined.clear();
+        joined.clear();
         while (! take_break()) {
             const auto chunk_head = read_head();
             if (! chunk_head) {
@@ -594,10 +599,24 @@ private:
             if (! chunk) {
                 return chunk;
             }
-            _joined.insert(_joined.end(), chunk->begin(), chunk->end());
+            joined.insert(joined.end(), chunk->begin(), chunk->end());
         }
         _start = start;
-        return std::span<const std::uint8_t>{ _joined };
+        return std::span<const std::uint8_t>{ joined };
+    }
+
+    // The bytes of the string that comes next, refused with message when the
+    // item is not of type.
+    std::expected<std::span<const std::uint8_t>, error> take_string_of(const major_type type, const char* const message, std::vector<std::uint8_t>& joined)
+    {
+        const auto head = read_head();
+        if (! head) {
+            return std::unexpected(head.error());
+        }
+        if (head->type != type) {
+            return fail(message);
+        }
+        return take_string(*head, joined);
     }
 
     static std::string_view as_text(const std::span<const std::uint8_t> bytes)
@@ -607,7 +626,8 @@ private:
 
     std::expected<value, error> read_byte_string(const item_head& head)
     {
-        const auto bytes = take_string(head);
+        std::vector<std::uint8_t> joined;
+        const auto bytes = take_string(head, joined);
         if (! bytes) {
             return std::unexpected(bytes.error());
         }
@@ -648,7 +668,8 @@ private:
         case major_type::byte_string:
             return read_byte_string(*head);
         case major_type::text_string: {
-            const auto text = take_string(*head);
+            std::vector<std::uint8_t> joined;
+            const auto text = take_string(*head, joined);
             if (! text) {
                 return std::unexpected(text.error());
             }
@@ -693,14 +714,8 @@ private:
         }
         dictionary entries;
         for (std::uint64_t i = 0; goes_on(head, i); ++i) {
-            const auto key_head = read_head();
-            if (! key_head) {
-                return std::unexpected(key_head.error());
-            }
-            if (key_head->type != major_type::text_string) {
-                return fail("a map key is not a text string");
-            }
-            const auto taken = take_string(*key_head);
+            std::vector<std::uint8_t> joined;
+            const auto taken = take_string_of(major_type::text_string, "a map key is not a text string", joined);
             if (! taken) {
                 return std::unexpected(taken.error());
             }
@@ -815,14 +830,12 @@ private:
         case kDecimalFractionTag:
             return read_decimal_fraction();
         case kUint8ArrayTag: {
-            const auto head = read_head();
-            if (! head) {
-                return std::unexpected(head.error());
+            std::vector<std::uint8_t> joined;
+            const auto bytes = take_string_of(major_type::byte_string, "tag 64 is not on a byte string", joined);
+            if (! bytes) {
+                return std::unexpected(bytes.error());
             }
-            if (head->type != major_type::byte_string) {
-                return fail("tag 64 is not on a byte string");
-            }
-            return read_byte_string(*head);
+            return data{ bytes->data(), bytes->size() };
         }
         default:
             return fail("tag " + std::to_string(tag) + " is not read");
@@ -831,14 +844,8 @@ private:
 
     std::expected<value, error> read_date_time_string()
     {
-        const auto head = read_head();
-        if (! head) {
-            return std::unexpected(head.error());
-        }
-        if (head->type != major_type::text_string) {
-            return fail("a date and time is not a text string");
-        }
-        const auto text = take_string(*head);
+        std::vector<std::uint8_t> joined;
+        const auto text = take_string_of(major_type::text_string, "a date and time is not a text string", joined);
         if (! text) {
             return std::unexpected(text.error());
         }
@@ -926,14 +933,8 @@ private:
     // The digits of a bignum, with a minus sign when negative.
     std::expected<std::string, error> read_bignum(const bool negative)
     {
-        const auto head = read_head();
-        if (! head) {
-            return std::unexpected(head.error());
-        }
-        if (head->type != major_type::byte_string) {
-            return fail("a bignum is not a byte string");
-        }
-        const auto bytes = take_string(*head);
+        std::vector<std::uint8_t> joined;
+        const auto bytes = take_string_of(major_type::byte_string, "a bignum is not a byte string", joined);
         if (! bytes) {
             return std::unexpected(bytes.error());
         }
@@ -1021,8 +1022,6 @@ private:
     // Where the data item being read starts, for the error.
     std::size_t _start{ 0 };
     added_zeros _zeros;
-    // The string of indefinite length taken last.
-    std::vector<std::uint8_t> _joined;
 };
 
 }  // namespace

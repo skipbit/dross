@@ -622,6 +622,7 @@ TEST(cbor_deserialize_test, indefinite_lengths_are_read)
     EXPECT_EQ(read_ok("827f6161ff7f6162ff"), (dross::value{ dross::array{ "a", "b" } }));
     // A key, a bignum, a decimal fraction and a time, in chunks.
     EXPECT_EQ(read_ok("bf7f61616162ff01ff").as<dross::dictionary>()["ab"], dross::value{ 1 });
+    EXPECT_EQ(read_ok("bf7f61616162ff7f61636164ffff").as<dross::dictionary>()["ab"], dross::value{ "cd" });
     EXPECT_EQ(read_ok("c25f41014100ff"), dross::value{ 256 });
     EXPECT_EQ(read_ok("c49f200fff"), dross::value{ 1.5 });
     EXPECT_EQ(read_ok("c07f6a323031332d30332d32316a5432303a30343a30305aff").as<dross::timestamp>(), dross::timestamp::from_string("2013-03-21T20:04:00Z").value());
