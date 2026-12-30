@@ -395,6 +395,18 @@ TEST(cbor_deserialize_test, an_epoch_time_is_read_as_utc)
     EXPECT_EQ(read_ok("c1f9be00").as<dross::timestamp>().format(dross::timestamp::format_type::rfc3339), "1969-12-31T23:59:58.5Z");
 }
 
+TEST(cbor_deserialize_test, a_time_with_a_long_fraction_is_read)
+{
+    // Tag 0 on a text string of 20 + 65496 + 1 bytes.
+    const std::string text = "2013-03-21T20:04:00." + std::string(65496, '5') + "Z";
+    dross::data input{ 0xc0, 0x7a, 0x00, 0x00, 0xff, 0xed };
+    input.append(dross::data{ text });
+    ASSERT_EQ(text.size(), 0xffedU);
+    const auto moment = dross::cbor::deserialize<dross::timestamp>(input);
+    ASSERT_TRUE(moment.has_value());
+    EXPECT_EQ(moment->format(dross::timestamp::format_type::rfc3339), "2013-03-21T20:04:00.555555555Z");
+}
+
 TEST(cbor_deserialize_test, input_that_ends_inside_an_item_is_refused)
 {
     EXPECT_EQ(refusal(""), "byte 0: the input ends inside a data item");

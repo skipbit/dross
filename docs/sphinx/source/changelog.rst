@@ -77,6 +77,10 @@ Changed
 Fixed
 ~~~~~
 
+- A timestamp with tens of thousands of digits after the seconds can be
+  read, by ``timestamp::from_string()``, ``toml::deserialize()`` and in a
+  notification from another process. It used to stop the program
+
 - Converting a ``number`` with a fraction to ``double`` or ``int`` gives
   the same result in every locale. Where the decimal point is a comma, it
   used to give 0

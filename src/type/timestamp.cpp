@@ -1,17 +1,20 @@
 #include <dross/type/timestamp.h>
 #include <dross/type/timezone.h>
 
+#include <algorithm>
 #include <chrono>
 #include <compare>
+#include <cstddef>
+#include <cstdint>
 #include <ctime>
 #include <iomanip>
 #include <locale>
 #include <optional>
 #include <ostream>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace dross {
@@ -33,6 +36,89 @@ std::optional<std::chrono::seconds> in_seconds(Duration duration)
         return std::nullopt;
     }
     return std::chrono::seconds(duration);
+}
+
+bool is_digit(const char c)
+{
+    return (c >= '0') && (c <= '9');
+}
+
+// Takes the fields of an ISO 8601 string from its start. Once one is not
+// there, failed() stays true and what is returned means nothing.
+class field_reader final {
+public:
+    explicit field_reader(const std::string_view text)
+        : _rest{ text }
+    {
+    }
+
+    void expect(const char c)
+    {
+        if (! _rest.starts_with(c)) {
+            _failed = true;
+            return;
+        }
+        _rest.remove_prefix(1);
+    }
+
+    // A number of exactly this many digits.
+    int number(const std::size_t digits)
+    {
+        if ((_rest.size() < digits) || ! std::ranges::all_of(_rest.substr(0, digits), is_digit)) {
+            _failed = true;
+            return 0;
+        }
+        int result = 0;
+        for (const char c : _rest.substr(0, digits)) {
+            result = (result * 10) + (c - '0');
+        }
+        _rest.remove_prefix(digits);
+        return result;
+    }
+
+    // A decimal point and the digits after it, of which those below a
+    // nanosecond are dropped.
+    std::chrono::nanoseconds fraction()
+    {
+        expect('.');
+        const std::size_t length = std::min(_rest.find_first_not_of("0123456789"), _rest.size());
+        if (length == 0) {
+            _failed = true;
+        }
+        std::int64_t result = 0;
+        for (std::size_t i = 0; i < 9; ++i) {
+            result = (result * 10) + ((i < length) ? (_rest[i] - '0') : 0);
+        }
+        _rest.remove_prefix(length);
+        return std::chrono::nanoseconds{ result };
+    }
+
+    [[nodiscard]] std::string_view rest() const noexcept
+    {
+        return _rest;
+    }
+
+    [[nodiscard]] bool failed() const noexcept
+    {
+        return _failed;
+    }
+
+private:
+    std::string_view _rest;
+    bool _failed{ false };
+};
+
+// The offset at the end of an ISO 8601 string: none, Z or +hh:mm, which is
+// narrower than what timezone::from_string() takes.
+std::optional<timezone> offset_from(const std::string_view text)
+{
+    if (text.empty()) {
+        return timezone::utc();
+    }
+    if ((text != "Z") && ((text.size() != 6) || (text[3] != ':'))) {
+        return std::nullopt;
+    }
+    return timezone::from_string(std::string{ text });
 }
 
 std::chrono::year_month_day year_month_day_of(int year, int month, int day)
@@ -272,40 +358,35 @@ std::optional<timestamp> timestamp::from_string(const std::string& iso8601_str)
     // - 2024-01-21T15:30:00Z (UTC timestamp)
     // - 2024-01-21T15:30:00 (no offset, read as UTC)
     // - 2024-01-21 (date only, read as midnight UTC)
-    static const std::regex kTimestampRegex(R"(^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?)?$)");
-
-    std::smatch match;
-    if (! std::regex_match(iso8601_str, match, kTimestampRegex)) {
-        return std::nullopt;
-    }
-
-    const int year = std::stoi(match[1].str());
-    const int month = std::stoi(match[2].str());
-    const int day = std::stoi(match[3].str());
+    field_reader fields{ iso8601_str };
+    const int year = fields.number(4);
+    fields.expect('-');
+    const int month = fields.number(2);
+    fields.expect('-');
+    const int day = fields.number(2);
     int hour = 0;
     int minute = 0;
     int second = 0;
-    if (match[4].matched) {
-        hour = std::stoi(match[4].str());
-        minute = std::stoi(match[5].str());
-        second = std::stoi(match[6].str());
-    }
-
-    auto tz = dross::timezone::utc();
-    if (match[8].matched) {
-        auto parsed = dross::timezone::from_string(match[8].str());
-        if (! parsed) {
-            return std::nullopt;
+    std::chrono::nanoseconds subseconds{ 0 };
+    if (! fields.rest().empty()) {
+        fields.expect('T');
+        hour = fields.number(2);
+        fields.expect(':');
+        minute = fields.number(2);
+        fields.expect(':');
+        second = fields.number(2);
+        if (fields.rest().starts_with('.')) {
+            subseconds = fields.fraction();
         }
-        tz = *parsed;
+    }
+    const auto tz = offset_from(fields.rest());
+    if (fields.failed() || ! tz) {
+        return std::nullopt;
     }
 
-    auto result = from_components(year, month, day, hour, minute, second, tz);
-    if (result && match[7].matched) {
-        // Digits below a nanosecond are dropped.
-        std::string digits = match[7].str().substr(0, 9);
-        digits.resize(9, '0');
-        result->_time._since_midnight += std::chrono::nanoseconds(std::stoll(digits));
+    auto result = from_components(year, month, day, hour, minute, second, *tz);
+    if (result) {
+        result->_time._since_midnight += subseconds;
     }
     return result;
 }
