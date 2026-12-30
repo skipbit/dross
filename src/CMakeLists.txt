@@ -13,6 +13,7 @@ find_package(Threads REQUIRED)
 # The tests compile the hidden ones too, so the list reaches the parent scope.
 if (APPLE)
     set(DROSS_PLATFORM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/pipe_macos.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_macos.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_macos.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_kqueue.cpp
@@ -20,6 +21,7 @@ if (APPLE)
     )
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(DROSS_PLATFORM_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/ipc/pipe_linux.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_linux.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_socket_linux.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/platform/poller_epoll.cpp
@@ -63,6 +65,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/message_channel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/outbox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/part_calls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ipc/pipe.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/shared_memory_layout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/unix_place.cpp

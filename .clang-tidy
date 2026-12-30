@@ -177,8 +177,10 @@ CheckOptions:
   # <fcntl.h> and <sys/types.h> and glibc's <pthread.h> take from headers of
   # their own. setenv and other POSIX names are mapped to <stdlib.h>, which
   # modernize-deprecated-headers refuses, so <cstdlib> stands for it.
+  # <csignal> stands for <signal.h> in the same way, and for sigset_t, which
+  # glibc keeps in a header of its own.
   - key: misc-include-cleaner.IgnoreHeaders
-    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*;sys/_types/.*;sys/fcntl\.h;bits/pthreadtypes\.h;stdlib\.h'
+    value: '.*/__[a-z_]+/.*;asm-generic/.*;asm/.*;sys/_types/.*;sys/fcntl\.h;bits/pthreadtypes\.h;stdlib\.h;signal\.h;bits/types/sigset_t\.h'
   - key: misc-throw-by-value-catch-by-reference.CheckThrowTemporaries
     value: 'true'
   # Headers should contain declarations only - enforce strict separation
