@@ -335,7 +335,7 @@ public:
      * @brief Convert to double.
      * @return Double-precision floating-point representation
      *
-     * Does not throw. A NaN, or a value that cannot be parsed as a double,
+     * Does not throw. A NaN, or a value beyond the range of a double,
      * yields 0.0. May lose precision for very large numbers or numbers with
      * many decimal places.
      */

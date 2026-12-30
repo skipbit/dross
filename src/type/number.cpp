@@ -4,6 +4,7 @@
 #include <cmath>
 #include <compare>
 #include <cstddef>
+#include <cstdlib>
 #include <exception>
 #include <limits>
 #include <memory>
@@ -43,22 +44,19 @@ struct parsed_number {
             return std::nullopt;
         }
 
-        std::string full_str = (is_negative ? "-" : "") + integer_part;
+        // An exponent takes the place of the decimal point, whose character
+        // depends on the locale.
+        std::string text = (is_negative ? "-" : "") + integer_part;
         if (fractional_part) {
-            full_str += "." + *fractional_part;
+            text += *fractional_part + "e-" + std::to_string(fractional_part->size());
         }
 
-        try {
-            size_t processed = 0;
-            const double value = std::stod(full_str, &processed);
-            if (processed != full_str.length()) {
-                return std::nullopt;
-            }
-            return value;
-        } catch (const std::exception&) {
-            // Invalid conversion
+        char* end = nullptr;
+        const double value = std::strtod(text.c_str(), &end);
+        if ((end != text.c_str() + text.size()) || std::isinf(value)) {
             return std::nullopt;
         }
+        return value;
     }
 
     /**

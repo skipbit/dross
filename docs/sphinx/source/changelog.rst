@@ -59,6 +59,17 @@ Changed
   exception out of a run loop says "a task or a callback let an exception
   out"
 
+Fixed
+~~~~~
+
+- Converting a ``number`` with a fraction to ``double`` or ``int`` gives
+  the same result in every locale. Where the decimal point is a comma, it
+  used to give 0
+
+- Converting a ``number`` closer to zero than the smallest normal
+  ``double``, such as ``5e-324``, gives the nearest ``double``. It used to
+  give 0
+
 0.3.1 - 2026-12-21
 ------------------
 
