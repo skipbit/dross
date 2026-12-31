@@ -1,10 +1,10 @@
 #include "notification/wire.h"
 
+#include "dross/format/cbor.h"
 #include "dross/type/array.h"
 #include "dross/type/data.h"
 #include "dross/type/error.h"
 #include "dross/type/value_traits.h"
-#include "format/cbor.h"
 
 #include <cstddef>
 #include <cstdint>

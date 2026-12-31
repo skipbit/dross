@@ -1468,3 +1468,16 @@ TEST(number_test, unified_parsing_arithmetic_consistency)
     EXPECT_EQ(static_cast<int>(prod), 50);
     EXPECT_EQ(static_cast<int>(quot), 2);
 }
+
+TEST(number_to_double_test, a_subnormal_is_kept)
+{
+    EXPECT_EQ(static_cast<double>(dross::number{ "5e-324" }), 5e-324);
+    EXPECT_EQ(static_cast<double>(dross::number{ "-1e-310" }), -1e-310);
+}
+
+TEST(number_to_double_test, what_no_double_is_near_is_zero)
+{
+    EXPECT_EQ(static_cast<double>(dross::number{ "1e309" }), 0.0);
+    EXPECT_EQ(static_cast<double>(dross::number{ "-1e309" }), 0.0);
+    EXPECT_EQ(static_cast<double>(dross::number{ "1e-400" }), 0.0);
+}

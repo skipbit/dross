@@ -8,6 +8,7 @@
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
+#include "format/utf8.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -30,69 +31,6 @@ namespace {
 
 // How deep tables and arrays nest at most, the document's own table being 1.
 constexpr int kMaximumDepth = 128;
-
-// The length of a UTF-8 sequence, and the range its second byte is in; each
-// byte after the second is in 0x80 to 0xBF.
-struct utf8_sequence {
-    size_t length;
-    unsigned char low = 0x80;
-    unsigned char high = 0xBF;
-};
-
-// The sequence a lead byte starts, as Unicode Table 3-7 defines it, or none.
-std::optional<utf8_sequence> sequence_led_by(const unsigned char lead)
-{
-    if (lead <= 0x7F) {
-        return utf8_sequence{ .length = 1 };
-    }
-    if ((lead >= 0xC2) && (lead <= 0xDF)) {
-        return utf8_sequence{ .length = 2 };
-    }
-    if (lead == 0xE0) {
-        return utf8_sequence{ .length = 3, .low = 0xA0 };
-    }
-    if (lead == 0xED) {
-        return utf8_sequence{ .length = 3, .high = 0x9F };
-    }
-    if ((lead >= 0xE1) && (lead <= 0xEF)) {
-        return utf8_sequence{ .length = 3 };
-    }
-    if (lead == 0xF0) {
-        return utf8_sequence{ .length = 4, .low = 0x90 };
-    }
-    if (lead == 0xF4) {
-        return utf8_sequence{ .length = 4, .high = 0x8F };
-    }
-    if ((lead >= 0xF1) && (lead <= 0xF3)) {
-        return utf8_sequence{ .length = 4 };
-    }
-    return std::nullopt;
-}
-
-// Well-formed UTF-8 as defined by Unicode Table 3-7: no overlong forms,
-// no surrogates, nothing beyond U+10FFFF.
-bool is_valid_utf8(const std::string& text)
-{
-    size_t i = 0;
-    while (i < text.size()) {
-        const auto sequence = sequence_led_by(static_cast<unsigned char>(text[i]));
-        if (! sequence || ((text.size() - i) < sequence->length)) {
-            return false;
-        }
-        unsigned char low = sequence->low;
-        unsigned char high = sequence->high;
-        for (size_t k = 1; k < sequence->length; ++k) {
-            const auto byte = static_cast<unsigned char>(text[i + k]);
-            if ((byte < low) || (byte > high)) {
-                return false;
-            }
-            low = 0x80;
-            high = 0xBF;
-        }
-        i += sequence->length;
-    }
-    return true;
-}
 
 // TOML allows no control character other than tab in strings and comments.
 bool is_forbidden_control(char c)

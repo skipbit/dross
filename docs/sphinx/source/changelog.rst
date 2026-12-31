@@ -12,6 +12,12 @@ Unreleased
 Added
 ~~~~~
 
+- ``dross::cbor``, which writes a ``value`` as CBOR (RFC 8949) and reads it
+  back, in ``dross/format/cbor.h``. ``cbor::serialize()`` and
+  ``cbor::deserialize<T>()`` also take any type with ``value_traits``. The
+  bytes can be exchanged with other CBOR libraries. Infinity, map keys that
+  are not strings and tags such as that of a UUID are not read yet
+
 - ``io_source``, which watches a file descriptor, such as a socket or a
   pipe, on a run loop. ``io_source::watch()`` takes the descriptor, whether
   to wait until it can be read, written or either, and a callback the loop
@@ -49,15 +55,39 @@ Changed
   ``ipc::grpc_address``. Use the same version of dross on both sides: an
   earlier one ends the connection when a message over 64 KiB comes
 
+- A notification is not sent to other processes when it holds a string or
+  a dictionary key that is not valid UTF-8, and one on a topic whose name
+  is not valid UTF-8 never is. ``notification::unsent()`` tells of the
+  former. Send bytes that are not text as ``data``
+
+- A notification carries a floating-point number as a half, single or
+  double precision float where that loses no digit, and as a decimal
+  fraction otherwise. Every one used to be a decimal fraction
+
 - A notification is not sent to other processes when its floating-point
-  numbers, written out without exponents, have more than 16777216 zeros in
-  all at the end of whole numbers and at the start of fractions. A few
-  bytes stand for thousands of such zeros, so a listener could be made to
-  use far more memory than the message takes
+  numbers that no double holds, written out without exponents, have more
+  than 16777216 zeros in all at the end of whole numbers and at the start
+  of fractions. A few bytes stand for thousands of such zeros, so a
+  listener could be made to use far more memory than the message takes
 
 - The line written to standard error when a task or a callback lets an
   exception out of a run loop says "a task or a callback let an exception
   out"
+
+Fixed
+~~~~~
+
+- A timestamp with tens of thousands of digits after the seconds can be
+  read, by ``timestamp::from_string()``, ``toml::deserialize()`` and in a
+  notification from another process. It used to stop the program
+
+- Converting a ``number`` with a fraction to ``double`` or ``int`` gives
+  the same result in every locale. Where the decimal point is a comma, it
+  used to give 0
+
+- Converting a ``number`` closer to zero than the smallest normal
+  ``double``, such as ``5e-324``, gives the nearest ``double``. It used to
+  give 0
 
 0.3.1 - 2026-12-21
 ------------------

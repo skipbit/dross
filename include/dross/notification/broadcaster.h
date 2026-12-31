@@ -145,9 +145,13 @@ struct notify_options final {
  *   decimal point, is not sent to other processes, while listeners in this
  *   process still get it. dross::notification::unsent() on what notify()
  *   returned tells why
- * - So is one whose floating-point numbers, written out without exponents,
- *   have more than 16777216 zeros in all at the end of whole numbers and at
- *   the start of fractions, as about 56 thousand times 1e300 has
+ * - So is one whose floating-point numbers that no double holds, written
+ *   out without exponents, have more than 16777216 zeros in all at the end
+ *   of whole numbers and at the start of fractions, as about 42 thousand
+ *   times 1e400 has
+ * - So is one that holds a string or a dictionary key that is not valid
+ *   UTF-8. Bytes that are not text are sent as dross::data
+ * - A topic whose name is not valid UTF-8 never reaches another process
  * - For what is too large to send, or holds up the notifications after it,
  *   put the bytes in a dross::ipc::shared_memory and notify its name. The
  *   place has to reach only processes of the same machine and user

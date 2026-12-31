@@ -727,6 +727,21 @@ TEST(timestamp_test, from_string_rejects_what_it_cannot_represent)
     }
 }
 
+TEST(timestamp_test, from_string_reads_a_fraction_of_any_length)
+{
+    const auto ts = dross::timestamp::from_string("2024-01-21T15:30:00.123456789" + std::string(1'000'000, '7') + "+09:00");
+    ASSERT_TRUE(ts.has_value());
+    EXPECT_EQ(ts->format(dross::timestamp::format_type::rfc3339), "2024-01-21T15:30:00.123456789+09:00");
+    EXPECT_FALSE(dross::timestamp::from_string("2024-01-21T15:30:00." + std::string(1'000'000, '7') + "x").has_value());
+}
+
+TEST(timestamp_test, from_string_rejects_what_is_near_a_form_it_reads)
+{
+    for (const char* text : { "", "2024-01-21T", "2024-01-21T15:30", "2024-01-21T15:30:00.", "2024-01-21T15:30:00.Z", "2024-01-21Z", "2024-01-21t15:30:00Z", "2024-01-21T15:30:00z", "2024-01-21T15:30:00+9:00", "2024-01-21T15:30:00+0900", "2024-01-21T15:30:00 09:00", "2024-01-21T15:30:00Z ", " 2024-01-21", "+024-01-21", "2024-1-21" }) {
+        EXPECT_FALSE(dross::timestamp::from_string(text).has_value()) << text;
+    }
+}
+
 TEST(timestamp_test, from_string_keeps_every_offset_rfc3339_allows)
 {
     for (const char* s : { "2024-01-21T15:30:00+14:30", "2024-01-21T15:30:00-13:00", "2024-01-21T15:30:00+23:59" }) {

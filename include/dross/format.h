@@ -4,7 +4,7 @@
  *
  * This header provides access to all format parsing and serialization
  * functionality in the dross library. It includes support for various
- * structured data formats like TOML, with JSON and YAML planned for
+ * structured data formats like TOML and CBOR, with JSON and YAML planned for
  * future releases.
  *
  * Usage:
@@ -23,10 +23,14 @@
  * dross::dictionary config;
  * config["key"] = dross::value(dross::string{"value"});
  * auto serialized = dross::toml::serialize(config);
+ *
+ * // The same dictionary as CBOR
+ * auto packed = dross::cbor::serialize(config);
  * @endcode
  *
  * Supported formats:
  * - TOML: Type-safe parsing with dictionary API (dross::toml)
+ * - CBOR: Binary format for every kind of dross::value (dross::cbor)
  * - JSON: Planned for future release (dross::json)
  * - YAML: Planned for future release (dross::yaml)
  *
@@ -43,6 +47,7 @@
 
 #pragma once
 
+#include <dross/format/cbor.h>
 #include <dross/format/toml.h>
 
 /**
@@ -54,6 +59,7 @@
  *
  * Available formats:
  * - dross::toml: TOML v1.0.0 with dictionary root type
+ * - dross::cbor: CBOR (RFC 8949) with value root type (any type allowed)
  *
  * Planned formats:
  * - dross::json: JSON with value root type (any type allowed)

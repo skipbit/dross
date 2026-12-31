@@ -1,4 +1,4 @@
-#include "format/cbor.h"
+#include "dross/format/cbor.h"
 
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
@@ -8,6 +8,8 @@
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
+#include "dross/type/value.h"
+#include "format/utf8.h"
 
 #include <algorithm>
 #include <bit>
@@ -46,17 +48,26 @@ constexpr std::uint64_t kEpochTimeTag = 1;
 constexpr std::uint64_t kPositiveBignumTag = 2;
 constexpr std::uint64_t kNegativeBignumTag = 3;
 constexpr std::uint64_t kDecimalFractionTag = 4;
+// RFC 8746: an array of 8-bit unsigned integers, as a byte string.
+constexpr std::uint64_t kUint8ArrayTag = 64;
+// A map that was a JavaScript Map rather than an object.
+constexpr std::uint64_t kMapTag = 259;
+// Says that the item is CBOR, and changes nothing about it.
+constexpr std::uint64_t kSelfDescribedTag = 55799;
 
 constexpr std::uint8_t kFalse = 0xf4;
 constexpr std::uint8_t kTrue = 0xf5;
 constexpr std::uint8_t kNull = 0xf6;
 constexpr std::uint8_t kHalfFloat = 0xf9;
+constexpr std::uint8_t kSingleFloat = 0xfa;
+constexpr std::uint8_t kDoubleFloat = 0xfb;
+constexpr std::uint8_t kBreak = 0xff;
 
 // What the reader takes at most.
 constexpr int kMaximumDepth = 128;
 constexpr std::size_t kMaximumDigits = 4096;
 // 256^1701 is below 10^4097, so no more bytes are needed for 4096 digits.
-constexpr std::uint64_t kMaximumBignumBytes = 1701;
+constexpr std::size_t kMaximumBignumBytes = 1701;
 constexpr std::size_t kMaximumAddedZeros = std::size_t{ 16 } * 1024 * 1024;
 
 // Big integers are converted between bytes and decimal nine digits at a time.
@@ -159,6 +170,35 @@ std::vector<std::uint8_t> decimal_to_bytes(const std::string& digits)
     return result;
 }
 
+// The bits of the half-precision float equal to amount, when there is one.
+std::optional<std::uint16_t> double_to_half(const double amount)
+{
+    // amount = scaled * 2^unit, where a half holds 11 bits of scaled and no
+    // unit below 2^-24.
+    int exponent = 0;
+    std::frexp(amount, &exponent);
+    const int unit = std::max(exponent - 11, -24);
+    const double scaled = std::ldexp(std::abs(amount), -unit);
+    if ((exponent > 16) || (scaled != std::floor(scaled))) {
+        return std::nullopt;
+    }
+    const auto fraction = static_cast<unsigned int>(scaled);
+    const unsigned int sign = std::signbit(amount) ? 0x8000U : 0U;
+    // Below 1024 it is a subnormal half, or zero, with no exponent.
+    const unsigned int magnitude = (fraction < 1024U) ? fraction : ((static_cast<unsigned int>(unit + 25) << 10U) | (fraction - 1024U));
+    return static_cast<std::uint16_t>(sign | magnitude);
+}
+
+// The single-precision float equal to amount, when there is one.
+std::optional<float> double_to_single(const double amount)
+{
+    if (std::abs(amount) > static_cast<double>(std::numeric_limits<float>::max())) {
+        return std::nullopt;
+    }
+    const auto single = static_cast<float>(amount);
+    return (static_cast<double>(single) == amount) ? std::optional{ single } : std::nullopt;
+}
+
 class writer final {
 public:
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
@@ -184,6 +224,9 @@ public:
         }
         head(major_type::map, entries->size());
         for (const auto& [key, entry] : *entries) {
+            if (! is_valid_utf8(key)) {
+                return refuse("a map key is not valid UTF-8");
+            }
             write_text(key);
             const auto written = write(entry, depth + 1);
             if (! written) {
@@ -214,7 +257,11 @@ private:
         } else if (const auto* amount = input.get_if<number>()) {
             return write_number(*amount);
         } else if (const auto* text = input.get_if<string>()) {
-            write_text(static_cast<std::string>(*text));
+            const auto characters = static_cast<std::string>(*text);
+            if (! is_valid_utf8(characters)) {
+                return refuse("a string is not valid UTF-8");
+            }
+            write_text(characters);
         } else if (const auto* bytes = input.get_if<data>()) {
             head(major_type::byte_string, bytes->size());
             if (const auto start = bytes->bytes()) {
@@ -249,8 +296,14 @@ private:
             _bytes.push_back(initial | 27U);
             length = 8;
         }
+        append(argument, length);
+    }
+
+    // The low length bytes of bits, most significant first.
+    void append(const std::uint64_t bits, const unsigned length)
+    {
         for (unsigned byte = length; byte > 0; --byte) {
-            _bytes.push_back(static_cast<std::uint8_t>(argument >> ((byte - 1U) * 8U)));
+            _bytes.push_back(static_cast<std::uint8_t>(bits >> ((byte - 1U) * 8U)));
         }
     }
 
@@ -277,27 +330,35 @@ private:
         _bytes.insert(_bytes.end(), bytes.begin(), bytes.end());
     }
 
-    std::expected<void, error> write_number(const number& amount)
+    // Writes amount as the shortest of a half, single and double precision
+    // float that holds the double nearest to it and that the reader makes
+    // amount from. Returns false, having written nothing, when none does.
+    bool write_float(const number& amount)
     {
-        if (amount.is_nan()) {
-            _bytes.insert(_bytes.end(), { kHalfFloat, 0x7e, 0x00 });
-            return {};
+        const auto nearest = static_cast<double>(amount);
+        if (number{ nearest } != amount) {
+            return false;
         }
-        // The text is an optional minus sign and digits, with a decimal point
-        // when there is a fraction; it has no exponent.
-        std::string text = static_cast<std::string>(amount);
-        const bool negative = text.starts_with('-');
-        if (negative) {
-            text.erase(0, 1);
+        if (const auto half = double_to_half(nearest)) {
+            _bytes.push_back(kHalfFloat);
+            append(*half, 2);
+            return true;
         }
-        if (! amount.is_floating_point()) {
-            if (text.size() > kMaximumDigits) {
-                return refuse(too_many_digits_message("a number"));
-            }
-            write_integer(negative, std::move(text));
-            return {};
+        // The reader takes a single as the shortest text for a float, which
+        // can stand for another double.
+        if (const auto single = double_to_single(nearest); single && (number{ *single } == amount)) {
+            _bytes.push_back(kSingleFloat);
+            append(std::bit_cast<std::uint32_t>(*single), 4);
+            return true;
         }
-        // A decimal fraction: [exponent, mantissa], the value mantissa * 10^exponent.
+        _bytes.push_back(kDoubleFloat);
+        append(std::bit_cast<std::uint64_t>(nearest), 8);
+        return true;
+    }
+
+    // A decimal fraction: [exponent, mantissa], the value mantissa * 10^exponent.
+    std::expected<void, error> write_decimal_fraction(const bool negative, std::string text)
+    {
         const auto point = text.find('.');
         std::size_t fraction_digits = 0;
         if (point != std::string::npos) {
@@ -327,6 +388,32 @@ private:
         return {};
     }
 
+    std::expected<void, error> write_number(const number& amount)
+    {
+        if (amount.is_nan()) {
+            _bytes.insert(_bytes.end(), { kHalfFloat, 0x7e, 0x00 });
+            return {};
+        }
+        if (amount.is_floating_point() && write_float(amount)) {
+            return {};
+        }
+        // The text is an optional minus sign and digits, with a decimal point
+        // when there is a fraction; it has no exponent.
+        std::string text = static_cast<std::string>(amount);
+        const bool negative = text.starts_with('-');
+        if (negative) {
+            text.erase(0, 1);
+        }
+        if (! amount.is_floating_point()) {
+            if (text.size() > kMaximumDigits) {
+                return refuse(too_many_digits_message("a number"));
+            }
+            write_integer(negative, std::move(text));
+            return {};
+        }
+        return write_decimal_fraction(negative, std::move(text));
+    }
+
     std::vector<std::uint8_t> _bytes;
     added_zeros _zeros;
 };
@@ -349,12 +436,12 @@ std::string increment(std::string digits)
 }
 
 // The decimal digits of a big-endian unsigned integer.
-std::string bytes_to_decimal(const std::uint8_t* bytes, const std::size_t size)
+std::string bytes_to_decimal(const std::span<const std::uint8_t> bytes)
 {
     // Nine decimal digits at a time, least significant first.
     std::vector<std::uint32_t> limbs;
-    for (std::size_t i = 0; i < size; ++i) {
-        std::uint64_t carry = bytes[i];
+    for (const std::uint8_t byte : bytes) {
+        std::uint64_t carry = byte;
         for (auto& limb : limbs) {
             const std::uint64_t current = (static_cast<std::uint64_t>(limb) * 256) + carry;
             limb = static_cast<std::uint32_t>(current % kLimbBase);
@@ -415,6 +502,8 @@ private:
         major_type type;
         std::uint8_t additional;
         std::uint64_t argument;
+        // A string, array or map that goes on until a break.
+        bool indefinite;
     };
 
     [[nodiscard]] std::unexpected<error> fail(const std::string& message) const
@@ -434,13 +523,17 @@ private:
             return fail("the input ends inside a data item");
         }
         const std::uint8_t initial = _bytes[_position++];
-        item_head head{ static_cast<major_type>(initial >> 5U), static_cast<std::uint8_t>(initial & 0x1FU), 0 };
+        item_head head{ static_cast<major_type>(initial >> 5U), static_cast<std::uint8_t>(initial & 0x1FU), 0, false };
         if (head.additional < 24) {
             head.argument = head.additional;
             return head;
         }
-        if (head.additional == 31) {
-            return fail("an indefinite length is not read");
+        if (initial == kBreak) {
+            return fail("a break ends nothing");
+        }
+        if ((head.additional == 31) && (head.type >= major_type::byte_string) && (head.type <= major_type::map)) {
+            head.indefinite = true;
+            return head;
         }
         if (head.additional > 27) {
             return fail("the additional information is reserved");
@@ -455,31 +548,113 @@ private:
         return head;
     }
 
-    // The bytes of a string of the given length, which the input must hold.
-    std::expected<const std::uint8_t*, error> take(const std::uint64_t length)
+    // Whether a break comes next, which is then read.
+    bool take_break()
     {
-        if (length > remaining()) {
-            return fail("a length goes past the end of the input");
+        if ((remaining() == 0) || (_bytes[_position] != kBreak)) {
+            return false;
         }
-        const std::uint8_t* start = _bytes.data() + _position;
-        _position += static_cast<std::size_t>(length);
-        return start;
+        ++_position;
+        return true;
     }
 
-    // The text string of a head, whose length the input must hold.
-    std::expected<std::string, error> take_text(const item_head& head)
+    // Whether an array or map that has given count items goes on.
+    bool goes_on(const item_head& head, const std::uint64_t count)
     {
-        const auto start = take(head.argument);
-        if (! start) {
-            return std::unexpected(start.error());
+        return head.indefinite ? ! take_break() : (count < head.argument);
+    }
+
+    // The bytes of a string of definite length, which the input must hold.
+    std::expected<std::span<const std::uint8_t>, error> take_chunk(const item_head& head)
+    {
+        if (head.argument > remaining()) {
+            return fail("a length goes past the end of the input");
         }
-        return std::string(reinterpret_cast<const char*>(*start), static_cast<std::size_t>(head.argument));
+        const auto chunk = _bytes.subspan(_position, static_cast<std::size_t>(head.argument));
+        _position += chunk.size();
+        if ((head.type == major_type::text_string) && ! is_valid_utf8(as_text(chunk))) {
+            return fail("a text string is not valid UTF-8");
+        }
+        return chunk;
+    }
+
+    // The bytes of the string of a head, which lie in the input, or in joined
+    // for a string of indefinite length.
+    std::expected<std::span<const std::uint8_t>, error> take_string(const item_head& head, std::vector<std::uint8_t>& joined)
+    {
+        if (! head.indefinite) {
+            return take_chunk(head);
+        }
+        const std::size_t start = _start;
+        joined.clear();
+        while (! take_break()) {
+            const auto chunk_head = read_head();
+            if (! chunk_head) {
+                return std::unexpected(chunk_head.error());
+            }
+            if ((chunk_head->type != head.type) || chunk_head->indefinite) {
+                return fail("a string of indefinite length holds something else than strings of its kind");
+            }
+            const auto chunk = take_chunk(*chunk_head);
+            if (! chunk) {
+                return chunk;
+            }
+            joined.insert(joined.end(), chunk->begin(), chunk->end());
+        }
+        _start = start;
+        return std::span<const std::uint8_t>{ joined };
+    }
+
+    // The bytes of the string that comes next, refused with message when the
+    // item is not of type.
+    std::expected<std::span<const std::uint8_t>, error> take_string_of(const major_type type, const char* const message, std::vector<std::uint8_t>& joined)
+    {
+        const auto head = read_head();
+        if (! head) {
+            return std::unexpected(head.error());
+        }
+        if (head->type != type) {
+            return fail(message);
+        }
+        return take_string(*head, joined);
+    }
+
+    static std::string_view as_text(const std::span<const std::uint8_t> bytes)
+    {
+        return { reinterpret_cast<const char*>(bytes.data()), bytes.size() };
+    }
+
+    std::expected<value, error> read_byte_string(const item_head& head)
+    {
+        std::vector<std::uint8_t> joined;
+        const auto bytes = take_string(head, joined);
+        if (! bytes) {
+            return std::unexpected(bytes.error());
+        }
+        return data{ bytes->data(), bytes->size() };
+    }
+
+    // The head of the item that a value is made from, past the tags that
+    // change nothing about it.
+    std::expected<item_head, error> read_value_head()
+    {
+        auto head = read_head();
+        while (head && (head->type == major_type::tag) && (head->argument == kSelfDescribedTag)) {
+            head = read_head();
+        }
+        if (head && (head->type == major_type::tag) && (head->argument == kMapTag)) {
+            head = read_head();
+            if (head && (head->type != major_type::map)) {
+                return fail("tag 259 is not on a map");
+            }
+        }
+        return head;
     }
 
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     std::expected<value, error> read(const int depth)
     {
-        const auto head = read_head();
+        const auto head = read_value_head();
         if (! head) {
             return std::unexpected(head.error());
         }
@@ -490,24 +665,20 @@ private:
         case major_type::unsigned_integer:
         case major_type::negative_integer:
             return number{ integer_text(*head) };
-        case major_type::byte_string: {
-            const auto start = take(head->argument);
-            if (! start) {
-                return std::unexpected(start.error());
-            }
-            return data{ *start, static_cast<std::size_t>(head->argument) };
-        }
+        case major_type::byte_string:
+            return read_byte_string(*head);
         case major_type::text_string: {
-            auto text = take_text(*head);
+            std::vector<std::uint8_t> joined;
+            const auto text = take_string(*head, joined);
             if (! text) {
                 return std::unexpected(text.error());
             }
-            return string{ *text };
+            return string{ std::string{ as_text(*text) } };
         }
         case major_type::array:
-            return read_array(head->argument, depth);
+            return read_array(*head, depth);
         case major_type::map:
-            return read_map(head->argument, depth);
+            return read_map(*head, depth);
         case major_type::tag:
             return read_tag(head->argument);
         case major_type::simple:
@@ -517,15 +688,15 @@ private:
     }
 
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
-    std::expected<value, error> read_array(const std::uint64_t count, const int depth)
+    std::expected<value, error> read_array(const item_head& head, const int depth)
     {
         // Each item takes a byte at least, so a count beyond the bytes left
         // is refused before anything is made for it.
-        if (count > remaining()) {
+        if (head.argument > remaining()) {
             return fail("an array has more items than bytes left");
         }
         array items;
-        for (std::uint64_t i = 0; i < count; ++i) {
+        for (std::uint64_t i = 0; goes_on(head, i); ++i) {
             auto item = read(depth + 1);
             if (! item) {
                 return item;
@@ -536,25 +707,19 @@ private:
     }
 
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
-    std::expected<value, error> read_map(const std::uint64_t count, const int depth)
+    std::expected<value, error> read_map(const item_head& head, const int depth)
     {
-        if (count > (remaining() / 2)) {
+        if (head.argument > (remaining() / 2)) {
             return fail("a map has more entries than bytes left");
         }
         dictionary entries;
-        for (std::uint64_t i = 0; i < count; ++i) {
-            const auto key_head = read_head();
-            if (! key_head) {
-                return std::unexpected(key_head.error());
-            }
-            if (key_head->type != major_type::text_string) {
-                return fail("a map key is not a text string");
-            }
-            auto taken = take_text(*key_head);
+        for (std::uint64_t i = 0; goes_on(head, i); ++i) {
+            std::vector<std::uint8_t> joined;
+            const auto taken = take_string_of(major_type::text_string, "a map key is not a text string", joined);
             if (! taken) {
                 return std::unexpected(taken.error());
             }
-            const std::string key = std::move(*taken);
+            const std::string key{ as_text(*taken) };
             if (entries.contains(key)) {
                 return fail("a map key appears twice");
             }
@@ -575,6 +740,8 @@ private:
         case 21:
             return boolean{ true };
         case 22:
+        case 23:
+            // Null, and undefined, which dross::value does not tell from it.
             return value{};
         case 25:
         case 26:
@@ -662,6 +829,14 @@ private:
         }
         case kDecimalFractionTag:
             return read_decimal_fraction();
+        case kUint8ArrayTag: {
+            std::vector<std::uint8_t> joined;
+            const auto bytes = take_string_of(major_type::byte_string, "tag 64 is not on a byte string", joined);
+            if (! bytes) {
+                return std::unexpected(bytes.error());
+            }
+            return data{ bytes->data(), bytes->size() };
+        }
         default:
             return fail("tag " + std::to_string(tag) + " is not read");
         }
@@ -669,18 +844,12 @@ private:
 
     std::expected<value, error> read_date_time_string()
     {
-        const auto head = read_head();
-        if (! head) {
-            return std::unexpected(head.error());
-        }
-        if (head->type != major_type::text_string) {
-            return fail("a date and time is not a text string");
-        }
-        const auto text = take_text(*head);
+        std::vector<std::uint8_t> joined;
+        const auto text = take_string_of(major_type::text_string, "a date and time is not a text string", joined);
         if (! text) {
             return std::unexpected(text.error());
         }
-        const auto moment = timestamp::from_string(*text);
+        const auto moment = timestamp::from_string(std::string{ as_text(*text) });
         if (! moment) {
             return fail("a date and time string is not one a timestamp holds");
         }
@@ -764,21 +933,15 @@ private:
     // The digits of a bignum, with a minus sign when negative.
     std::expected<std::string, error> read_bignum(const bool negative)
     {
-        const auto head = read_head();
-        if (! head) {
-            return std::unexpected(head.error());
+        std::vector<std::uint8_t> joined;
+        const auto bytes = take_string_of(major_type::byte_string, "a bignum is not a byte string", joined);
+        if (! bytes) {
+            return std::unexpected(bytes.error());
         }
-        if (head->type != major_type::byte_string) {
-            return fail("a bignum is not a byte string");
-        }
-        if (head->argument > kMaximumBignumBytes) {
+        if (bytes->size() > kMaximumBignumBytes) {
             return fail(too_many_digits_message("a bignum"));
         }
-        const auto start = take(head->argument);
-        if (! start) {
-            return std::unexpected(start.error());
-        }
-        std::string digits = bytes_to_decimal(*start, static_cast<std::size_t>(head->argument));
+        std::string digits = bytes_to_decimal(*bytes);
         if (negative) {
             // A negative bignum holds -1 - n.
             digits = increment(std::move(digits));
@@ -795,16 +958,19 @@ private:
         if (! head) {
             return std::unexpected(head.error());
         }
-        if ((head->type != major_type::array) || (head->argument != 2)) {
+        if ((head->type != major_type::array) || (! head->indefinite && (head->argument != 2))) {
             return fail("a decimal fraction is not an array of two items");
         }
         const auto exponent_text = read_integer(false);
         if (! exponent_text) {
             return std::unexpected(exponent_text.error());
         }
-        auto mantissa = read_integer(true);
+        const auto mantissa = read_integer(true);
         if (! mantissa) {
             return std::unexpected(mantissa.error());
+        }
+        if (head->indefinite && ! take_break()) {
+            return fail("a decimal fraction is not an array of two items");
         }
         std::int64_t exponent = 0;
         const auto [end, code] = std::from_chars(exponent_text->data(), exponent_text->data() + exponent_text->size(), exponent);
@@ -812,13 +978,19 @@ private:
         if ((code != std::errc{}) || (end != exponent_text->data() + exponent_text->size()) || (exponent > limit) || (exponent < -limit)) {
             return fail(too_many_digits_message("a decimal fraction"));
         }
-        const bool negative = mantissa->starts_with('-');
-        const std::string digits = negative ? mantissa->substr(1) : *mantissa;
+        return decimal_fraction(*mantissa, exponent);
+    }
+
+    // The number mantissa * 10^exponent, for an exponent within
+    // kMaximumDigits either way.
+    std::expected<value, error> decimal_fraction(const std::string& mantissa, const std::int64_t exponent)
+    {
+        const bool negative = mantissa.starts_with('-');
+        const std::string digits = negative ? mantissa.substr(1) : mantissa;
         if (digits == "0") {
             return number{ "0.0" };
         }
-        // The text of mantissa * 10^exponent, with a decimal point so that the
-        // number is floating point.
+        // The text has a decimal point, so that the number is floating point.
         std::string text;
         if (exponent >= 0) {
             if ((digits.size() + static_cast<std::size_t>(exponent)) > kMaximumDigits) {

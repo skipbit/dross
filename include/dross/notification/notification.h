@@ -35,7 +35,7 @@ namespace dross {
  * Sending to other processes:
  * - unsent() tells why a notification did not go to the listeners in other
  *   processes: it is larger than the place carries, or its value cannot be
- *   turned into bytes. Listeners in this process still get it
+ *   turned into bytes, as a string that is not valid UTF-8. Listeners in this process still get it
  * @code
  * inline constexpr dross::topic<std::string> kReport{ "com.example.player.report" };
  *

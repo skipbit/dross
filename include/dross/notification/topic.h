@@ -34,6 +34,8 @@ namespace dross {
  * - A name is written in reverse domain name order, starting from a domain
  *   the writer controls, so that topics from different libraries do not
  *   share one
+ * - A name is valid UTF-8. One that is not still works within a process,
+ *   but never reaches another
  *
  * Types defined in an unnamed namespace:
  * - Such a type exists only in its own source file, and two of them in two

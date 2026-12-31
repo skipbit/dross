@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <clocale>
 #include <locale>
 #include <sstream>
 #include <string>
@@ -53,6 +54,39 @@ private:
     std::locale _previous;
 };
 
+// Makes a C locale with a decimal comma global for the test, when the
+// machine has one, and puts the old one back.
+class scoped_comma_locale final {
+public:
+    scoped_comma_locale()
+        : _previous{ std::setlocale(LC_NUMERIC, nullptr) }
+    {
+        for (const char* name : { "de_DE.UTF-8", "fr_FR.UTF-8", "en_DK.UTF-8" }) {
+            if (std::setlocale(LC_NUMERIC, name) != nullptr) {
+                break;
+            }
+        }
+    }
+
+    ~scoped_comma_locale()
+    {
+        EXPECT_NE(std::setlocale(LC_NUMERIC, _previous.c_str()), nullptr);
+    }
+
+    scoped_comma_locale(const scoped_comma_locale&) = delete;
+    scoped_comma_locale(scoped_comma_locale&&) = delete;
+    scoped_comma_locale& operator=(const scoped_comma_locale&) = delete;
+    scoped_comma_locale& operator=(scoped_comma_locale&&) = delete;
+
+    [[nodiscard]] static bool in_effect()
+    {
+        return std::string{ std::localeconv()->decimal_point } == ",";
+    }
+
+private:
+    std::string _previous;
+};
+
 }  // namespace
 
 TEST(locale_independence_test, the_grouping_locale_groups_a_stream_it_reaches)
@@ -72,6 +106,17 @@ TEST(locale_independence_test, number_is_written_without_the_global_locale)
 
     EXPECT_EQ(std::string(dross::number{ "1.5e3" }), "1500");
     EXPECT_EQ(std::string(dross::number{ "1.25e1" }), "12.5");
+}
+
+TEST(locale_independence_test, number_is_converted_without_the_global_locale)
+{
+    const scoped_comma_locale comma;
+    if (! scoped_comma_locale::in_effect()) {
+        GTEST_SKIP() << "no locale with a decimal comma is installed";
+    }
+
+    EXPECT_EQ(static_cast<double>(dross::number{ "-1.5" }), -1.5);
+    EXPECT_EQ(static_cast<int>(dross::number{ "2.75" }), 3);
 }
 
 TEST(locale_independence_test, timestamp_is_written_without_the_global_locale)

@@ -1,7 +1,7 @@
+#include "dross/format/cbor.h"
 #include "dross/type/array.h"
 #include "dross/type/data.h"
 #include "dross/type/value_traits.h"
-#include "format/cbor.h"
 #include "notification/wire.h"
 
 #include <gtest/gtest.h>
@@ -80,6 +80,17 @@ TEST(wire, a_notice_whose_value_nests_deeper_than_127_is_not_encoded)
     const auto refused = dross::wire::encode(dross::wire::notice{ "a", dross::array{ content } });
     ASSERT_FALSE(refused.has_value());
     EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
+}
+
+TEST(wire, a_name_or_text_that_is_not_utf_8_is_not_encoded)
+{
+    for (const dross::wire::message& which : { dross::wire::message{ dross::wire::subscribe{ "\xff" } },
+                                               dross::wire::message{ dross::wire::unsubscribe{ "\xff" } },
+                                               dross::wire::message{ dross::wire::notice{ "a", item("\xff") } } }) {
+        const auto refused = dross::wire::encode(which);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
+    }
 }
 
 TEST(wire, bytes_that_are_not_cbor_are_refused)

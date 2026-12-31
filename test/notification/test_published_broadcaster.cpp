@@ -310,6 +310,29 @@ TEST_F(published_broadcaster_test, a_text_over_64_kib_arrives_whole)
     EXPECT_EQ(peer.notices().back().content, dross::value{ text });
 }
 
+TEST_F(published_broadcaster_test, a_text_that_is_not_utf_8_tells_the_sender_and_reaches_listeners_here)
+{
+    auto news = dross::broadcaster::create(dross::ipc::unix_socket{ dross::path{ at("s") } });
+    ASSERT_TRUE(news.has_value());
+    remote peer{ at("s") };
+    ASSERT_TRUE(peer.ready());
+    peer.send(dross::wire::subscribe{ std::string{ kText.name() } });
+    peer.send(dross::wire::subscribe{ std::string{ kCount.name() } });
+    ASSERT_TRUE(notify_until_received(*news, peer, kCount, 1));
+
+    auto ears = dross::listener::create(*news);
+    std::string heard;
+    auto subscribed = ears.subscribe(kText, [&heard](const std::string& got) {
+        heard = got;
+    }, dross::delivery::direct());
+    ASSERT_TRUE(subscribed.has_value());
+    const auto reason = news->notify(kText, "\xff").unsent();
+    ASSERT_TRUE(reason.has_value());
+    EXPECT_TRUE(*reason == std::errc::operation_not_supported);
+    EXPECT_EQ(reason->detail(), "a string is not valid UTF-8");
+    EXPECT_EQ(heard, "\xff");
+}
+
 TEST_F(published_broadcaster_test, a_notification_too_large_tells_the_sender_and_reaches_listeners_here)
 {
     auto news = dross::broadcaster::create(dross::ipc::unix_socket{ dross::path{ at("s") } });
