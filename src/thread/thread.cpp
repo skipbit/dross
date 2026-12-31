@@ -47,7 +47,9 @@ public:
     static std::expected<std::shared_ptr<storage>, error> start_one_shot_thread(std::function<void()> body,
                                                                                 std::function<void()> after,
                                                                                 std::shared_ptr<const time_source> source);
-    static std::shared_ptr<storage> main_thread_storage();
+    // The main slot's pointer to the main thread's record, which is made
+    // first when the slot is empty.
+    static const std::shared_ptr<storage>* main_thread_storage();
     static std::shared_ptr<storage> current_thread_storage();
 
     // See thread_access.
@@ -97,8 +99,13 @@ private:
         current_holder& operator=(current_holder&& other) = delete;
     };
 
-    // Makes store what thread::current() returns on this thread.
-    static void install_for_this_thread(std::shared_ptr<storage> store);
+    // Puts this thread's current_holder in place. Called before a pointer is
+    // made to install, so that the pointer has an owner once made.
+    static void make_current_holder();
+
+    // Makes what record points to what thread::current() returns on this
+    // thread.
+    static void install_for_this_thread(const std::shared_ptr<storage>* record) noexcept;
 
     // What the above has installed for this thread, or nullptr before it
     // has and once the thread's teardown has begun. The main slot's own
@@ -190,21 +197,20 @@ thread::storage::current_holder::~current_holder()
     const auto* const installed = std::exchange(installed_for_this_thread(), nullptr);
     if (installed != nullptr) {
         (*installed)->finish();
-        if (installed != main_slot().peek()) {
-            delete installed;
-        }
+        main_slot().discard_unless_kept(installed);
     }
     teardown::torn_down<storage>() = true;
 }
 
-void thread::storage::install_for_this_thread(std::shared_ptr<storage> store)
+void thread::storage::make_current_holder()
 {
     thread_local const current_holder kHolder;
     std::ignore = kHolder;
+}
 
-    const auto* const kept = main_slot().peek();
-    const bool is_the_main_record = (kept != nullptr) && (*kept == store);
-    installed_for_this_thread() = is_the_main_record ? kept : new const std::shared_ptr<storage>{ std::move(store) };
+void thread::storage::install_for_this_thread(const std::shared_ptr<storage>* record) noexcept
+{
+    installed_for_this_thread() = record;
 }
 
 const std::shared_ptr<thread::storage>*& thread::storage::installed_for_this_thread() noexcept
@@ -301,7 +307,8 @@ void thread::storage::run_on_new_thread(const std::shared_ptr<storage>& self, co
     // Installed before anything else, so a call to thread::current() from
     // inside body or the loop returns this exact storage rather than
     // adopting a fresh one.
-    install_for_this_thread(self);
+    make_current_holder();
+    install_for_this_thread(new const std::shared_ptr<storage>{ self });
     self->set_native_id(native::thread_id());
     runloop loop = runloop::current();
     self->_loop = loop;
@@ -358,7 +365,7 @@ std::shared_ptr<thread::storage> thread::storage::make_adopted()
     return self;
 }
 
-std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
+const std::shared_ptr<thread::storage>* thread::storage::main_thread_storage()
 {
     // Built lazily, on whichever thread asks thread::main() or
     // thread::current() first. Which thread that is no longer decides whose
@@ -367,7 +374,7 @@ std::shared_ptr<thread::storage> thread::storage::main_thread_storage()
     // former possibly empty (see native_id()'s doc comment), the latter
     // never.
     if (const auto* const kept = main_slot().peek()) {
-        return *kept;
+        return kept;
     }
 
     auto self = std::make_shared<storage>();
@@ -439,17 +446,19 @@ std::shared_ptr<thread::storage> thread::storage::current_thread_storage()
         return *installed;
     }
 
-    std::shared_ptr<storage> self;
     if (on_main_thread()) {
-        self = main_thread_storage();
+        const auto* const kept = main_thread_storage();
         // Fills in what main_thread_storage() could not, on a platform
         // where the id can only be read from the main thread itself.
-        self->ensure_native_id_known();
-    } else {
-        self = make_adopted();
+        (*kept)->ensure_native_id_known();
+        make_current_holder();
+        install_for_this_thread(kept);
+        return *kept;
     }
 
-    install_for_this_thread(self);
+    auto self = make_adopted();
+    make_current_holder();
+    install_for_this_thread(new const std::shared_ptr<storage>{ self });
     return self;
 }
 
@@ -676,7 +685,7 @@ thread thread::main()
         return current();
     }
 
-    return thread{ storage::main_thread_storage() };
+    return thread{ *storage::main_thread_storage() };
 }
 
 thread thread::current()

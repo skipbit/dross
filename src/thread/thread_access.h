@@ -10,7 +10,7 @@
 #include <optional>
 
 // Ways to start a thread that the public interface does not offer. Used by
-// the library's create() and its own tests.
+// the library's create(), its own tests and what follows a fork().
 namespace dross {
 
 class thread_access final {

@@ -41,14 +41,24 @@ public:
     }
 
     // Keeps made if the slot is empty, and returns what the slot holds.
-    const std::shared_ptr<Storage>& keep(std::shared_ptr<Storage> made)
+    pointer keep(std::shared_ptr<Storage> made)
     {
         auto offered = std::make_unique<const std::shared_ptr<Storage>>(std::move(made));
         pointer kept = nullptr;
         if (_kept.compare_exchange_strong(kept, offered.get(), std::memory_order_acq_rel, std::memory_order_acquire)) {
             kept = offered.release();
         }
-        return *kept;
+        return kept;
+    }
+
+    // Deletes mine, unless it is the pointer the slot holds. In the child of a
+    // fork() the slot takes over the pointer the forking thread made, so that
+    // one stays.
+    void discard_unless_kept(pointer mine) const noexcept
+    {
+        if (mine != peek()) {
+            delete mine;
+        }
     }
 
     // Puts other in the slot, or empties it. What it held is left as it is.

@@ -12,8 +12,8 @@
 #include <optional>
 
 // Ways to make, refer to and inspect a queue that the public interface does
-// not offer. Used by the library's create(), its own tests and the
-// notification layer.
+// not offer. Used by the library's create(), its own tests, the notification
+// layer and what follows a fork().
 namespace dross {
 
 class operation_queue_access final {

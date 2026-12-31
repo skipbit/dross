@@ -11,7 +11,8 @@
 #include <memory>
 
 // Ways to make and inspect a run loop that the public interface does not
-// offer. Used by the library's own tests and by the notification layer.
+// offer. Used by the library's own tests, by the notification layer and by
+// what follows a fork().
 namespace dross {
 
 // Keeps a declaration in the library's exported symbol table although it

@@ -57,8 +57,8 @@ std::uint64_t next_queue_number() noexcept
 }
 
 // The queue whose worker the calling thread is, set as the worker starts.
-// It expires with the queue's last handle.
-operation_queue_access::weak_queue& this_workers_queue()
+// It expires with the queue's last handle. Read it with this_workers_queue().
+operation_queue_access::weak_queue& this_workers_queue_place()
 {
     thread_local operation_queue_access::weak_queue queue;
     return queue;
@@ -66,11 +66,31 @@ operation_queue_access::weak_queue& this_workers_queue()
 
 // Where the calling thread's callbacks go when it is a worker, set as the
 // worker starts and cleared as it leaves. Unlike this_workers_queue(), it
-// stays good after the queue's last handle has gone.
-std::function<void(std::function<void()>)>& this_workers_callback_sink()
+// stays good after the queue's last handle has gone. Read it with
+// this_workers_callback_sink().
+std::function<void(std::function<void()>)>& this_workers_callback_sink_place()
 {
     thread_local std::function<void(std::function<void()>)> sink;
     return sink;
+}
+
+// What the two places above hold, or nothing on the main thread. A worker that
+// forks is the main thread of the child and no worker there, while what it set
+// stays in them.
+operation_queue_access::weak_queue this_workers_queue()
+{
+    if (on_main_thread()) {
+        return {};
+    }
+    return this_workers_queue_place();
+}
+
+std::function<void(std::function<void()>)> this_workers_callback_sink()
+{
+    if (on_main_thread()) {
+        return {};
+    }
+    return this_workers_callback_sink_place();
 }
 
 // What runs a queue's tasks shares with the queue's handles: the tasks
@@ -640,15 +660,15 @@ private:
     // leaves.
     void serve(std::uint64_t id, const operation_queue_access::weak_queue& queue)
     {
-        this_workers_queue() = queue;
-        this_workers_callback_sink() = callback_sink_of(self());
+        this_workers_queue_place() = queue;
+        this_workers_callback_sink_place() = callback_sink_of(self());
         runloop loop = runloop::current();
         for (;;) {
             const std::size_t ran = loop.run_for(_idle);
             if (leave(id, ran, loop)) {
                 // Cleared here rather than as the thread's storage is torn
                 // down, so the queue is never released from there.
-                this_workers_callback_sink() = nullptr;
+                this_workers_callback_sink_place() = nullptr;
                 return;
             }
         }
@@ -983,7 +1003,7 @@ operation_queue operation_queue::main()
     if (const auto* const kept = storage::main_slot().peek()) {
         return operation_queue{ *kept };
     }
-    return operation_queue{ storage::main_slot().keep(storage::make_on(runloop::main(), time_source::steady())) };
+    return operation_queue{ *storage::main_slot().keep(storage::make_on(runloop::main(), time_source::steady())) };
 }
 
 std::optional<operation_queue> operation_queue::current()
@@ -1091,9 +1111,6 @@ void operation_queue_access::forget_main() noexcept
 
 std::function<void(std::function<void()>)> operation_queue_access::this_workers_callback_sink()
 {
-    if (on_main_thread()) {
-        return {};
-    }
     return dross::this_workers_callback_sink();
 }
 

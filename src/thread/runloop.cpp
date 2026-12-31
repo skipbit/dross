@@ -29,7 +29,6 @@
 #include <optional>
 #include <ostream>
 #include <system_error>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -112,10 +111,15 @@ time_source::time_point runloop::storage::now() const
 
 std::shared_ptr<runloop::storage> runloop::storage::main_loop()
 {
+    return *kept_main_loop();
+}
+
+const std::shared_ptr<runloop::storage>* runloop::storage::kept_main_loop()
+{
     // Built on first use rather than at load time, so a program that links
     // this library without touching a run loop allocates nothing.
     if (const auto* const kept = main_slot().peek()) {
-        return *kept;
+        return kept;
     }
     return main_slot().keep(std::make_shared<storage>());
 }
@@ -136,8 +140,7 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
         holder()
         {
             if (on_main_thread()) {
-                std::ignore = main_loop();
-                loop = main_slot().peek();
+                loop = kept_main_loop();
             } else {
                 loop = new const std::shared_ptr<storage>{ std::make_shared<storage>() };
             }
@@ -148,9 +151,8 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
         holder& operator=(const holder& other) = delete;
         holder& operator=(holder&& other) = delete;
 
-        // The main slot's own pointer on the main thread. A thread that
-        // forks becomes the main one of the child, whose slot then takes
-        // over the pointer this thread made.
+        // The main slot's own pointer on the main thread; on another, one
+        // this thread made.
         const std::shared_ptr<storage>* loop{ nullptr };
 
         ~holder()
@@ -164,9 +166,7 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
             // mid-destruction.
             teardown::torn_down<storage>() = true;
             (*loop)->finish();
-            if (loop != main_slot().peek()) {
-                delete loop;
-            }
+            main_slot().discard_unless_kept(loop);
         }
     };
 

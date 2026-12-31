@@ -15,7 +15,7 @@ namespace dross::native {
 #define DROSS_NATIVE_HIDDEN
 #endif
 
-// The four places this library asks the operating system about a thread.
+// What this library asks the operating system about a thread.
 // Every platform difference in the thread module lives in native_linux.cpp
 // and native_macos.cpp, which the build picks for the platform.
 

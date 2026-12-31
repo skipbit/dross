@@ -136,6 +136,10 @@ private:
 
     static main_thread_slot<storage>& main_slot() noexcept;
 
+    // The main slot's pointer to the main thread's loop, which is made first
+    // when the slot is empty.
+    static const std::shared_ptr<storage>* kept_main_loop();
+
     // The loop whose lock this thread's hold_for_fork() has taken.
     static storage*& held_for_fork() noexcept;
 
