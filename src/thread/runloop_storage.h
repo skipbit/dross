@@ -58,8 +58,8 @@ public:
     static void become_main() noexcept;
 
     // Holds the lock of the loop the child of a fork() made now goes on
-    // with, if there is one, and lets it go afterwards, in the parent and in
-    // the child.
+    // with, if there is one, and that of making the main one, and lets them
+    // go afterwards, in the parent and in the child.
     static void hold_for_fork();
     static void release_after_fork() noexcept;
 
@@ -139,6 +139,9 @@ private:
     // The main slot's pointer to the main thread's loop, which is made first
     // when the slot is empty.
     static const std::shared_ptr<storage>* kept_main_loop();
+
+    // Held while the main thread's loop is made and kept.
+    static std::mutex& main_making_mutex();
 
     // The loop whose lock this thread's hold_for_fork() has taken.
     static storage*& held_for_fork() noexcept;

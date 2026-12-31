@@ -68,6 +68,8 @@ class timer;
  *   there whatever the parent's other threads were doing. Anything else
  *   another thread was using at the fork, such as an operation_queue, may
  *   be left locked, and a call on it then never returns
+ * - None of this is sure when the fork happens just as the process uses a
+ *   run loop, a thread or a queue for the first time
  * - Do not run a loop there that an io_source was installed on before the
  *   fork: what it waits on is shared with the parent, or is gone
  * - A child made without fork()'s handlers, as by _Fork() or clone(), is

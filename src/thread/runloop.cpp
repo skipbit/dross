@@ -121,7 +121,15 @@ const std::shared_ptr<runloop::storage>* runloop::storage::kept_main_loop()
     if (const auto* const kept = main_slot().peek()) {
         return kept;
     }
+    const std::lock_guard<std::mutex> guard{ main_making_mutex() };
     return main_slot().keep(std::make_shared<storage>());
+}
+
+std::mutex& runloop::storage::main_making_mutex()
+{
+    // Never destroyed, like the slot it guards.
+    static auto* const kMutex = new std::mutex();
+    return *kMutex;
 }
 
 std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
@@ -196,7 +204,8 @@ runloop::storage*& runloop::storage::held_for_fork() noexcept
 void runloop::storage::hold_for_fork()
 {
     // The main thread's loop may be there before that thread has asked for
-    // it.
+    // it, and another thread cannot make it from here on.
+    main_making_mutex().lock();
     const auto* const own = on_main_thread() ? main_slot().peek() : made_for_this_thread();
     held_for_fork() = (own != nullptr) ? own->get() : nullptr;
     if (held_for_fork() != nullptr) {
@@ -209,6 +218,7 @@ void runloop::storage::release_after_fork() noexcept
     if (auto* const held = std::exchange(held_for_fork(), nullptr)) {
         held->_mutex.unlock();
     }
+    main_making_mutex().unlock();
 }
 
 void runloop::storage::become_main() noexcept

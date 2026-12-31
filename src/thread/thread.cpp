@@ -415,21 +415,21 @@ thread::storage*& thread::storage::held_for_fork() noexcept
 void thread::storage::hold_for_fork()
 {
     // The main thread's record may be there before that thread has asked for
-    // it.
+    // it, and another thread cannot make it from here on.
+    registry_mutex().lock();
     const auto* const own = on_main_thread() ? main_slot().peek() : installed_for_this_thread();
     held_for_fork() = (own != nullptr) ? own->get() : nullptr;
     if (held_for_fork() != nullptr) {
         held_for_fork()->_mutex.lock();
     }
-    registry_mutex().lock();
 }
 
 void thread::storage::release_after_fork() noexcept
 {
-    registry_mutex().unlock();
     if (auto* const held = std::exchange(held_for_fork(), nullptr)) {
         held->_mutex.unlock();
     }
+    registry_mutex().unlock();
 }
 
 void thread::storage::renew_main_id() noexcept
