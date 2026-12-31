@@ -24,9 +24,10 @@ namespace dross::native {
 // library value and does not match any of them.
 DROSS_NATIVE_HIDDEN std::uint64_t thread_id();
 
-// Whether the caller is the thread the process started on. Asked of the
-// system rather than recorded at load time, so it stays right for a library
-// loaded by a worker and for a thread that reuses an ended thread's identity.
+// Whether the caller is the thread the process started on, which in the
+// child of a fork() is the thread that forked. Not taken to be the thread
+// that loads the library, so it stays right for a library loaded by a worker
+// and for a thread that reuses an ended thread's identity.
 DROSS_NATIVE_HIDDEN bool is_main_thread();
 
 // The kernel id of the thread the process started on, asked from any thread.
