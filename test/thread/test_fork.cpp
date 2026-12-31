@@ -270,6 +270,7 @@ TEST(fork_once_test, a_parent_whose_main_thread_used_everything_makes_no_differe
             check_the_caller_is_main(found);
             found.check(dross::operation_queue::main() != queue, "on a queue of its own");
             found.check(dross::thread::main() != main, "a thread of its own");
+            found.check(! main.is_current(), "told apart from the parent's main thread");
         });
         EXPECT_EQ(failures, 0);
     });

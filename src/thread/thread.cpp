@@ -153,8 +153,8 @@ private:
     bool _published{ false };
     bool _finished{ false };
 
-    // Set on the record main_thread_storage() builds, and on that of a
-    // thread that becomes the main one of a forked child. is_current()
+    // Set on the record main_thread_storage() builds. In a forked child it
+    // moves to that of the thread that becomes the main one. is_current()
     // branches on it instead of on whether the calling thread has been
     // adopted, since a thread can reach this record through thread::all()
     // without ever going through current_thread_storage() itself.
@@ -396,6 +396,9 @@ const std::shared_ptr<thread::storage>* thread::storage::main_thread_storage()
 
 void thread::storage::become_main() noexcept
 {
+    if (const auto* const parents = main_slot().peek()) {
+        (*parents)->_is_main = false;
+    }
     const auto* const installed = installed_for_this_thread();
     if (installed != nullptr) {
         (*installed)->_is_main = true;
