@@ -57,6 +57,22 @@ class timer;
  *   means one that has called runloop::current() or runloop::main() itself; see
  *   runloop::main()'s own doc comment for what that leaves unhandled
  *
+ * In the child of a fork():
+ * - The thread that called fork() is the child's main thread, whichever it
+ *   was in the parent, and keeps the loop it had, which is runloop::main()
+ *   there. When it was not the parent's main thread, a handle taken from
+ *   runloop::main() before the fork names a loop nothing runs in the child
+ * - The parent's other threads are not in the child, so nothing runs their
+ *   loops, and an operation_queue made before the fork may have no worker
+ * - The loop and the dross::thread of the thread that forked can be used
+ *   there whatever the parent's other threads were doing. Anything else
+ *   another thread was using at the fork, such as an operation_queue, may
+ *   be left locked, and a call on it then never returns
+ * - Do not run a loop there that an io_source was installed on before the
+ *   fork: what it waits on is shared with the parent, or is gone
+ * - A child made without fork()'s handlers, as by _Fork() or clone(), is
+ *   not told apart from its parent
+ *
  * Exceptions:
  * - A task, or the callback of a timer or an io_source, lets no exception
  *   out. One that does is a misuse: the loop writes a line to standard error, with what() for a
@@ -130,6 +146,7 @@ public:
      *
      * The main thread is the one the process started on, as the system
      * reports it, so which thread loaded the library does not come into it.
+     * In the child of a fork() it is the thread that forked.
      *
      * Marking this loop finished, and releasing its queued tasks, installed
      * timers and io_sources, happens through the main thread's own bookkeeping,

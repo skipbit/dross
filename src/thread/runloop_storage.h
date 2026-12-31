@@ -6,6 +6,7 @@
 #include "platform/poller.h"
 #include "thread/io_watch.h"
 #include "thread/io_watch_set.h"
+#include "thread/main_thread.h"
 #include "thread/time_source.h"
 #include "thread/timer_schedule.h"
 
@@ -49,6 +50,18 @@ public:
 
     static std::shared_ptr<storage> main_loop();
     static std::shared_ptr<storage> for_current_thread();
+
+    // Makes the calling thread's loop the main one, or, when it has none
+    // yet, leaves the main one to be made anew. For the child of a fork()
+    // made by a thread other than the main one, before it has another
+    // thread.
+    static void become_main() noexcept;
+
+    // Holds the lock of the loop the child of a fork() made now goes on
+    // with, if there is one, and lets it go afterwards, in the parent and in
+    // the child.
+    static void hold_for_fork();
+    static void release_after_fork() noexcept;
 
     // Whether this is the calling thread's loop, without making the thread
     // a loop when it has none yet.
@@ -119,7 +132,12 @@ public:
 private:
     // The loop for_current_thread() has made for this thread, or nullptr
     // before it has made one and once the thread's teardown has begun.
-    static const storage*& made_for_this_thread() noexcept;
+    static const std::shared_ptr<storage>*& made_for_this_thread() noexcept;
+
+    static main_thread_slot<storage>& main_slot() noexcept;
+
+    // The loop whose lock this thread's hold_for_fork() has taken.
+    static storage*& held_for_fork() noexcept;
 
     // Each task is behind a pointer, so moving it under _mutex runs none of
     // its own code, and what the move leaves behind holds nothing: a

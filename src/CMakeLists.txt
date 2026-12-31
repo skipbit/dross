@@ -89,7 +89,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/deadline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/io_source.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/io_watch_set.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/thread/native.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/thread/main_thread.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/operation_queue.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/runloop.cpp

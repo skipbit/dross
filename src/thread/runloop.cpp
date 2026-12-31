@@ -7,7 +7,7 @@
 #include "thread/deadline.h"
 #include "thread/io_watch.h"
 #include "thread/io_watch_set.h"
-#include "thread/native.h"
+#include "thread/main_thread.h"
 #include "thread/runloop_access.h"
 #include "thread/runloop_storage.h"
 #include "thread/teardown.h"
@@ -29,6 +29,7 @@
 #include <optional>
 #include <ostream>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -57,10 +58,16 @@ std::uint64_t next_task_id() noexcept
 
 }  // namespace
 
-const runloop::storage*& runloop::storage::made_for_this_thread() noexcept
+const std::shared_ptr<runloop::storage>*& runloop::storage::made_for_this_thread() noexcept
 {
-    thread_local const storage* loop = nullptr;
+    constinit thread_local const std::shared_ptr<storage>* loop = nullptr;
     return loop;
+}
+
+main_thread_slot<runloop::storage>& runloop::storage::main_slot() noexcept
+{
+    static constinit main_thread_slot<storage> slot;
+    return slot;
 }
 
 runloop::storage::running_mark::running_mark(storage& owner)
@@ -105,15 +112,12 @@ time_source::time_point runloop::storage::now() const
 
 std::shared_ptr<runloop::storage> runloop::storage::main_loop()
 {
-    // Never destroyed. A thread still running when the program ends would
-    // otherwise reach a destroyed loop, and thread storage is destroyed
-    // before anything with static storage duration. The static pointer keeps
-    // it reachable, so a leak checker does not report it.
-    //
     // Built on first use rather than at load time, so a program that links
     // this library without touching a run loop allocates nothing.
-    static const std::shared_ptr<storage>* const kLoop = new std::shared_ptr<storage>{ std::make_shared<storage>() };
-    return *kLoop;
+    if (const auto* const kept = main_slot().peek()) {
+        return *kept;
+    }
+    return main_slot().keep(std::make_shared<storage>());
 }
 
 std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
@@ -129,9 +133,14 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
     // task of its will ever run again. This works for threads dross did not
     // start.
     struct holder final {
-        explicit holder(std::shared_ptr<storage> made) noexcept
-            : loop{ std::move(made) }
+        holder()
         {
+            if (on_main_thread()) {
+                std::ignore = main_loop();
+                loop = main_slot().peek();
+            } else {
+                loop = new const std::shared_ptr<storage>{ std::make_shared<storage>() };
+            }
         }
 
         holder(const holder& other) = delete;
@@ -139,7 +148,10 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
         holder& operator=(const holder& other) = delete;
         holder& operator=(holder&& other) = delete;
 
-        std::shared_ptr<storage> loop;
+        // The main slot's own pointer on the main thread. A thread that
+        // forks becomes the main one of the child, whose slot then takes
+        // over the pointer this thread made.
+        const std::shared_ptr<storage>* loop{ nullptr };
 
         ~holder()
         {
@@ -151,24 +163,57 @@ std::shared_ptr<runloop::storage> runloop::storage::for_current_thread()
             // true, or it would reach into this very holder while it is
             // mid-destruction.
             teardown::torn_down<storage>() = true;
-            loop->finish();
+            (*loop)->finish();
+            if (loop != main_slot().peek()) {
+                delete loop;
+            }
         }
     };
 
-    static thread_local const holder kHolder{ native::on_main_thread() ? main_loop() : std::make_shared<storage>() };
-    made_for_this_thread() = kHolder.loop.get();
+    static thread_local const holder kHolder;
+    made_for_this_thread() = kHolder.loop;
 
-    return kHolder.loop;
+    return *kHolder.loop;
 }
 
 bool runloop::storage::is_current_thread_loop() const
 {
     // The main thread's loop is main_loop() whether or not that thread has
     // called runloop::current() yet.
-    if (native::on_main_thread()) {
+    if (on_main_thread()) {
         return (this == main_loop().get());
     }
-    return (this == made_for_this_thread());
+    const auto* const made = made_for_this_thread();
+    return ((made != nullptr) && (this == made->get()));
+}
+
+runloop::storage*& runloop::storage::held_for_fork() noexcept
+{
+    constinit thread_local storage* held = nullptr;
+    return held;
+}
+
+void runloop::storage::hold_for_fork()
+{
+    // The main thread's loop may be there before that thread has asked for
+    // it.
+    const auto* const own = on_main_thread() ? main_slot().peek() : made_for_this_thread();
+    held_for_fork() = (own != nullptr) ? own->get() : nullptr;
+    if (held_for_fork() != nullptr) {
+        held_for_fork()->_mutex.lock();
+    }
+}
+
+void runloop::storage::release_after_fork() noexcept
+{
+    if (auto* const held = std::exchange(held_for_fork(), nullptr)) {
+        held->_mutex.unlock();
+    }
+}
+
+void runloop::storage::become_main() noexcept
+{
+    main_slot().replace(made_for_this_thread());
 }
 
 std::optional<std::uint64_t> runloop::storage::enqueue(std::function<void()>&& task)
@@ -758,7 +803,7 @@ runloop runloop::main()
     // holder is put in place: that holder is what marks the loop finished
     // when the main thread ends, and a program that only ever says
     // runloop::main() would otherwise never install one.
-    if (native::on_main_thread()) {
+    if (on_main_thread()) {
         return current();
     }
 
@@ -904,6 +949,21 @@ runloop runloop_access::standalone(std::shared_ptr<const time_source> source)
 bool runloop_access::finished(const runloop& loop)
 {
     return loop._store->finished();
+}
+
+void runloop_access::hold_for_fork()
+{
+    runloop::storage::hold_for_fork();
+}
+
+void runloop_access::release_after_fork() noexcept
+{
+    runloop::storage::release_after_fork();
+}
+
+void runloop_access::become_main() noexcept
+{
+    runloop::storage::become_main();
 }
 
 bool runloop_access::is_current(const runloop& loop)

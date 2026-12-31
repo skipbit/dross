@@ -34,10 +34,6 @@ DROSS_NATIVE_HIDDEN bool is_main_thread();
 // main one.
 DROSS_NATIVE_HIDDEN std::optional<std::uint64_t> main_thread_id();
 
-// is_main_thread(), cached per thread: the answer cannot change once a
-// thread is running, and asking costs a system call.
-DROSS_NATIVE_HIDDEN bool on_main_thread();
-
 #undef DROSS_NATIVE_HIDDEN
 
 }  // namespace dross::native

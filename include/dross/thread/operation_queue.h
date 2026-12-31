@@ -205,6 +205,9 @@ public:
      * tasks to run, as cancel() is what takes one off. While the queue has
      * tasks waiting, the loop holds the task that runs the next of them, so
      * it is not empty after a clear().
+     *
+     * In the child of a fork() made by a thread other than the main one,
+     * this is a new queue, on the loop of the thread that forked.
      */
     [[nodiscard]] static operation_queue main();
 

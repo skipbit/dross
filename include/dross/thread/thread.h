@@ -105,6 +105,13 @@ concept thread_callback_type = thread_body_type<Body> && std::copy_constructible
  * - Calling join() from the thread it names would deadlock forever, so it
  *   returns at once instead; join_for() does the same, for the same reason
  *
+ * In the child of a fork():
+ * - The thread that called fork() is main() there, with the native_id() it
+ *   has in the child
+ * - The parent's other threads are not in the child, although all() may
+ *   still list them, and join() on one never returns
+ * - See runloop for the rest
+ *
  * Thread safety:
  * - Every operation is free of data races when called from any thread
  *
@@ -210,7 +217,8 @@ public:
      *
      * Callable from any thread. The main thread is the one the process
      * started on, as the system reports it, so which thread loaded the
-     * library does not come into it.
+     * library does not come into it. In the child of a fork() it is the
+     * thread that forked.
      *
      * Marking this record finished, and dropping it from thread::all(),
      * happens through the main thread's own bookkeeping, which only the main

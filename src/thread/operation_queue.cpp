@@ -7,7 +7,7 @@
 #include "misuse.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
-#include "thread/native.h"
+#include "thread/main_thread.h"
 #include "thread/operation_access.h"
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
@@ -854,6 +854,9 @@ public:
                                                                std::shared_ptr<const time_source> source,
                                                                std::chrono::milliseconds idle);
 
+    // Where main() keeps its queue.
+    static main_thread_slot<storage>& main_slot() noexcept;
+
     // A queue that runs its tasks one at a time on loop.
     static std::shared_ptr<storage> make_on(const runloop& loop, std::shared_ptr<const time_source> source);
 
@@ -898,6 +901,12 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
     } catch (const std::bad_alloc&) {
         return std::unexpected(error{ std::errc::not_enough_memory });
     }
+}
+
+main_thread_slot<operation_queue::storage>& operation_queue::storage::main_slot() noexcept
+{
+    static constinit main_thread_slot<storage> slot;
+    return slot;
 }
 
 std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
@@ -971,13 +980,15 @@ operation_queue operation_queue::main()
 {
     // Never destroyed, so it never stops, for the same reason as
     // runloop::main() and built on first use like it.
-    static const std::shared_ptr<storage>* const kQueue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
-    return operation_queue{ *kQueue };
+    if (const auto* const kept = storage::main_slot().peek()) {
+        return operation_queue{ *kept };
+    }
+    return operation_queue{ storage::main_slot().keep(storage::make_on(runloop::main(), time_source::steady())) };
 }
 
 std::optional<operation_queue> operation_queue::current()
 {
-    if (native::on_main_thread()) {
+    if (on_main_thread()) {
         return main();
     }
     return operation_queue_access::lock(this_workers_queue());
@@ -1073,8 +1084,16 @@ std::function<void(std::function<void()>)> operation_queue_access::callback_sink
     return queue._store->callback_sink();
 }
 
+void operation_queue_access::forget_main() noexcept
+{
+    operation_queue::storage::main_slot().replace(nullptr);
+}
+
 std::function<void(std::function<void()>)> operation_queue_access::this_workers_callback_sink()
 {
+    if (on_main_thread()) {
+        return {};
+    }
     return dross::this_workers_callback_sink();
 }
 
