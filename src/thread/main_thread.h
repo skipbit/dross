@@ -16,10 +16,10 @@ namespace dross {
 // call. In the child of a fork() the thread that forked is the main one,
 // whichever it was in the parent.
 //
-// The first call in the process has fork() call the library in the child.
-// Every main_thread_slot is filled, and every loop and record of a thread is
-// made, after a call to this. Throws std::bad_alloc when there is no memory
-// for that.
+// fork() puts what the library keeps right only once this has been called in
+// the process, so every main_thread_slot is filled, and every loop and record
+// of a thread is made, after a call to this. Throws std::bad_alloc when there
+// was no memory to have fork() call the library.
 DROSS_MAIN_THREAD_HIDDEN bool on_main_thread();
 
 // The one Storage the process keeps for its main thread: empty until it is

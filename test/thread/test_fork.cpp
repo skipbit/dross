@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <pthread.h>
 #include <string>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -315,6 +316,26 @@ TEST(fork_once_test, other_threads_using_what_the_child_goes_on_with_leave_it_us
         on_the_list.join();
         EXPECT_EQ(failed, 0);
     });
+}
+
+// All of it in a child, as handlers cannot be taken back. That child has not
+// used the library when it registers them, as long as this runs in a process
+// of its own, which is how ctest runs it.
+TEST(fork_once_test, handlers_the_program_registered_first_may_use_the_library)
+{
+    const int failures = failures_in_child([](findings& found) {
+        const auto use = []() {
+            std::ignore = dross::thread::all();
+            std::ignore = dross::runloop::current().pending_count();
+            std::ignore = dross::runloop::main().pending_count();
+        };
+        found.check(::pthread_atfork(use, use, use) == 0, "registered");
+        on_another_thread([&found]() {
+            std::ignore = dross::thread::current();
+            found.check(failures_in_child(check_the_caller_is_main) == 0, "a child that works");
+        });
+    });
+    EXPECT_EQ(failures, 0);
 }
 
 TEST(fork_once_test, the_child_of_the_main_thread_keeps_its_loop_and_gets_its_own_id)

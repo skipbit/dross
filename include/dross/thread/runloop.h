@@ -75,6 +75,16 @@ class timer;
  * - A child made without fork()'s handlers, as by _Fork() or clone(), is
  *   not told apart from its parent
  *
+ * Calling fork():
+ * - Not from a signal handler: the signal may have interrupted the thread in
+ *   a call on its loop, and fork() then never returns. Where the system has
+ *   _Fork(), the handler can call that, and the child exec without using a
+ *   run loop, a thread or a queue
+ * - The library registers handlers with pthread_atfork() as it is loaded. A
+ *   handler the program registered before that, as when it loads the library
+ *   with dlopen(), must neither use a run loop, a thread or a queue, nor take
+ *   a lock another thread holds while it uses one: fork() may never return
+ *
  * Exceptions:
  * - A task, or the callback of a timer or an io_source, lets no exception
  *   out. One that does is a misuse: the loop writes a line to standard error, with what() for a
