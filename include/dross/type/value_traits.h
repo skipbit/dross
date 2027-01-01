@@ -10,6 +10,7 @@
 #include "dross/type/timestamp.h"
 #include "dross/type/value.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <concepts>
@@ -374,6 +375,9 @@ struct value_traits<std::optional<T>> {
  * @brief The conversion of std::map and std::unordered_map keyed by
  * std::string, held as a dictionary.
  *
+ * to_value() adds the keys in sorted order, so maps that are equal give
+ * dictionaries that are written the same way.
+ *
  * from_value() fails with value_errc::kind_mismatch when the value is not a
  * dictionary, and with the error of the first entry that does not convert.
  */
@@ -384,9 +388,20 @@ template <typename M>
 struct value_traits<M> {
     static value to_value(const M& object)
     {
+        std::vector<const typename M::value_type*> entries;
+        entries.reserve(object.size());
+        for (const auto& entry : object) {
+            entries.push_back(&entry);
+        }
+        if constexpr (std::same_as<M, std::unordered_map<std::string, typename M::mapped_type>>) {
+            std::ranges::sort(entries, [](const auto* lhs, const auto* rhs) {
+                return lhs->first < rhs->first;
+            });
+        }
+
         dictionary result;
-        for (const auto& [key, element] : object) {
-            result[key] = value_traits<typename M::mapped_type>::to_value(element);
+        for (const auto* entry : entries) {
+            result[entry->first] = value_traits<typename M::mapped_type>::to_value(entry->second);
         }
         return result;
     }
