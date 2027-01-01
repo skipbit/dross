@@ -1,3 +1,4 @@
+#include "dictionary_keys.h"
 #include "dross/type/array.h"
 #include "dross/type/dictionary.h"
 #include "dross/type/number.h"
@@ -16,6 +17,8 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+using dross_test::keys_of;
 
 // =============================================================================
 // Basic Construction and Properties
@@ -899,15 +902,6 @@ TEST(dictionary_test, iterators_follow_the_entries_to_the_target_of_a_move)
 // =============================================================================
 
 namespace {
-
-std::vector<std::string> keys_of(const dross::dictionary& entries)
-{
-    std::vector<std::string> keys;
-    for (const auto& [key, held] : entries) {
-        keys.push_back(key);
-    }
-    return keys;
-}
 
 dross::dictionary package()
 {

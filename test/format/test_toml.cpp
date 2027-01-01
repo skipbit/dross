@@ -1,3 +1,4 @@
+#include "dictionary_keys.h"
 #include "dross/format/toml.h"
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
@@ -20,6 +21,7 @@
 #include <vector>
 
 using namespace dross;
+using dross_test::keys_of;
 
 // Helper function to create data from string
 data make_data(const std::string& content)
@@ -1716,19 +1718,6 @@ TEST(toml_test, detailed_boolean_validation)
     auto bool_value = value_obj.as<boolean>();
     EXPECT_TRUE(bool_value);
 }
-
-namespace {
-
-std::vector<std::string> keys_of(const dross::dictionary& entries)
-{
-    std::vector<std::string> keys;
-    for (const auto& [key, held] : entries) {
-        keys.push_back(key);
-    }
-    return keys;
-}
-
-}  // namespace
 
 TEST(toml_test, keys_are_read_in_the_order_the_document_names_them)
 {
