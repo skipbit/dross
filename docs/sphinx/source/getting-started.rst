@@ -179,6 +179,7 @@ Here's a simple example using the dross type system:
 
     #include <iostream>
     #include <string>
+    #include <vector>
 
     #include <dross/type/array.h>
     #include <dross/type/dictionary.h>
@@ -200,22 +201,17 @@ Here's a simple example using the dross type system:
 
         config["features"] = features;
 
-        // Access values. operator[] would insert a default value for a key
-        // that is absent, so ask contains() before reading.
-        if (config.contains("name") && config["name"].is<dross::string>()) {
-            std::string name = config["name"].as<dross::string>();
-            std::cout << "Application: " << name << std::endl;
+        // Access values. Read through a value, a key that is absent gives a
+        // null value, which as<T>() gives no T for.
+        const dross::value settings = config;
+        if (const auto name = settings["name"].as<std::string>()) {
+            std::cout << "Application: " << *name << std::endl;
         }
 
-        if (config.contains("features") && config["features"].is<dross::array>()) {
-            dross::array feature_array = config["features"].as<dross::array>();
+        if (const auto names = settings["features"].as<std::vector<std::string>>()) {
             std::cout << "Features:" << std::endl;
-            for (const auto& feature : feature_array) {
-                // value has no operator<<; unwrap it first
-                if (feature.is<dross::string>()) {
-                    std::string text = feature.as<dross::string>();
-                    std::cout << "  - " << text << std::endl;
-                }
+            for (const auto& feature : *names) {
+                std::cout << "  - " << feature << std::endl;
             }
         }
 

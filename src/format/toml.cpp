@@ -8,6 +8,7 @@
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
+#include "dross/type/value.h"
 #include "format/utf8.h"
 
 #include <algorithm>

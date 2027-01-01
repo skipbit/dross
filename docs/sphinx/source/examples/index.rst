@@ -28,24 +28,23 @@ Working with Values
     {
         std::cout << "Type: ";
 
-        // is<T>() is the only way to ask what a value holds. A default
-        // constructed value holds none of these, and no separate predicate
-        // for the empty case exists.
-        if (v.is<dross::boolean>()) {
-            std::cout << "boolean: " << dross::to_string(v.as<dross::boolean>());
-        } else if (v.is<dross::number>()) {
-            std::cout << "number: " << dross::to_string(v.as<dross::number>());
-        } else if (v.is<dross::string>()) {
-            std::cout << "string: " << dross::to_string(v.as<dross::string>());
-        } else if (v.is<dross::timestamp>()) {
-            std::cout << "timestamp: " << dross::to_string(v.as<dross::timestamp>());
-        } else if (v.is<dross::data>()) {
-            std::cout << "data: " << dross::to_string(v.as<dross::data>());
-        } else if (v.is<dross::array>()) {
+        // get_if<T>() gives a pointer to what is held, or nullptr when that
+        // is something else. A null value holds none of these.
+        if (const auto* held = v.get_if<dross::boolean>()) {
+            std::cout << "boolean: " << dross::to_string(*held);
+        } else if (const auto* held = v.get_if<dross::number>()) {
+            std::cout << "number: " << dross::to_string(*held);
+        } else if (const auto* held = v.get_if<dross::string>()) {
+            std::cout << "string: " << dross::to_string(*held);
+        } else if (const auto* held = v.get_if<dross::timestamp>()) {
+            std::cout << "timestamp: " << dross::to_string(*held);
+        } else if (const auto* held = v.get_if<dross::data>()) {
+            std::cout << "data: " << dross::to_string(*held);
+        } else if (const auto* items = v.get_if<dross::array>()) {
             // array and dictionary have no to_string overload
-            std::cout << "array of " << v.as<dross::array>().length();
-        } else if (v.is<dross::dictionary>()) {
-            std::cout << "dictionary of " << v.as<dross::dictionary>().size();
+            std::cout << "array of " << items->length();
+        } else if (const auto* entries = v.get_if<dross::dictionary>()) {
+            std::cout << "dictionary of " << entries->size();
         } else {
             std::cout << "empty";
         }
@@ -113,21 +112,13 @@ Building Data Structures
         database["people"] = people;
         database["count"] = dross::number(people.length());
 
-        // Access and print data
-        if (database.contains("people") && database["people"].is<dross::array>()) {
-            dross::array people_array = database["people"].as<dross::array>();
-
-            for (size_t i = 0; i < people_array.length(); ++i) {
-                const dross::value& entry = people_array[i];
-                if (!entry.is<dross::dictionary>()) {
-                    continue;
-                }
-
-                dross::dictionary person = entry.as<dross::dictionary>();
-                if (person.contains("name") && person["name"].is<dross::string>()) {
-                    std::string name = person["name"].as<dross::string>();
-                    std::cout << "Person " << i + 1 << ": "
-                              << name << std::endl;
+        // Access and print data. A part that is not there reads as null,
+        // which as<T>() gives no T for.
+        const dross::value root = database;
+        if (const auto* listed = root["people"].get_if<dross::array>()) {
+            for (const auto& person : *listed) {
+                if (const auto name = person["name"].as<std::string>()) {
+                    std::cout << "Person: " << *name << std::endl;
                 }
             }
         }
@@ -151,7 +142,6 @@ other CBOR libraries.
 
     #include <dross/format/cbor.h>
     #include <dross/type/dictionary.h>
-    #include <dross/type/value_traits.h>
 
     struct reading {
         std::string sensor;
@@ -170,12 +160,8 @@ other CBOR libraries.
 
         static std::expected<reading, dross::error> from_value(const dross::value& v)
         {
-            const auto* d = v.get_if<dross::dictionary>();
-            if (d == nullptr || !d->contains("sensor") || !d->contains("celsius")) {
-                return std::unexpected(dross::value_errc::kind_mismatch);
-            }
-            auto sensor = dross::value_traits<std::string>::from_value((*d)["sensor"]);
-            auto celsius = dross::value_traits<double>::from_value((*d)["celsius"]);
+            const auto sensor = v["sensor"].as<std::string>();
+            const auto celsius = v["celsius"].as<double>();
             if (!sensor || !celsius) {
                 return std::unexpected(!sensor ? sensor.error() : celsius.error());
             }
@@ -371,13 +357,10 @@ Data Processing Pipeline
             for (const auto& item : items) {
                 const dross::string key = key_func(item);
 
-                if (groups.contains(key) && groups[key].is<dross::array>()) {
-                    dross::array group = groups[key].as<dross::array>();
-                    group.append(item);
-                    groups[key] = group;
-                } else {
-                    groups[key] = dross::array{item};
-                }
+                // A new group starts as the null value that [] adds
+                dross::array group = groups[key].as<dross::array>().value_or(dross::array{});
+                group.append(item);
+                groups[key] = group;
             }
 
             return groups;
@@ -410,47 +393,28 @@ Data Processing Pipeline
 
         // Filter expensive items (price > 200)
         auto expensive = processor.filter(products, [](const dross::value& v) {
-            if (v.is<dross::dictionary>()) {
-                dross::dictionary product = v.as<dross::dictionary>();
-                if (product.contains("price") &&
-                    product["price"].is<dross::number>()) {
-                    return product["price"].as<dross::number>() > dross::number(200);
-                }
-            }
-            return false;
+            const auto price = v["price"].as<dross::number>();
+            return price && *price > dross::number(200);
         });
 
         // Calculate total price
         auto total = processor.reduce(products,
             [](const dross::value& sum, const dross::value& item) {
-                if (item.is<dross::dictionary>()) {
-                    dross::dictionary product = item.as<dross::dictionary>();
-                    if (product.contains("price") &&
-                        product["price"].is<dross::number>()) {
-                        return dross::value(sum.as<dross::number>() +
-                                            product["price"].as<dross::number>());
-                    }
-                }
-                return sum;
+                const auto so_far = sum.as<dross::number>();
+                const auto price = item["price"].as<dross::number>();
+                return so_far && price ? dross::value(*so_far + *price) : sum;
             },
             dross::value(dross::number(0))
         );
 
         // Group by category
         auto by_category = processor.group_by(products, [](const dross::value& v) {
-            if (v.is<dross::dictionary>()) {
-                dross::dictionary product = v.as<dross::dictionary>();
-                if (product.contains("category") &&
-                    product["category"].is<dross::string>()) {
-                    return product["category"].as<dross::string>();
-                }
-            }
-            return dross::string("Unknown");
+            return v["category"].as<dross::string>().value_or(dross::string("Unknown"));
         });
 
         // value has no operator<<, so unwrap it before printing
         std::cout << "Expensive items: " << expensive.length() << std::endl;
-        std::cout << "Total value: $" << total.as<dross::number>() << std::endl;
+        std::cout << "Total value: $" << total.as<dross::number>().value() << std::endl;
         std::cout << "Categories: " << by_category.size() << std::endl;
 
         return 0;

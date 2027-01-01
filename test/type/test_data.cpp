@@ -546,7 +546,7 @@ TEST(data_test, value_integration)
     EXPECT_TRUE(v.is<data>());
     EXPECT_FALSE(v.is<string>());
 
-    auto retrieved = value_cast<data>(v);
+    auto retrieved = v.as<data>().value();
     EXPECT_EQ(to_string(retrieved), "Hello");
     EXPECT_EQ(retrieved, d);
 }
@@ -559,7 +559,7 @@ TEST(data_test, value_assignment)
 
     EXPECT_TRUE(v.is<data>());
 
-    auto retrieved = v.as<data>();
+    auto retrieved = v.as<data>().value();
     EXPECT_EQ(to_string(retrieved), "Hello");
 }
 

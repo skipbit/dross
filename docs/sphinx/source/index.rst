@@ -141,10 +141,9 @@ The dross type system provides dynamic typing with strong value semantics:
     dross::value v4 = dict;                     // dictionary
     dross::value v5 = dross::boolean{true};     // boolean
 
-    // Type checking, then casting
-    if (v1.is<dross::number>()) {
-        auto n = v1.as<dross::number>();
-        std::cout << "Number: " << n << std::endl;  // number has operator<<
+    // Converting back, which fails when the value holds something else
+    if (const auto n = v1.as<dross::number>()) {
+        std::cout << "Number: " << *n << std::endl;  // number has operator<<
     }
 
 Platform Utilities

@@ -5,9 +5,9 @@
 #include "dross/ipc/unix_socket.h"
 #include "dross/notification/notification.h"
 #include "dross/notification/topic.h"
+#include "dross/type/dictionary.h"
 #include "dross/type/error.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <concepts>
 #include <cstdint>

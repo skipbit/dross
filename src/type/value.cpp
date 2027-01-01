@@ -4,16 +4,31 @@
 #include "dross/type/boolean.h"
 #include "dross/type/data.h"
 #include "dross/type/dictionary.h"
+#include "dross/type/error.h"
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <utility>
 #include <variant>
 
 namespace dross {
+
+namespace {
+
+// What reading a part that is not there gives.
+const value& null_value()
+{
+    // Never destroyed, as a reference to it can be read until the program
+    // ends.
+    static const value* const kNull = new value();
+    return *kNull;
+}
+
+}  // namespace
 
 class value::storage {
 public:
@@ -236,10 +251,13 @@ bool value::is() const noexcept
     return std::holds_alternative<T>(_store->value);
 }
 
-template <class T>
-T value::as() const noexcept
+template <value_kind_type T>
+std::expected<T, error> value::as() const
 {
-    return value_cast<T>(*this);
+    if (const T* const found = get_if<T>()) {
+        return *found;
+    }
+    return std::unexpected(value_errc::kind_mismatch);
 }
 
 template <class T>
@@ -248,10 +266,26 @@ const T* value::get_if() const& noexcept
     return std::get_if<T>(&_store->value);
 }
 
-template <class T>
-T value_cast(const value& val) noexcept
+const value& value::value_for(const std::string& key) const&
 {
-    return (std::holds_alternative<T>(val._store->value) ? std::get<T>(val._store->value) : T());
+    const auto* const entries = get_if<dictionary>();
+    return ((entries != nullptr) && entries->contains(key)) ? entries->value_for(key) : null_value();
+}
+
+const value& value::value_at(const std::size_t index) const&
+{
+    const auto* const elements = get_if<array>();
+    return ((elements != nullptr) && (index < elements->length())) ? elements->value_at(index) : null_value();
+}
+
+const value& value::operator[](const std::string& key) const&
+{
+    return value_for(key);
+}
+
+const value& value::operator[](const std::size_t index) const&
+{
+    return value_at(index);
 }
 
 // Explicit instantiations
@@ -263,13 +297,13 @@ template bool value::is<dictionary>() const noexcept;
 template bool value::is<timestamp>() const noexcept;
 template bool value::is<data>() const noexcept;
 
-template boolean value::as<boolean>() const noexcept;
-template number value::as<number>() const noexcept;
-template string value::as<string>() const noexcept;
-template array value::as<array>() const noexcept;
-template dictionary value::as<dictionary>() const noexcept;
-template timestamp value::as<timestamp>() const noexcept;
-template data value::as<data>() const noexcept;
+template std::expected<boolean, error> value::as<boolean>() const;
+template std::expected<number, error> value::as<number>() const;
+template std::expected<string, error> value::as<string>() const;
+template std::expected<array, error> value::as<array>() const;
+template std::expected<dictionary, error> value::as<dictionary>() const;
+template std::expected<timestamp, error> value::as<timestamp>() const;
+template std::expected<data, error> value::as<data>() const;
 
 template const boolean* value::get_if<boolean>() const& noexcept;
 template const number* value::get_if<number>() const& noexcept;
@@ -278,13 +312,5 @@ template const array* value::get_if<array>() const& noexcept;
 template const dictionary* value::get_if<dictionary>() const& noexcept;
 template const timestamp* value::get_if<timestamp>() const& noexcept;
 template const data* value::get_if<data>() const& noexcept;
-
-template boolean value_cast<boolean>(const value&) noexcept;
-template number value_cast<number>(const value&) noexcept;
-template string value_cast<string>(const value&) noexcept;
-template array value_cast<array>(const value&) noexcept;
-template dictionary value_cast<dictionary>(const value&) noexcept;
-template timestamp value_cast<timestamp>(const value&) noexcept;
-template data value_cast<data>(const value&) noexcept;
 
 }  // namespace dross

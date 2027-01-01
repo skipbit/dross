@@ -106,8 +106,6 @@ Tests use GoogleTest and are located in the ``test/`` directory:
 .. code-block:: cpp
     :class: example-fragment
 
-    #include <string>
-
     #include <gtest/gtest.h>
 
     #include <dross/type/value.h>
@@ -120,9 +118,7 @@ Tests use GoogleTest and are located in the ``test/`` directory:
 
     TEST(ValueTest, StringConstruction) {
         dross::value v("hello");
-        ASSERT_TRUE(v.is<dross::string>());
-        const std::string text = v.as<dross::string>();
-        EXPECT_EQ(text, "hello");
+        EXPECT_EQ(v.as<dross::string>(), dross::string("hello"));
     }
 
 Running Tests

@@ -104,13 +104,12 @@ Type System
 
     dross::value doc = root;
 
-    // Safe access: ask contains() before reading, is<T>() before casting
-    if (doc.is<dross::dictionary>()) {
-        dross::dictionary top = doc.as<dross::dictionary>();
-        if (top.contains("users") && top["users"].is<dross::array>()) {
-            for (const auto& user : top["users"].as<dross::array>()) {
-                // Process each user
-            }
+    // Safe access: what is not there reads as a null value, and as<T>() and
+    // get_if<T>() tell whether the value holds what you want
+    if (const auto* users = doc["users"].get_if<dross::array>()) {
+        for (const auto& user : *users) {
+            const auto name = user["name"].as<std::string>();
+            // Process each user
         }
     }
 

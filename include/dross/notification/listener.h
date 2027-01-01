@@ -12,7 +12,6 @@
 #include "dross/type/error.h"
 #include "dross/type/function_check.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <concepts>
 #include <expected>

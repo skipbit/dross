@@ -46,8 +46,28 @@ Added
   or its value could not be turned into bytes. Nothing used to tell the
   sender
 
+- ``value`` reads what an ``array`` or a ``dictionary`` in it holds, with
+  ``[]``, ``value_at()`` for an index and ``value_for()`` for a key. What
+  is not there reads as a null ``value``, so ``v["a"][0]["b"].as<int>()``
+  needs one check
+
+- ``dictionary::value_for()``, which gives the value under a key and
+  throws ``std::out_of_range`` when there is none, rather than adding one
+  as ``[]`` does
+
 Changed
 ~~~~~~~
+
+- ``value::as<T>()`` gives a ``std::expected<T, error>``, which holds
+  ``value_errc::kind_mismatch`` when the value holds another type. It used
+  to give a default-constructed ``T`` then, so a missing number could not
+  be told from 0. It also takes any ``T`` that has a conversion, such as
+  ``int``, ``std::string`` or ``std::vector<int>``.
+
+  Most code that used the ``T`` directly stops compiling. Turning the
+  result of ``as<dross::boolean>()`` into a ``bool``, with ``if``, ``!`` or
+  a cast, still compiles but now tells whether there is a boolean, not
+  whether it is true: write ``v.as<bool>().value_or(false)``
 
 - A ``dictionary`` keeps its entries in the order their keys were added,
   and is visited in it. It used to sort them by key. ``toml`` and ``cbor``
@@ -82,6 +102,16 @@ Changed
 - The line written to standard error when a task or a callback lets an
   exception out of a run loop says "a task or a callback let an exception
   out"
+
+Removed
+~~~~~~~
+
+- ``value_cast<T>()``. Use ``as<T>()``
+
+- ``<dross/type/value_traits.h>``. ``value_traits`` and ``value_errc`` are
+  in ``<dross/type/value.h>``, with the conversion of ``std::vector`` in
+  ``<dross/type/array.h>`` and those of the maps in
+  ``<dross/type/dictionary.h>``
 
 Fixed
 ~~~~~

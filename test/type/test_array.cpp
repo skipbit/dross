@@ -407,7 +407,7 @@ TEST(array_test, range_for_mutable)
     dross::array a = { 1, 2, 3 };
 
     for (auto& val : a) {
-        val = dross::value_cast<dross::number>(val) + dross::number(10);
+        val = val.as<dross::number>().value() + dross::number(10);
     }
 
     EXPECT_EQ(a, (dross::array{ 11, 12, 13 }));
@@ -419,7 +419,7 @@ TEST(array_test, range_for_const)
     int sum = 0;
 
     for (const auto& val : a) {
-        sum += static_cast<int>(dross::value_cast<dross::number>(val));
+        sum += static_cast<int>(val.as<dross::number>().value());
     }
 
     EXPECT_EQ(sum, 60);
@@ -461,7 +461,7 @@ TEST(array_test, nested_arrays)
     EXPECT_TRUE(outer[0].is<dross::array>());
     EXPECT_TRUE(outer[1].is<dross::number>());
 
-    auto nested = dross::value_cast<dross::array>(outer[0]);
+    auto nested = outer[0].as<dross::array>().value();
     EXPECT_EQ(nested.length(), 3);
 }
 
@@ -532,7 +532,7 @@ TEST(array_test, many_operations)
 
     // Verify remaining elements
     for (size_t i = 0; i < a.length(); ++i) {
-        const int val = static_cast<int>(dross::value_cast<dross::number>(a[i]));
+        const int val = static_cast<int>(a[i].as<dross::number>().value());
         EXPECT_EQ(val % 2, 1);  // Only odd numbers remain
     }
 }

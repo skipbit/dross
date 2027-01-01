@@ -5,7 +5,7 @@
 #include "dross/notification/listener.h"
 #include "dross/notification/topic.h"
 #include "dross/type/error.h"
-#include "dross/type/value_traits.h"
+#include "dross/type/value.h"
 #include "ipc/socket_directory.h"
 #include "ipc/transport.h"
 #include "ipc/unix_transport.h"
