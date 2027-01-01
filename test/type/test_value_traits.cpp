@@ -1,3 +1,4 @@
+#include "dictionary_keys.h"
 #include "dross/type/array.h"
 #include "dross/type/boolean.h"
 #include "dross/type/data.h"
@@ -17,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -346,6 +348,30 @@ TEST(value_traits_test, a_map_keyed_by_string_comes_back_as_a_dictionary)
     expected["a"] = 1;
     using string_map = std::map<std::string, int>;
     EXPECT_EQ(dross::value_traits<string_map>::to_value(string_map{ { "a", 1 } }), dross::value(expected));
+}
+
+TEST(value_traits_test, an_unordered_map_gives_its_keys_in_sorted_order)
+{
+    std::vector<std::string> sorted;
+    for (char letter = 'a'; letter <= 'z'; ++letter) {
+        sorted.emplace_back(3, letter);
+    }
+    using string_map = std::unordered_map<std::string, int>;
+    string_map forwards;
+    for (const auto& key : sorted) {
+        forwards[key] = 1;
+    }
+    string_map backwards;
+    backwards.reserve(1000);
+    for (const auto& key : sorted | std::views::reverse) {
+        backwards[key] = 1;
+    }
+
+    for (const auto& map : { forwards, backwards }) {
+        const dross::value converted = dross::value_traits<string_map>::to_value(map);
+        ASSERT_NE(converted.get_if<dross::dictionary>(), nullptr);
+        EXPECT_EQ(dross_test::keys_of(*converted.get_if<dross::dictionary>()), sorted);
+    }
 }
 
 TEST(value_traits_test, a_map_rejects_another_kind_and_a_bad_entry)

@@ -337,7 +337,8 @@ dictionary
    :protected-members:
    :undoc-members:
 
-The ``dictionary`` class provides key-value storage:
+The ``dictionary`` class provides key-value storage, and keeps its entries in
+the order their keys were added:
 
 .. code-block:: cpp
 
@@ -558,6 +559,7 @@ dross gives a conversion to ``value`` itself and the kinds it holds, to
 ``bool``, integer and floating-point types, to ``std::string``, and to
 ``std::vector``, ``std::optional``, and ``std::map`` and
 ``std::unordered_map`` keyed by ``std::string``, of any type that has one.
+The keys of a ``std::unordered_map`` are added in sorted order.
 Character types have none. The conversions dross gives report a failure as
 a ``value_errc``, in the category named ``dross.value``:
 

@@ -18,7 +18,7 @@ namespace dross {
  * Key features:
  * - String-to-value mapping with efficient lookup
  * - Value semantics (copyable and assignable)
- * - Iterator support for key-value traversal
+ * - Iteration in the order the keys were added
  * - Dynamic sizing with automatic memory management
  * - Type-safe element access
  * - Thread-safe for read operations
@@ -28,6 +28,12 @@ namespace dross {
  * - Insertion: O(log n) or better
  * - Iteration: O(n) to visit all elements
  * - Memory usage: Proportional to number of key-value pairs
+ *
+ * Order:
+ * - Entries are visited, and written by dross::toml and dross::cbor, in the
+ *   order their keys were added. Assigning to a key that is there keeps its
+ *   place
+ * - Comparing ignores the order
  *
  * Nesting:
  * - Values can nest to any depth: copying, assigning, comparing and
@@ -87,7 +93,8 @@ public:
     /**
      * @brief Test equality with another dictionary.
      * @param other The dictionary to compare with
-     * @return true if both dictionaries contain the same key-value pairs
+     * @return true if both dictionaries contain the same key-value pairs, in
+     *         any order
      */
     [[nodiscard]] bool equals(const dictionary& other) const;
 
@@ -143,7 +150,10 @@ public:
      * @param key The key to access or create
      * @return Reference to the value associated with the key
      *
-     * If the key doesn't exist, a new entry is created with a default value.
+     * If the key doesn't exist, a new entry is created at the end with a
+     * default value. References to the other entries, and iterators, stay
+     * valid. A loop over the dictionary visits the entries added during it
+     * too, so one that adds an entry on every step does not end.
      */
     value& operator[](const std::string& key);
 

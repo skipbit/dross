@@ -146,6 +146,8 @@ private:
     struct table_node {
         dictionary pairs;
         std::map<std::string, std::unique_ptr<table_node>> tables;
+        // The keys of both, in the order the document first names them
+        std::vector<std::string> keys;
         // Whether a header named this table, rather than only passing through it
         bool named = false;
         // Whether dotted keys created this table, which only they can add to
@@ -156,6 +158,24 @@ private:
         std::vector<std::unique_ptr<table_node>> elements;
         // How deep the table nests, the document's own table being 1
         int depth = 1;
+
+        // The key is new to this table.
+        void add_value(const std::string& key, const value& val)
+        {
+            pairs[key] = val;
+            keys.push_back(key);
+        }
+
+        // The key is new to this table.
+        table_node& add_table(const std::string& key)
+        {
+            auto child = std::make_unique<table_node>();
+            child->depth = depth + 1;
+            table_node& added = *child;
+            tables.emplace(key, std::move(child));
+            keys.push_back(key);
+            return added;
+        }
     };
 
     struct table_header {
@@ -310,26 +330,37 @@ private:
         }
 
         merge_tables(result);
-        return result.pairs;
+        return std::move(result.pairs);
     }
 
     // Puts each table into the pairs of its parent, so node.pairs holds the whole tree.
     // NOLINTNEXTLINE(misc-no-recursion): nests no deeper than kMaximumDepth
     static void merge_tables(table_node& node)
     {
-        for (auto& [key, table] : node.tables) {
-            if (table->array) {
+        if (node.tables.empty()) {
+            return;
+        }
+        dictionary merged;
+        for (const auto& key : node.keys) {
+            const auto found = node.tables.find(key);
+            if (found == node.tables.end()) {
+                merged[key] = std::move(node.pairs[key]);
+                continue;
+            }
+            table_node& table = *(found->second);
+            if (table.array) {
                 array elements;
-                for (auto& element : table->elements) {
+                for (auto& element : table.elements) {
                     merge_tables(*element);
-                    elements.append(element->pairs);
+                    elements.append(std::move(element->pairs));
                 }
-                node.pairs[key] = elements;
+                merged[key] = std::move(elements);
             } else {
-                merge_tables(*table);
-                node.pairs[key] = table->pairs;
+                merge_tables(table);
+                merged[key] = std::move(table.pairs);
             }
         }
+        node.pairs = std::move(merged);
     }
 
     std::expected<table_header, error> parse_table_header()
@@ -377,21 +408,13 @@ private:
         return table_header{ key_path, array };
     }
 
-    static std::expected<void, error> add_key(dictionary& table, const std::string& key, const value& val, const position& at)
-    {
-        if (table.contains(key)) {
-            return std::unexpected(create_error("Key defined twice", at));
-        }
-        table[key] = val;
-        return {};
-    }
-
     static std::expected<void, error> add_key(table_node& table, const std::string& key, const value& val, const position& at)
     {
-        if (table.tables.contains(key)) {
+        if (table.tables.contains(key) || table.pairs.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
         }
-        return add_key(table.pairs, key, val, at);
+        table.add_value(key, val);
+        return {};
     }
 
     // A dotted key creates the tables before its last part, and can only pass
@@ -408,15 +431,15 @@ private:
             if (! within_depth) {
                 return within_depth;
             }
-            auto& child = node->tables[key];
-            if (! child) {
-                child = std::make_unique<table_node>();
-                child->dotted = true;
-                child->depth = node->depth + 1;
-            } else if (! child->dotted) {
+            const auto found = node->tables.find(key);
+            if (found == node->tables.end()) {
+                node = &node->add_table(key);
+                node->dotted = true;
+            } else if (! found->second->dotted) {
                 return std::unexpected(create_error("Key defined twice", at));
+            } else {
+                node = found->second.get();
             }
-            node = child.get();
         }
         return add_key(*node, key_path.back(), val, at);
     }
@@ -436,13 +459,13 @@ private:
             if (! within_depth) {
                 return std::unexpected(within_depth.error());
             }
-            auto& child = table->tables[key];
-            if (! child) {
-                child = std::make_unique<table_node>();
-                child->array = (header.array && last);
-                child->depth = table->depth + 1;
+            const auto found = table->tables.find(key);
+            if (found == table->tables.end()) {
+                table = &table->add_table(key);
+                table->array = (header.array && last);
+            } else {
+                table = found->second.get();
             }
-            table = child.get();
             if (table->array && ! last) {
                 table = table->elements.back().get();
             }
@@ -888,7 +911,7 @@ private:
         }
 
         merge_tables(result);
-        return value(result.pairs);
+        return value(std::move(result.pairs));
     }
 
     std::expected<value, error> parse_boolean()

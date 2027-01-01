@@ -49,6 +49,15 @@ Added
 Changed
 ~~~~~~~
 
+- A ``dictionary`` keeps its entries in the order their keys were added,
+  and is visited in it. It used to sort them by key. ``toml`` and ``cbor``
+  write the keys in that order and read them in the order of the document,
+  so what is read and written again keeps it. In TOML the tables written
+  under a header still come after the other keys. Comparing ignores the
+  order, as before. A loop over a ``dictionary`` now visits every entry
+  added during it, where it used to depend on how the keys sort. A
+  ``std::unordered_map`` is converted with its keys sorted
+
 - A message between processes, and so a notification, may be up to 1 MiB
   instead of 64 KiB, and up to 4 MiB instead of 1 MiB may wait to be sent
   on one connection. This holds for ``ipc::unix_socket`` and
