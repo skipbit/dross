@@ -64,10 +64,15 @@ Changed
   be told from 0. It also takes any ``T`` that has a conversion, such as
   ``int``, ``std::string`` or ``std::vector<int>``.
 
-  Most code that used the ``T`` directly stops compiling. Turning the
-  result of ``as<dross::boolean>()`` into a ``bool``, with ``if``, ``!`` or
-  a cast, still compiles but now tells whether there is a boolean, not
-  whether it is true: write ``v.as<bool>().value_or(false)``
+  Most code that used the ``T`` directly stops compiling. Two uses still
+  compile with another meaning. Turning the result of
+  ``as<dross::boolean>()`` into a ``bool``, with ``if``, ``!`` or a cast,
+  tells whether there is a boolean, not whether it is true: write
+  ``v.as<bool>().value_or(false)``. Comparing the result with ``==`` or
+  ``!=`` finds an error unequal to every ``T``, where a value of another
+  type used to equal a default-constructed one: write
+  ``v.as<dross::number>().value_or(dross::number(0)) != dross::number(0)``
+  for what ``v.as<dross::number>() != dross::number(0)`` used to do
 
 - A ``dictionary`` keeps its entries in the order their keys were added,
   and is visited in it. It used to sort them by key. ``toml`` and ``cbor``
