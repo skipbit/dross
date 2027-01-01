@@ -5,6 +5,7 @@
 #include "dross/notification/delivery.h"
 #include "dross/notification/observable.h"
 #include "dross/thread/runloop.h"
+#include "dross/thread/thread.h"
 #include "dross/type/array.h"
 #include "dross/type/data.h"
 #include "dross/type/dictionary.h"
@@ -20,7 +21,10 @@
 #include <new>
 #include <optional>
 #include <string>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <tuple>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -504,4 +508,41 @@ TEST(nesting_allocation_test, a_failed_allocation_leaves_deeply_nested_values_us
 
     const dross::value copy{ original };
     EXPECT_TRUE(copy == same);
+}
+
+// Each failure in a child of its own, as what one call has made is there for
+// the next. No child finds the record made already as long as this runs in a
+// process of its own, which is how ctest runs it.
+TEST(thread_allocation_test, running_out_of_memory_in_main_leaves_no_second_record)
+{
+    constexpr int kRanThrough = 0;
+    constexpr int kFailed = 1;
+    constexpr int kSecondRecord = 2;
+    int nth = 0;
+    int ended = kFailed;
+    for (; ended == kFailed; ++nth) {
+        const pid_t child = ::fork();
+        ASSERT_GE(child, 0);
+        if (child == 0) {
+            bool threw = false;
+            dross_test::fail_allocation_after(nth);
+            try {
+                std::ignore = dross::thread::main();
+            } catch (const std::bad_alloc&) {
+                threw = true;
+            }
+            dross_test::fail_allocation_after(-1);
+            std::ignore = dross::thread::main();
+            if (dross::thread::all().size() != 1) {
+                ::_exit(kSecondRecord);
+            }
+            ::_exit(threw ? kFailed : kRanThrough);
+        }
+        int status = 0;
+        ASSERT_EQ(::waitpid(child, &status, 0), child);
+        ASSERT_TRUE(WIFEXITED(status));
+        ended = WEXITSTATUS(status);
+    }
+    EXPECT_EQ(ended, kRanThrough) << "failing allocation " << (nth - 1);
+    EXPECT_GT(nth, 1);
 }

@@ -388,10 +388,15 @@ const std::shared_ptr<thread::storage>* thread::storage::main_thread_storage()
     // registered, and under one lock, so neither thread goes on to find
     // thread::all() without it.
     const std::lock_guard<std::mutex> guard{ registry_mutex() };
-    if (main_slot().peek() == nullptr) {
-        registry().push_back(self);
+    if (const auto* const kept = main_slot().peek()) {
+        return kept;
     }
-    return main_slot().keep(std::move(self));
+    // Room first, so that running out of memory leaves the record neither
+    // kept nor registered.
+    registry().reserve(registry().size() + 1);
+    const auto* const kept = main_slot().keep(std::move(self));
+    registry().push_back(*kept);
+    return kept;
 }
 
 void thread::storage::become_main() noexcept
