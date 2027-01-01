@@ -338,6 +338,8 @@ TEST(value_test, as_gives_what_is_held)
     EXPECT_EQ(dross::value{ dross::data{ "bytes" } }.as<dross::data>(), dross::data{ "bytes" });
 }
 
+namespace {
+
 template <typename T>
 void expect_no(const dross::value& held, const dross::value_errc reason)
 {
@@ -345,6 +347,8 @@ void expect_no(const dross::value& held, const dross::value_errc reason)
     ASSERT_FALSE(converted.has_value());
     EXPECT_EQ(converted.error(), reason);
 }
+
+}  // namespace
 
 TEST(value_test, as_fails_when_another_type_is_held)
 {
@@ -444,6 +448,8 @@ TEST(value_test, a_part_that_is_not_there_is_null)
     expect_no<int>(held["layers"][2]["size"], dross::value_errc::kind_mismatch);
 }
 
+namespace {
+
 template <typename V>
 concept can_read_a_part_type = requires(V&& held, const std::string& key, const std::size_t index) {
     std::forward<V>(held)[key];
@@ -457,6 +463,8 @@ concept can_read_some_part_type = requires(V&& held, const std::string& key) { s
                                   || requires(V&& held, const std::size_t index) { std::forward<V>(held)[index]; }
                                   || requires(V&& held, const std::string& key) { std::forward<V>(held).value_for(key); }
                                   || requires(V&& held, const std::size_t index) { std::forward<V>(held).value_at(index); };
+
+}  // namespace
 
 // A reference into a temporary value would dangle.
 TEST(value_test, a_part_of_a_temporary_is_refused)
