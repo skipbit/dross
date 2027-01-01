@@ -4,7 +4,6 @@
 #include "dross/type/boolean.h"
 #include "dross/type/data.h"
 #include "dross/type/dictionary.h"
-#include "dross/type/error.h"
 #include "dross/type/number.h"
 #include "dross/type/string.h"
 #include "dross/type/timestamp.h"
@@ -251,15 +250,6 @@ bool value::is() const noexcept
     return std::holds_alternative<T>(_store->value);
 }
 
-template <value_kind_type T>
-std::expected<T, error> value::as() const
-{
-    if (const T* const found = get_if<T>()) {
-        return *found;
-    }
-    return std::unexpected(value_errc::kind_mismatch);
-}
-
 template <class T>
 const T* value::get_if() const& noexcept
 {
@@ -296,14 +286,6 @@ template bool value::is<array>() const noexcept;
 template bool value::is<dictionary>() const noexcept;
 template bool value::is<timestamp>() const noexcept;
 template bool value::is<data>() const noexcept;
-
-template std::expected<boolean, error> value::as<boolean>() const;
-template std::expected<number, error> value::as<number>() const;
-template std::expected<string, error> value::as<string>() const;
-template std::expected<array, error> value::as<array>() const;
-template std::expected<dictionary, error> value::as<dictionary>() const;
-template std::expected<timestamp, error> value::as<timestamp>() const;
-template std::expected<data, error> value::as<data>() const;
 
 template const boolean* value::get_if<boolean>() const& noexcept;
 template const number* value::get_if<number>() const& noexcept;

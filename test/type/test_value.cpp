@@ -375,6 +375,25 @@ TEST(value_test, as_gives_any_type_that_has_a_conversion)
     expect_no<std::vector<int>>(dross::value{ dross::array{ 1, "two" } }, dross::value_errc::kind_mismatch);
 }
 
+namespace {
+
+struct unconvertible { };
+
+template <typename T>
+concept can_convert_to_type = requires(const dross::value& held) { held.as<T>(); };
+
+}  // namespace
+
+// A type without a conversion is refused where as() is called.
+TEST(value_test, as_takes_only_a_type_that_has_a_conversion)
+{
+    static_assert(can_convert_to_type<dross::number>);
+    static_assert(can_convert_to_type<int>);
+    static_assert(can_convert_to_type<std::vector<int>>);
+    static_assert(! can_convert_to_type<char>);
+    static_assert(! can_convert_to_type<unconvertible>);
+}
+
 TEST(value_test, as_tells_a_false_from_no_boolean)
 {
     EXPECT_EQ(dross::value{ false }.as<bool>(), false);

@@ -36,6 +36,15 @@ template <typename T>
 struct value_traits;
 
 /**
+ * @brief A type that value_traits converts to and from a dross::value.
+ */
+template <typename T>
+concept value_convertible_type = requires(const T& object, const value& held) {
+    { value_traits<T>::to_value(object) } -> std::same_as<value>;
+    { value_traits<T>::from_value(held) } -> std::same_as<std::expected<T, error>>;
+};
+
+/**
  * @brief The types a value holds as they are.
  */
 template <typename T>
@@ -478,10 +487,7 @@ public:
      * }
      * @endcode
      */
-    template <value_kind_type T>
-    [[nodiscard]] std::expected<T, error> as() const;
-
-    template <typename T>
+    template <value_convertible_type T>
     [[nodiscard]] std::expected<T, error> as() const
     {
         return value_traits<T>::from_value(*this);
@@ -656,15 +662,6 @@ template <typename T>
 struct value_traits;
 
 /**
- * @brief A type that value_traits converts to and from a dross::value.
- */
-template <typename T>
-concept value_convertible_type = requires(const T& object, const value& held) {
-    { value_traits<T>::to_value(object) } -> std::same_as<value>;
-    { value_traits<T>::from_value(held) } -> std::same_as<std::expected<T, error>>;
-};
-
-/**
  * @brief The conversion of dross::value itself, which keeps the value as it is.
  */
 template <>
@@ -696,7 +693,10 @@ struct value_traits<T> {
 
     static std::expected<T, error> from_value(const value& held)
     {
-        return held.as<T>();
+        if (const T* const found = held.get_if<T>()) {
+            return *found;
+        }
+        return std::unexpected(value_errc::kind_mismatch);
     }
 };
 
