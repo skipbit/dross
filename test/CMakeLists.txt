@@ -88,6 +88,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_callback.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_callback_slot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_current_queue.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_fork.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_handle_group.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_io_source.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/thread/test_main_queue.cpp

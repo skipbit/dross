@@ -12,8 +12,8 @@
 #include <optional>
 
 // Ways to make, refer to and inspect a queue that the public interface does
-// not offer. Used by the library's create(), its own tests and the
-// notification layer.
+// not offer. Used by the library's create(), its own tests, the notification
+// layer and what follows a fork().
 namespace dross {
 
 class operation_queue_access final {
@@ -33,6 +33,10 @@ public:
     // made by create() does.
     static operation_queue make_on(const runloop& loop, std::shared_ptr<const time_source> source);
 
+    // Leaves the main queue to be made anew, on the loop that is the main
+    // one by then. For the child of a fork(), before it has another thread.
+    static void forget_main() noexcept;
+
     // A reference to a queue that does not keep it alive. lock() makes a
     // handle for as long as it is held, so a queue whose last other handle
     // goes meanwhile stops when that one does, on the thread that held it.
@@ -48,7 +52,8 @@ public:
     static std::function<void(std::function<void()>)> callback_sink(const operation_queue& queue);
 
     // callback_sink() of the queue whose worker the calling thread is, or an
-    // empty function on any other thread. Unlike current(), it is still
+    // empty function on any other thread and on the main one, which a worker
+    // becomes in the child it forks. Unlike current(), it is still
     // there once the queue's last handle has gone.
     static std::function<void(std::function<void()>)> this_workers_callback_sink();
 

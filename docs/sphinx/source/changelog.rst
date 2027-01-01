@@ -89,6 +89,16 @@ Fixed
   ``double``, such as ``5e-324``, gives the nearest ``double``. It used to
   give 0
 
+- In the child of a ``fork()`` made by a thread other than the main one,
+  that thread is the main one: ``runloop::main()``, ``thread::main()`` and
+  ``operation_queue::main()`` are its own there. A thread that had used the
+  library before the fork used to be taken for another thread, so
+  ``operation_queue::current()`` gave it no queue. The reference of
+  ``runloop`` says what else holds in such a child
+
+- ``thread::native_id()`` of the main thread gives the id it has in the
+  child of a ``fork()``. It used to give the parent's
+
 0.3.1 - 2026-12-21
 ------------------
 

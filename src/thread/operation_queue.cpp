@@ -7,7 +7,7 @@
 #include "misuse.h"
 #include "thread/callback_destination.h"
 #include "thread/deadline.h"
-#include "thread/native.h"
+#include "thread/main_thread.h"
 #include "thread/operation_access.h"
 #include "thread/operation_queue_access.h"
 #include "thread/runloop_access.h"
@@ -57,8 +57,8 @@ std::uint64_t next_queue_number() noexcept
 }
 
 // The queue whose worker the calling thread is, set as the worker starts.
-// It expires with the queue's last handle.
-operation_queue_access::weak_queue& this_workers_queue()
+// It expires with the queue's last handle. Read it with this_workers_queue().
+operation_queue_access::weak_queue& this_workers_queue_place()
 {
     thread_local operation_queue_access::weak_queue queue;
     return queue;
@@ -66,11 +66,31 @@ operation_queue_access::weak_queue& this_workers_queue()
 
 // Where the calling thread's callbacks go when it is a worker, set as the
 // worker starts and cleared as it leaves. Unlike this_workers_queue(), it
-// stays good after the queue's last handle has gone.
-std::function<void(std::function<void()>)>& this_workers_callback_sink()
+// stays good after the queue's last handle has gone. Read it with
+// this_workers_callback_sink().
+std::function<void(std::function<void()>)>& this_workers_callback_sink_place()
 {
     thread_local std::function<void(std::function<void()>)> sink;
     return sink;
+}
+
+// What the two places above hold, or nothing on the main thread. A worker that
+// forks is the main thread of the child and no worker there, while what it set
+// stays in them.
+operation_queue_access::weak_queue this_workers_queue()
+{
+    if (on_main_thread()) {
+        return {};
+    }
+    return this_workers_queue_place();
+}
+
+std::function<void(std::function<void()>)> this_workers_callback_sink()
+{
+    if (on_main_thread()) {
+        return {};
+    }
+    return this_workers_callback_sink_place();
 }
 
 // What runs a queue's tasks shares with the queue's handles: the tasks
@@ -640,15 +660,15 @@ private:
     // leaves.
     void serve(std::uint64_t id, const operation_queue_access::weak_queue& queue)
     {
-        this_workers_queue() = queue;
-        this_workers_callback_sink() = callback_sink_of(self());
+        this_workers_queue_place() = queue;
+        this_workers_callback_sink_place() = callback_sink_of(self());
         runloop loop = runloop::current();
         for (;;) {
             const std::size_t ran = loop.run_for(_idle);
             if (leave(id, ran, loop)) {
                 // Cleared here rather than as the thread's storage is torn
                 // down, so the queue is never released from there.
-                this_workers_callback_sink() = nullptr;
+                this_workers_callback_sink_place() = nullptr;
                 return;
             }
         }
@@ -854,6 +874,9 @@ public:
                                                                std::shared_ptr<const time_source> source,
                                                                std::chrono::milliseconds idle);
 
+    // Where main() keeps its queue.
+    static main_thread_slot<storage>& main_slot() noexcept;
+
     // A queue that runs its tasks one at a time on loop.
     static std::shared_ptr<storage> make_on(const runloop& loop, std::shared_ptr<const time_source> source);
 
@@ -898,6 +921,12 @@ std::expected<std::shared_ptr<operation_queue::storage>, error> operation_queue:
     } catch (const std::bad_alloc&) {
         return std::unexpected(error{ std::errc::not_enough_memory });
     }
+}
+
+main_thread_slot<operation_queue::storage>& operation_queue::storage::main_slot() noexcept
+{
+    static constinit main_thread_slot<storage> slot;
+    return slot;
 }
 
 std::shared_ptr<operation_queue::storage> operation_queue::storage::make_on(const runloop& loop, std::shared_ptr<const time_source> source)
@@ -971,13 +1000,15 @@ operation_queue operation_queue::main()
 {
     // Never destroyed, so it never stops, for the same reason as
     // runloop::main() and built on first use like it.
-    static const std::shared_ptr<storage>* const kQueue = new std::shared_ptr<storage>{ storage::make_on(runloop::main(), time_source::steady()) };
-    return operation_queue{ *kQueue };
+    if (const auto* const kept = storage::main_slot().peek()) {
+        return operation_queue{ *kept };
+    }
+    return operation_queue{ *storage::main_slot().keep(storage::make_on(runloop::main(), time_source::steady())) };
 }
 
 std::optional<operation_queue> operation_queue::current()
 {
-    if (native::on_main_thread()) {
+    if (on_main_thread()) {
         return main();
     }
     return operation_queue_access::lock(this_workers_queue());
@@ -1071,6 +1102,11 @@ operation_queue_access::weak_queue operation_queue_access::weaken(const operatio
 std::function<void(std::function<void()>)> operation_queue_access::callback_sink(const operation_queue& queue)
 {
     return queue._store->callback_sink();
+}
+
+void operation_queue_access::forget_main() noexcept
+{
+    operation_queue::storage::main_slot().replace(nullptr);
 }
 
 std::function<void(std::function<void()>)> operation_queue_access::this_workers_callback_sink()

@@ -11,7 +11,8 @@
 #include <memory>
 
 // Ways to make and inspect a run loop that the public interface does not
-// offer. Used by the library's own tests and by the notification layer.
+// offer. Used by the library's own tests, by the notification layer and by
+// what follows a fork().
 namespace dross {
 
 // Keeps a declaration in the library's exported symbol table although it
@@ -31,6 +32,14 @@ public:
 
     // Whether loop's thread has ended, so a task given to it never runs.
     static bool finished(const runloop& loop);
+
+    // Makes the calling thread's loop the main one in the child of a fork();
+    // see runloop::storage::become_main().
+    static void become_main() noexcept;
+
+    // Around a fork(); see runloop::storage.
+    static void hold_for_fork();
+    static void release_after_fork() noexcept;
 
     // Whether loop is the calling thread's, as runloop::current() would say,
     // without making the thread a loop when it has none yet.
