@@ -158,6 +158,24 @@ private:
         std::vector<std::unique_ptr<table_node>> elements;
         // How deep the table nests, the document's own table being 1
         int depth = 1;
+
+        // The key is new to this table.
+        void add_value(const std::string& key, const value& val)
+        {
+            pairs[key] = val;
+            keys.push_back(key);
+        }
+
+        // The key is new to this table.
+        table_node& add_table(const std::string& key)
+        {
+            auto child = std::make_unique<table_node>();
+            child->depth = depth + 1;
+            table_node& added = *child;
+            tables.emplace(key, std::move(child));
+            keys.push_back(key);
+            return added;
+        }
     };
 
     struct table_header {
@@ -395,8 +413,7 @@ private:
         if (table.tables.contains(key) || table.pairs.contains(key)) {
             return std::unexpected(create_error("Key defined twice", at));
         }
-        table.pairs[key] = val;
-        table.keys.push_back(key);
+        table.add_value(key, val);
         return {};
     }
 
@@ -414,16 +431,15 @@ private:
             if (! within_depth) {
                 return within_depth;
             }
-            auto& child = node->tables[key];
-            if (! child) {
-                child = std::make_unique<table_node>();
-                child->dotted = true;
-                child->depth = node->depth + 1;
-                node->keys.push_back(key);
-            } else if (! child->dotted) {
+            const auto found = node->tables.find(key);
+            if (found == node->tables.end()) {
+                node = &node->add_table(key);
+                node->dotted = true;
+            } else if (! found->second->dotted) {
                 return std::unexpected(create_error("Key defined twice", at));
+            } else {
+                node = found->second.get();
             }
-            node = child.get();
         }
         return add_key(*node, key_path.back(), val, at);
     }
@@ -443,14 +459,13 @@ private:
             if (! within_depth) {
                 return std::unexpected(within_depth.error());
             }
-            auto& child = table->tables[key];
-            if (! child) {
-                child = std::make_unique<table_node>();
-                child->array = (header.array && last);
-                child->depth = table->depth + 1;
-                table->keys.push_back(key);
+            const auto found = table->tables.find(key);
+            if (found == table->tables.end()) {
+                table = &table->add_table(key);
+                table->array = (header.array && last);
+            } else {
+                table = found->second.get();
             }
-            table = child.get();
             if (table->array && ! last) {
                 table = table->elements.back().get();
             }
