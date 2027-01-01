@@ -475,6 +475,26 @@ TEST(value_test, a_part_of_a_temporary_is_refused)
     static_assert(! can_read_some_part_type<const dross::value>);
 }
 
+namespace {
+
+template <typename I>
+concept can_index_type = requires(const dross::value& held, const I index) { held[index]; }
+                         || requires(const dross::value& held, const I index) { held.value_at(index); };
+
+}  // namespace
+
+// v['x'] means v["x"], and would read the element at the code of the character.
+TEST(value_test, a_character_or_a_bool_is_no_index)
+{
+    static_assert(can_index_type<int>);
+    static_assert(can_index_type<std::size_t>);
+    static_assert(can_index_type<std::uint8_t>);
+    static_assert(! can_index_type<char>);
+    static_assert(! can_index_type<wchar_t>);
+    static_assert(! can_index_type<char8_t>);
+    static_assert(! can_index_type<bool>);
+}
+
 // What is read belongs to the value, so it cannot be assigned to.
 TEST(value_test, a_part_is_read_only)
 {

@@ -551,6 +551,13 @@ public:
     [[nodiscard]] const value& value_at(std::size_t index) const&& = delete;
 
     /**
+     * @brief Refuses a character or a bool, which is likely a mistaken key.
+     */
+    template <typename T>
+        requires character_type<T> || std::same_as<T, bool>
+    [[nodiscard]] const value& value_at(T) const = delete;
+
+    /**
      * @brief Read what a dictionary holds under a key, as value_for() does.
      * @param key The key to read
      * @return The value under the key, or a null value
@@ -565,6 +572,13 @@ public:
      */
     const value& operator[](std::size_t index) const&;
     const value& operator[](std::size_t index) const&& = delete;
+
+    /**
+     * @brief Refuses a character or a bool: write a key as v["x"], not v['x'].
+     */
+    template <typename T>
+        requires character_type<T> || std::same_as<T, bool>
+    const value& operator[](T) const = delete;
 
 private:
     class storage;
