@@ -39,9 +39,14 @@ public:
         ~slot() = default;
 
         value held;
-        // How many entries were added before this one.
-        std::size_t place{ 0 };
-        entry* next{ nullptr };
+
+    private:
+        friend class ordered_entries;
+
+        // How many entries were added before this one. The places run from 0
+        // without gaps, which copying relies on.
+        std::size_t _place{ 0 };
+        entry* _next{ nullptr };
     };
 
     ordered_entries() = default;
@@ -56,6 +61,9 @@ public:
 
     // What follows the entry added last, which is always nullptr.
     [[nodiscard]] entry* past_last() const noexcept;
+
+    // The entry added after the given one, or nullptr when there is none.
+    [[nodiscard]] static entry* after(const entry& current) noexcept;
 
     [[nodiscard]] bool contains(const std::string& key) const;
     [[nodiscard]] bool empty() const noexcept;

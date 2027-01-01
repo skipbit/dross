@@ -25,7 +25,7 @@ public:
 
     [[nodiscard]] bool has_containers() const
     {
-        for (const auto* entry = contents.first(); entry != nullptr; entry = entry->second.next) {
+        for (const auto* entry = contents.first(); entry != nullptr; entry = ordered_entries::after(*entry)) {
             if (nesting::is_container(entry->second.held)) {
                 return true;
             }
@@ -161,7 +161,7 @@ dictionary::iterator::~iterator() = default;
 
 dictionary::iterator& dictionary::iterator::operator++()
 {
-    _impl->cursor = _impl->cursor->second.next;
+    _impl->cursor = ordered_entries::after(*_impl->cursor);
     return *this;
 }
 
@@ -234,7 +234,7 @@ dictionary::const_iterator::~const_iterator() = default;
 
 dictionary::const_iterator& dictionary::const_iterator::operator++()
 {
-    _impl->cursor = _impl->cursor->second.next;
+    _impl->cursor = ordered_entries::after(*_impl->cursor);
     return *this;
 }
 

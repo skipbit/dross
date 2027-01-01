@@ -12,7 +12,7 @@ namespace dross {
 
 ordered_entries::slot::slot(const slot& other)
     : held(other.held)
-    , place(other.place)
+    , _place(other._place)
 {
 }
 
@@ -22,7 +22,7 @@ ordered_entries::ordered_entries(const ordered_entries& other)
 {
     std::vector<entry*> in_order(_by_key.size());
     for (entry& copied : _by_key) {
-        in_order[copied.second.place] = &copied;
+        in_order[copied.second._place] = &copied;
     }
     for (entry* next : in_order) {
         link(*next);
@@ -45,7 +45,12 @@ ordered_entries::entry* ordered_entries::first() const noexcept
 
 ordered_entries::entry* ordered_entries::past_last() const noexcept
 {
-    return (_last == nullptr) ? nullptr : _last->second.next;
+    return (_last == nullptr) ? nullptr : _last->second._next;
+}
+
+ordered_entries::entry* ordered_entries::after(const entry& current) noexcept
+{
+    return current.second._next;
 }
 
 bool ordered_entries::contains(const std::string& key) const
@@ -72,7 +77,7 @@ value& ordered_entries::operator[](const std::string& key)
 {
     const auto [found, added] = _by_key.try_emplace(key);
     if (added) {
-        found->second.place = _by_key.size() - 1;
+        found->second._place = _by_key.size() - 1;
         link(*found);
     }
     return found->second.held;
@@ -101,7 +106,7 @@ bool ordered_entries::operator==(const ordered_entries& other) const
 
 void ordered_entries::link(entry& next) noexcept
 {
-    ((_last == nullptr) ? _first : _last->second.next) = &next;
+    ((_last == nullptr) ? _first : _last->second._next) = &next;
     _last = &next;
 }
 
