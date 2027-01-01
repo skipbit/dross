@@ -152,7 +152,8 @@ public:
      *
      * If the key doesn't exist, a new entry is created at the end with a
      * default value. References to the other entries, and iterators, stay
-     * valid.
+     * valid. A loop over the dictionary visits the entries added during it
+     * too, so one that adds an entry on every step does not end.
      */
     value& operator[](const std::string& key);
 

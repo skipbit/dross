@@ -942,6 +942,21 @@ TEST(dictionary_test, assigning_to_a_key_that_is_there_keeps_its_place)
     EXPECT_EQ(entries["name"], dross::value{ "other" });
 }
 
+TEST(dictionary_test, a_loop_visits_the_entries_added_during_it)
+{
+    dross::dictionary entries;
+    entries["b"] = 1;
+    std::vector<std::string> visited;
+    for (const auto& [key, held] : entries) {
+        visited.push_back(key);
+        if (key == "b") {
+            entries["c"] = 2;
+            entries["a"] = 3;
+        }
+    }
+    EXPECT_EQ(visited, (std::vector<std::string>{ "b", "c", "a" }));
+}
+
 TEST(dictionary_test, copies_keep_the_order)
 {
     const dross::dictionary original = package();
