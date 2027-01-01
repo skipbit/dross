@@ -337,7 +337,8 @@ dictionary
    :protected-members:
    :undoc-members:
 
-The ``dictionary`` class provides key-value storage:
+The ``dictionary`` class provides key-value storage, and keeps its entries in
+the order their keys were added:
 
 .. code-block:: cpp
 

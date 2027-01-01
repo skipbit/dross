@@ -53,6 +53,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/type/function_check.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/nesting.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/number.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/type/ordered_entries.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/string.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/timestamp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/type/timezone.cpp

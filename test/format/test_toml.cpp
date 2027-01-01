@@ -402,7 +402,7 @@ TEST(toml_test, offset_datetimes_are_timestamps)
     d["list"] = value(array{ value(dross::timestamp{ 2024, 1, 21, 6, 30, 0 }) });
     auto written = toml::serialize(d);
     ASSERT_TRUE(written.has_value());
-    EXPECT_EQ(std::string(*written), "list = [2024-01-21T06:30:00Z]\nwhen = 2024-01-21T15:30:00+09:00\n");
+    EXPECT_EQ(std::string(*written), "when = 2024-01-21T15:30:00+09:00\nlist = [2024-01-21T06:30:00Z]\n");
     auto read = toml::deserialize(*written);
     ASSERT_TRUE(read.has_value());
     EXPECT_EQ(read.value(), d);
@@ -1715,4 +1715,70 @@ TEST(toml_test, detailed_boolean_validation)
     EXPECT_TRUE(value_obj.is<boolean>());
     auto bool_value = value_obj.as<boolean>();
     EXPECT_TRUE(bool_value);
+}
+
+namespace {
+
+std::vector<std::string> keys_of(const dross::dictionary& entries)
+{
+    std::vector<std::string> keys;
+    for (const auto& [key, held] : entries) {
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+}  // namespace
+
+TEST(toml_test, keys_are_read_in_the_order_the_document_names_them)
+{
+    const auto read = dross::toml::deserialize(dross::data{ "version = 1\n"
+                                                            "name = \"x\"\n"
+                                                            "site.url = \"u\"\n"
+                                                            "license = \"MIT\"\n"
+                                                            "site.alt = \"v\"\n"
+                                                            "point = { y = 1, x.b = 2, x.a = 3, w = 4 }\n"
+                                                            "[tool.zeta]\n"
+                                                            "[[bin]]\n"
+                                                            "path = \"p\"\n"
+                                                            "name = \"n\"\n"
+                                                            "[about]\n"
+                                                            "[tool.alpha]\n"
+                                                            "[tool]\n"
+                                                            "last = 1\n"
+                                                            "[[bin]]\n" });
+    ASSERT_TRUE(read.has_value()) << read.error().message();
+    using keys = std::vector<std::string>;
+    EXPECT_EQ(keys_of(*read), (keys{ "version", "name", "site", "license", "point", "tool", "bin", "about" }));
+    EXPECT_EQ(keys_of(*(*read)["site"].get_if<dross::dictionary>()), (keys{ "url", "alt" }));
+    const auto& point = *(*read)["point"].get_if<dross::dictionary>();
+    EXPECT_EQ(keys_of(point), (keys{ "y", "x", "w" }));
+    EXPECT_EQ(keys_of(*point["x"].get_if<dross::dictionary>()), (keys{ "b", "a" }));
+    EXPECT_EQ(keys_of(*(*read)["tool"].get_if<dross::dictionary>()), (keys{ "zeta", "alpha", "last" }));
+    const auto& bins = *(*read)["bin"].get_if<dross::array>();
+    ASSERT_EQ(bins.length(), 2U);
+    EXPECT_EQ(keys_of(*bins[0].get_if<dross::dictionary>()), (keys{ "path", "name" }));
+}
+
+TEST(toml_test, keys_are_written_in_order_with_headers_after_the_others)
+{
+    dross::dictionary table;
+    table["z"] = 1;
+    table["a"] = 2;
+    dross::dictionary document;
+    document["package"] = table;
+    document["version"] = 1;
+    document["inline"] = dross::array{ dross::value{ 0 }, dross::value{ table } };
+    document["bin"] = dross::array{ dross::value{ table } };
+    document["name"] = "x";
+    document["about"] = table;
+
+    const auto written = dross::toml::serialize(document);
+    ASSERT_TRUE(written.has_value()) << written.error().message();
+    EXPECT_EQ(static_cast<std::string>(*written), "version = 1\n"
+                                                  "inline = [0, {z = 1, a = 2}]\n"
+                                                  "name = \"x\"\n"
+                                                  "\n[package]\nz = 1\na = 2\n"
+                                                  "\n[[bin]]\nz = 1\na = 2\n"
+                                                  "\n[about]\nz = 1\na = 2\n");
 }

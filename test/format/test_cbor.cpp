@@ -820,3 +820,18 @@ TEST(cbor_object_test, an_object_whose_value_is_not_written_gives_the_error)
     ASSERT_FALSE(refused.has_value());
     EXPECT_TRUE(refused.error() == std::errc::operation_not_supported);
 }
+
+TEST(cbor_serialize_test, map_keys_keep_their_order)
+{
+    dross::dictionary entries;
+    entries["b"] = 1;
+    entries["a"] = 2;
+    entries["c"] = 3;
+    const auto bytes = dross::cbor::serialize(entries);
+    ASSERT_TRUE(bytes.has_value()) << bytes.error().message();
+    EXPECT_EQ(*bytes, (dross::data{ 0xa3, 0x61, 'b', 0x01, 0x61, 'a', 0x02, 0x61, 'c', 0x03 }));
+
+    const auto read = dross::cbor::deserialize(*bytes);
+    ASSERT_TRUE(read.has_value()) << read.error().message();
+    EXPECT_EQ(dross::cbor::serialize(*read), bytes);
+}

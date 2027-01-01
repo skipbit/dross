@@ -893,3 +893,156 @@ TEST(dictionary_test, iterators_follow_the_entries_to_the_target_of_a_move)
     dross::dictionary moved(std::move(original));
     EXPECT_EQ(first, moved.begin());
 }
+
+// =============================================================================
+// Order of the entries
+// =============================================================================
+
+namespace {
+
+std::vector<std::string> keys_of(const dross::dictionary& entries)
+{
+    std::vector<std::string> keys;
+    for (const auto& [key, held] : entries) {
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+dross::dictionary package()
+{
+    dross::dictionary result;
+    result["name"] = "dross";
+    result["version"] = 4;
+    result["authors"] = dross::array{ dross::value{ "one" } };
+    result["license"] = "MIT";
+    return result;
+}
+
+std::vector<std::string> package_keys()
+{
+    return { "name", "version", "authors", "license" };
+}
+
+}  // namespace
+
+TEST(dictionary_test, entries_are_visited_in_the_order_they_were_added)
+{
+    dross::dictionary entries = package();
+    EXPECT_EQ(keys_of(entries), package_keys());
+
+    std::vector<std::string> visited;
+    for (auto [key, held] : entries) {
+        visited.push_back(key);
+        held = nullptr;
+    }
+    EXPECT_EQ(visited, package_keys());
+    EXPECT_FALSE(entries["license"]);
+}
+
+TEST(dictionary_test, assigning_to_a_key_that_is_there_keeps_its_place)
+{
+    dross::dictionary entries = package();
+    entries["name"] = "other";
+    EXPECT_EQ(keys_of(entries), package_keys());
+    EXPECT_EQ(entries["name"], dross::value{ "other" });
+}
+
+TEST(dictionary_test, copies_keep_the_order)
+{
+    const dross::dictionary original = package();
+
+    dross::dictionary copied(original);
+    EXPECT_EQ(keys_of(copied), package_keys());
+    copied["added"] = 1;
+    EXPECT_EQ(keys_of(copied).back(), "added");
+    EXPECT_EQ(original.size(), package_keys().size());
+
+    dross::dictionary assigned;
+    assigned["zebra"] = 1;
+    assigned = original;
+    EXPECT_EQ(keys_of(assigned), package_keys());
+
+    // Without an array or a dictionary inside, assigning takes another path.
+    dross::dictionary flat;
+    flat["b"] = 1;
+    flat["a"] = 2;
+    dross::dictionary flat_target;
+    flat_target["a"] = 3;
+    flat_target = flat;
+    EXPECT_EQ(keys_of(flat_target), (std::vector<std::string>{ "b", "a" }));
+    flat_target["c"] = 4;
+    EXPECT_EQ(keys_of(flat_target), (std::vector<std::string>{ "b", "a", "c" }));
+    EXPECT_EQ(keys_of(flat), (std::vector<std::string>{ "b", "a" }));
+}
+
+TEST(dictionary_test, moves_keep_the_order_and_the_source_starts_again)
+{
+    dross::dictionary original = package();
+    dross::dictionary moved(std::move(original));
+    EXPECT_EQ(keys_of(moved), package_keys());
+
+    original["z"] = 1;
+    original["a"] = 2;
+    EXPECT_EQ(keys_of(original), (std::vector<std::string>{ "z", "a" }));
+
+    original = std::move(moved);
+    EXPECT_EQ(keys_of(original), package_keys());
+    moved["y"] = 1;
+    moved["b"] = 2;
+    EXPECT_EQ(keys_of(moved), (std::vector<std::string>{ "y", "b" }));
+}
+
+TEST(dictionary_test, copies_nested_deeper_than_the_recursion_keep_the_order)
+{
+    constexpr int kDepth = 200;
+    dross::dictionary outer = package();
+    for (int i = 0; i < kDepth; ++i) {
+        dross::dictionary wrapper;
+        wrapper["z"] = i;
+        wrapper["inner"] = std::move(outer);
+        wrapper["a"] = i;
+        outer = std::move(wrapper);
+    }
+
+    const dross::dictionary copied(outer);
+    EXPECT_EQ(copied, outer);
+    const dross::dictionary* level = &copied;
+    for (int i = 0; i < kDepth; ++i) {
+        ASSERT_EQ(keys_of(*level), (std::vector<std::string>{ "z", "inner", "a" })) << i;
+        level = (*level)["inner"].get_if<dross::dictionary>();
+        ASSERT_NE(level, nullptr);
+    }
+    EXPECT_EQ(keys_of(*level), package_keys());
+}
+
+TEST(dictionary_test, adding_keeps_references_and_iterators_valid)
+{
+    dross::dictionary entries;
+    dross::value& first = entries["m"];
+    first = 1;
+    auto position = entries.begin();
+    for (int i = 0; i < 1000; ++i) {
+        entries["key" + std::to_string(i)] = i;
+    }
+    EXPECT_EQ(&first, &entries["m"]);
+    EXPECT_EQ((*position).first, "m");
+    ++position;
+    EXPECT_EQ((*position).first, "key0");
+}
+
+TEST(dictionary_test, comparing_ignores_the_order_but_not_the_entries)
+{
+    dross::dictionary lhs;
+    lhs["a"] = 1;
+    lhs["b"] = 2;
+    dross::dictionary rhs;
+    rhs["b"] = 2;
+    rhs["a"] = 1;
+    EXPECT_EQ(lhs, rhs);
+    rhs["a"] = 3;
+    EXPECT_NE(lhs, rhs);
+    rhs["a"] = 1;
+    rhs["c"] = 1;
+    EXPECT_NE(lhs, rhs);
+}

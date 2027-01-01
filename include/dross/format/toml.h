@@ -63,6 +63,7 @@ namespace dross::toml {
  * Converts TOML format text data to dross dictionary type.
  * The input data is expected to be valid UTF-8 encoded TOML content.
  * TOML documents always have a table (dictionary) as their root structure.
+ * A dictionary gives its keys in the order the document first names them.
  *
  * @param input TOML format binary data (UTF-8 encoded)
  * @return Parsed dictionary structure on success, error on failure. The
@@ -130,7 +131,9 @@ std::expected<dictionary, error> deserialize(const data& input);
  *   read, counted as deserialize() counts them
  *
  * Serialization rules:
- * - Dictionary keys are sorted alphabetically for consistent output
+ * - Keys are written in the order the dictionary gives them, except that
+ *   within a table those written under a header of their own, as tables
+ *   and arrays of tables are, come after the others
  * - Arrays are formatted with proper spacing
  * - Nested tables use dotted notation when appropriate
  * - An array whose elements are all dictionaries is written as an array

@@ -2,37 +2,37 @@
 
 #include "dross/type/value.h"
 #include "type/nesting.h"
+#include "type/ordered_entries.h"
 
-#include <algorithm>
 #include <cstddef>
-#include <map>
 #include <memory>
 #include <string>
 #include <utility>
 
 namespace dross {
 
-// Hidden from the library's exported symbol table, as the node it is built
-// on is.
+// Hidden from the library's exported symbol table, as the node and the
+// entries they are built on are.
 #if defined(__GNUC__) || defined(__clang__)
-#define DROSS_DICTIONARY_STORAGE_HIDDEN __attribute__((visibility("hidden")))
+#define DROSS_DICTIONARY_HIDDEN __attribute__((visibility("hidden")))
 #else
-#define DROSS_DICTIONARY_STORAGE_HIDDEN
+#define DROSS_DICTIONARY_HIDDEN
 #endif
 
-class DROSS_DICTIONARY_STORAGE_HIDDEN dictionary::storage final : public nesting::node {
+class DROSS_DICTIONARY_HIDDEN dictionary::storage final : public nesting::node {
 public:
-    std::map<std::string, dross::value> contents;
+    ordered_entries contents;
 
     [[nodiscard]] bool has_containers() const
     {
-        return std::any_of(contents.begin(), contents.end(), [](const auto& entry) {
-            return nesting::is_container(entry.second);
-        });
+        for (const auto* entry = contents.first(); entry != nullptr; entry = entry->second.next) {
+            if (nesting::is_container(entry->second.held)) {
+                return true;
+            }
+        }
+        return false;
     }
 };
-
-#undef DROSS_DICTIONARY_STORAGE_HIDDEN
 
 dictionary::dictionary()
     : _store(std::make_unique<storage>())
@@ -114,14 +114,15 @@ const value& dictionary::operator[](const std::string& key) const
     return _store->contents.at(key);
 }
 
-class dictionary::iterator::impl {
+class DROSS_DICTIONARY_HIDDEN dictionary::iterator::impl {
 public:
-    explicit impl(std::map<std::string, dross::value>::iterator i)
-        : cursor(i)
+    explicit impl(ordered_entries::entry* entry)
+        : cursor(entry)
     {
     }
 
-    std::map<std::string, dross::value>::iterator cursor;
+    // The entry pointed to, or nullptr at the end.
+    ordered_entries::entry* cursor;
 };
 
 dictionary::iterator::iterator(std::unique_ptr<impl> i)
@@ -130,7 +131,7 @@ dictionary::iterator::iterator(std::unique_ptr<impl> i)
 }
 
 dictionary::iterator::iterator()
-    : _impl(std::make_unique<impl>(std::map<std::string, dross::value>::iterator{}))
+    : _impl(std::make_unique<impl>(nullptr))
 {
 }
 
@@ -146,7 +147,7 @@ dictionary::iterator& dictionary::iterator::operator=(const iterator& other)
 }
 
 dictionary::iterator::iterator(iterator&& other) noexcept
-    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::map<std::string, dross::value>::iterator{})))
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(nullptr)))
 {
 }
 
@@ -160,7 +161,7 @@ dictionary::iterator::~iterator() = default;
 
 dictionary::iterator& dictionary::iterator::operator++()
 {
-    ++(_impl->cursor);
+    _impl->cursor = _impl->cursor->second.next;
     return *this;
 }
 
@@ -173,7 +174,7 @@ dictionary::iterator dictionary::iterator::operator++(int)
 
 dictionary::iterator::reference dictionary::iterator::operator*() const
 {
-    return { _impl->cursor->first, _impl->cursor->second };
+    return { _impl->cursor->first, _impl->cursor->second.held };
 }
 
 bool operator==(const dictionary::iterator& lhs, const dictionary::iterator& rhs)
@@ -181,14 +182,15 @@ bool operator==(const dictionary::iterator& lhs, const dictionary::iterator& rhs
     return (lhs._impl->cursor == rhs._impl->cursor);
 }
 
-class dictionary::const_iterator::impl {
+class DROSS_DICTIONARY_HIDDEN dictionary::const_iterator::impl {
 public:
-    explicit impl(std::map<std::string, dross::value>::const_iterator i)
-        : cursor(i)
+    explicit impl(const ordered_entries::entry* entry)
+        : cursor(entry)
     {
     }
 
-    std::map<std::string, dross::value>::const_iterator cursor;
+    // The entry pointed to, or nullptr at the end.
+    const ordered_entries::entry* cursor;
 };
 
 dictionary::const_iterator::const_iterator(std::unique_ptr<impl> i)
@@ -197,7 +199,7 @@ dictionary::const_iterator::const_iterator(std::unique_ptr<impl> i)
 }
 
 dictionary::const_iterator::const_iterator()
-    : _impl(std::make_unique<impl>(std::map<std::string, dross::value>::const_iterator{}))
+    : _impl(std::make_unique<impl>(nullptr))
 {
 }
 
@@ -218,7 +220,7 @@ dictionary::const_iterator& dictionary::const_iterator::operator=(const const_it
 }
 
 dictionary::const_iterator::const_iterator(const_iterator&& other) noexcept
-    : _impl(std::exchange(other._impl, std::make_unique<impl>(std::map<std::string, dross::value>::const_iterator{})))
+    : _impl(std::exchange(other._impl, std::make_unique<impl>(nullptr)))
 {
 }
 
@@ -232,7 +234,7 @@ dictionary::const_iterator::~const_iterator() = default;
 
 dictionary::const_iterator& dictionary::const_iterator::operator++()
 {
-    ++(_impl->cursor);
+    _impl->cursor = _impl->cursor->second.next;
     return *this;
 }
 
@@ -245,7 +247,7 @@ dictionary::const_iterator dictionary::const_iterator::operator++(int)
 
 dictionary::const_iterator::reference dictionary::const_iterator::operator*() const
 {
-    return { _impl->cursor->first, _impl->cursor->second };
+    return { _impl->cursor->first, _impl->cursor->second.held };
 }
 
 bool operator==(const dictionary::const_iterator& lhs, const dictionary::const_iterator& rhs)
@@ -255,32 +257,34 @@ bool operator==(const dictionary::const_iterator& lhs, const dictionary::const_i
 
 dictionary::iterator dictionary::begin()
 {
-    return iterator(std::make_unique<iterator::impl>(_store->contents.begin()));
+    return iterator(std::make_unique<iterator::impl>(_store->contents.first()));
 }
 
 dictionary::iterator dictionary::end()
 {
-    return iterator(std::make_unique<iterator::impl>(_store->contents.end()));
+    return iterator(std::make_unique<iterator::impl>(_store->contents.past_last()));
 }
 
 dictionary::const_iterator dictionary::begin() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cbegin()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.first()));
 }
 
 dictionary::const_iterator dictionary::end() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cend()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.past_last()));
 }
 
 dictionary::const_iterator dictionary::cbegin() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cbegin()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.first()));
 }
 
 dictionary::const_iterator dictionary::cend() const
 {
-    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.cend()));
+    return const_iterator(std::make_unique<const_iterator::impl>(_store->contents.past_last()));
 }
+
+#undef DROSS_DICTIONARY_HIDDEN
 
 }  // namespace dross
