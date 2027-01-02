@@ -10,6 +10,8 @@
 namespace dross::json {
 
 /**
+ * @namespace dross::json
+ *
  * @brief JSON (RFC 8259) reader and writer.
  *
  * Kinds:

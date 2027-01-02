@@ -10,6 +10,8 @@
 namespace dross::cbor {
 
 /**
+ * @namespace dross::cbor
+ *
  * @brief CBOR (RFC 8949) reader and writer.
  *
  * CBOR is a binary format with the kinds JSON has, and also bytes, times and

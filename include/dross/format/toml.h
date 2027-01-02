@@ -10,6 +10,8 @@
 namespace dross::toml {
 
 /**
+ * @namespace dross::toml
+ *
  * @brief TOML format parser and serializer.
  *
  * This module provides functionality to convert between TOML format binary data
@@ -34,7 +36,6 @@ namespace dross::toml {
  * A timestamp always has an offset, so a local date-time, a local date and
  * a local time are not read.
  *
- * @example
  * @code
  * // Deserialize TOML data to dictionary structure
  * dross::data toml_content{"title = \"Example\"\nversion = 1.0"};
