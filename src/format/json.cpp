@@ -600,9 +600,15 @@ public:
     {
         auto written = write_value(input);
         while (written && ! _open.empty()) {
-            written = std::visit([this](auto& items) {
-                return write_next(items);
+            const auto next = std::visit([this](auto& items) {
+                return take_next(items);
             }, _open.back());
+            if (! next) {
+                return std::unexpected(next.error());
+            }
+            if (*next != nullptr) {
+                written = write_value(**next);
+            }
         }
         if (! written) {
             return std::unexpected(written.error());
@@ -627,24 +633,26 @@ private:
         return std::unexpected(error{ std::errc::operation_not_supported, std::move(detail) });
     }
 
-    std::expected<void, error> write_next(remaining_items& items)
+    // Each take_next() gives the value to write next, or nullptr once it has
+    // closed the innermost array or dictionary.
+    std::expected<const value*, error> take_next(remaining_items& items)
     {
         if (items.next == items.end) {
             _out.close(']');
             _open.pop_back();
-            return {};
+            return nullptr;
         }
         const value& item = *items.next;
         ++items.next;
-        return write_value(item);
+        return &item;
     }
 
-    std::expected<void, error> write_next(remaining_entries& entries)
+    std::expected<const value*, error> take_next(remaining_entries& entries)
     {
         if (entries.next == entries.end) {
             _out.close('}');
             _open.pop_back();
-            return {};
+            return nullptr;
         }
         const auto& [name, item] = *entries.next;
         ++entries.next;
@@ -652,7 +660,7 @@ private:
             return refuse("a key is not valid UTF-8");
         }
         _out.name(quoted(name));
-        return write_value(item);
+        return &item;
     }
 
     // Writes a scalar, or the start of an array or a dictionary.
