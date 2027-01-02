@@ -68,6 +68,11 @@ std::size_t ordered_entries::size() const noexcept
     return _by_key.size();
 }
 
+value& ordered_entries::at(const std::string& key)
+{
+    return _by_key.at(key).held;
+}
+
 const value& ordered_entries::at(const std::string& key) const
 {
     return _by_key.at(key).held;

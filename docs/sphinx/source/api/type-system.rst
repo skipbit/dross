@@ -38,16 +38,13 @@ The ``value`` class is the central polymorphic type that can hold any supported 
     // A bare `true` would select the arithmetic constructor and end up as a
     // number, so the boolean above is wrapped explicitly.
 
-    // Ask is<T>() first: when the value holds another type, as<T>() hands
-    // back a default-constructed T instead of the contained object
-    if (v1.is<dross::number>()) {
-        auto num = v1.as<dross::number>();
-        std::cout << num << std::endl;  // number has operator<<
+    // as<T>() gives the T, or an error when the value holds something else
+    if (const auto num = v1.as<dross::number>()) {
+        std::cout << *num << std::endl;  // number has operator<<
     }
 
-    if (v5.is<dross::timestamp>()) {
-        auto ts = v5.as<dross::timestamp>();
-        std::cout << "Meeting time: " << ts << std::endl;
+    if (const auto ts = v5.as<dross::timestamp>()) {
+        std::cout << "Meeting time: " << *ts << std::endl;
     }
 
 boolean
@@ -317,14 +314,12 @@ The ``array`` class provides a dynamic array of values:
     // Range-based for loop. value itself has no operator<<, so dispatch on
     // the contained type and print that.
     for (const auto& val : arr) {
-        if (val.is<dross::number>()) {
-            std::cout << val.as<dross::number>() << std::endl;
-        } else if (val.is<dross::string>()) {
-            std::string text = val.as<dross::string>();
-            std::cout << text << std::endl;
-        } else if (val.is<dross::array>()) {
-            std::cout << "array of " << val.as<dross::array>().length()
-                      << std::endl;
+        if (const auto* number = val.get_if<dross::number>()) {
+            std::cout << *number << std::endl;
+        } else if (const auto* text = val.get_if<dross::string>()) {
+            std::cout << std::string(*text) << std::endl;
+        } else if (const auto* items = val.get_if<dross::array>()) {
+            std::cout << "array of " << items->length() << std::endl;
         }
     }
 
@@ -358,13 +353,11 @@ the order their keys were added:
 
     std::cout << "Size: " << dict.size() << std::endl;  // 3
 
-    // operator[] inserts a default-constructed value for a missing key,
-    // so ask contains() first when you only mean to read.
+    // operator[] adds a null value for a missing key. value_for() does not:
+    // it throws std::out_of_range, so ask contains() first when unsure.
     if (dict.contains("name")) {
-        const dross::value& name = dict["name"];
-        if (name.is<dross::string>()) {
-            std::string text = name.as<dross::string>();
-            std::cout << "Name: " << text << std::endl;
+        if (const auto name = dict.value_for("name").as<std::string>()) {
+            std::cout << "Name: " << *name << std::endl;
         }
     }
 
@@ -463,14 +456,49 @@ detail when there is one.
 ``value`` is inspected and unwrapped with member templates:
 
 - ``is<T>()`` - Check whether the value currently holds type ``T``
-- ``as<T>()`` - Retrieve the value as type ``T``. When the value holds
-  another type it returns a default-constructed ``T`` rather than the
-  contained object, so check ``is<T>()`` first. It does not throw. It
-  copies what is held
+- ``as<T>()`` - Convert the value to ``T``, given as a
+  ``std::expected<T, dross::error>``. ``T`` is a type a ``value`` holds or
+  any other that has a conversion, such as ``int``, ``std::string`` or
+  ``std::vector<int>``. It fails when the value holds another type or is
+  null. It copies what is held
 - ``get_if<T>()`` - Read the held ``T`` without copying it: a pointer to
   it, or ``nullptr`` when the value holds another type. The pointer stays
   valid until the value is assigned to or destroyed, and a temporary value
   is refused
+
+A ``value`` that holds an ``array`` or a ``dictionary`` is read with
+``[]``, or with the named ``value_at()`` for an index and ``value_for()``
+for a key. What is not there reads as a null ``value``, and so does any
+part of it, so one check at the end covers the whole path:
+
+.. code-block:: cpp
+
+    #include <iostream>
+
+    #include <dross/type.h>
+
+    dross::dictionary server;
+    server["ports"] = dross::array{8001, 8002};
+    server["debug"] = false;
+
+    dross::dictionary root;
+    root["server"] = server;
+    const dross::value config = root;
+
+    if (const auto port = config["server"]["ports"][0].as<int>()) {
+        std::cout << "Port: " << *port << std::endl;
+    }
+
+    // A default for what is missing or holds another type
+    const int retries = config["server"]["retries"].as<int>().value_or(3);
+
+    // The result is true when there is a bool, whatever that bool is, so
+    // take the bool out of it before testing it
+    const bool debug = config["server"]["debug"].as<bool>().value_or(false);
+
+Reading a ``value`` this way never adds an entry, unlike ``[]`` of a
+``dictionary``. A temporary ``value`` is refused, as what is read belongs to
+it.
 
 Example:
 
@@ -501,16 +529,14 @@ Example:
 
     // Value type conversion
     dross::value v = 42;
-    if (v.is<dross::number>()) {
-        dross::number num = v.as<dross::number>();
-        std::string s = to_string(num);  // STL-style conversion
+    if (const auto num = v.as<dross::number>()) {
+        std::string s = to_string(*num);  // STL-style conversion
     }
 
     // Timestamp in value
     dross::value ts_value = dross::timestamp::now();
-    if (ts_value.is<dross::timestamp>()) {
-        auto ts = ts_value.as<dross::timestamp>();
-        std::cout << "Current time: " << ts.format("%Y-%m-%d %H:%M:%S") << std::endl;
+    if (const auto ts = ts_value.as<dross::timestamp>()) {
+        std::cout << "Current time: " << ts->format("%Y-%m-%d %H:%M:%S") << std::endl;
     }
 
 Converting Types to and from value
@@ -542,12 +568,8 @@ any shape:
 
         static std::expected<point, dross::error> from_value(const dross::value& v)
         {
-            const auto* d = v.get_if<dross::dictionary>();
-            if (d == nullptr || ! d->contains("x") || ! d->contains("y")) {
-                return std::unexpected(dross::value_errc::kind_mismatch);
-            }
-            auto x = dross::value_traits<int>::from_value((*d)["x"]);
-            auto y = dross::value_traits<int>::from_value((*d)["y"]);
+            const auto x = v["x"].as<int>();
+            const auto y = v["y"].as<int>();
             if (! x || ! y) {
                 return std::unexpected(! x ? x.error() : y.error());
             }

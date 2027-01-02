@@ -5,7 +5,6 @@
 #include "dross/type/number.h"
 #include "dross/type/timestamp.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <gtest/gtest.h>
 
@@ -377,22 +376,22 @@ TEST(cbor_deserialize_test, floats_are_read_as_floating_point_numbers)
     EXPECT_EQ(read_ok("fa7f7fffff"), dross::value{ dross::number{ 3.4028234663852886e+38F } });
     EXPECT_EQ(read_ok("fb3ff199999999999a"), dross::value{ 1.1 });
     EXPECT_EQ(read_ok("fbc010666666666666"), dross::value{ -4.1 });
-    EXPECT_TRUE(read_ok("f93c00").as<dross::number>().is_floating_point());
-    EXPECT_TRUE(read_ok("f97e00").as<dross::number>().is_nan());
-    EXPECT_TRUE(read_ok("fa7fc00000").as<dross::number>().is_nan());
-    EXPECT_TRUE(read_ok("fb7ff8000000000000").as<dross::number>().is_nan());
+    EXPECT_TRUE(read_ok("f93c00").as<dross::number>().value().is_floating_point());
+    EXPECT_TRUE(read_ok("f97e00").as<dross::number>().value().is_nan());
+    EXPECT_TRUE(read_ok("fa7fc00000").as<dross::number>().value().is_nan());
+    EXPECT_TRUE(read_ok("fb7ff8000000000000").as<dross::number>().value().is_nan());
     // A half has no C++ type to be shortest for, so it reads as its value.
-    EXPECT_EQ(static_cast<std::string>(read_ok("f92e66").as<dross::number>()), "0.0999755859375");
-    EXPECT_EQ(static_cast<std::string>(read_ok("fa3dcccccd").as<dross::number>()), "0.1");
+    EXPECT_EQ(static_cast<std::string>(read_ok("f92e66").as<dross::number>().value()), "0.0999755859375");
+    EXPECT_EQ(static_cast<std::string>(read_ok("fa3dcccccd").as<dross::number>().value()), "0.1");
 }
 
 TEST(cbor_deserialize_test, an_epoch_time_is_read_as_utc)
 {
     // RFC 8949, Appendix A.
-    EXPECT_EQ(read_ok("c11a514b67b0").as<dross::timestamp>().format(dross::timestamp::format_type::rfc3339), "2013-03-21T20:04:00Z");
-    EXPECT_EQ(read_ok("c1fb41d452d9ec200000").as<dross::timestamp>().format(dross::timestamp::format_type::rfc3339), "2013-03-21T20:04:00.5Z");
+    EXPECT_EQ(read_ok("c11a514b67b0").as<dross::timestamp>().value().format(dross::timestamp::format_type::rfc3339), "2013-03-21T20:04:00Z");
+    EXPECT_EQ(read_ok("c1fb41d452d9ec200000").as<dross::timestamp>().value().format(dross::timestamp::format_type::rfc3339), "2013-03-21T20:04:00.5Z");
     // -1.5 seconds: 1969-12-31T23:59:58.5Z.
-    EXPECT_EQ(read_ok("c1f9be00").as<dross::timestamp>().format(dross::timestamp::format_type::rfc3339), "1969-12-31T23:59:58.5Z");
+    EXPECT_EQ(read_ok("c1f9be00").as<dross::timestamp>().value().format(dross::timestamp::format_type::rfc3339), "1969-12-31T23:59:58.5Z");
 }
 
 TEST(cbor_deserialize_test, a_time_with_a_long_fraction_is_read)
@@ -479,7 +478,7 @@ TEST(cbor_deserialize_test, a_bignum_of_more_than_4096_digits_is_refused)
 
 TEST(cbor_deserialize_test, a_zero_mantissa_is_zero_whatever_the_exponent)
 {
-    const auto zero = read_ok("c48219100000").as<dross::number>();
+    const auto zero = read_ok("c48219100000").as<dross::number>().value();
     EXPECT_EQ(zero, dross::number{ 0 });
     EXPECT_TRUE(zero.is_floating_point());
 }
@@ -633,8 +632,8 @@ TEST(cbor_deserialize_test, indefinite_lengths_are_read)
     EXPECT_EQ(read_ok("bfff"), dross::value{ dross::dictionary{} });
     EXPECT_EQ(read_ok("827f6161ff7f6162ff"), (dross::value{ dross::array{ "a", "b" } }));
     // A key, a bignum, a decimal fraction and a time, in chunks.
-    EXPECT_EQ(read_ok("bf7f61616162ff01ff").as<dross::dictionary>()["ab"], dross::value{ 1 });
-    EXPECT_EQ(read_ok("bf7f61616162ff7f61636164ffff").as<dross::dictionary>()["ab"], dross::value{ "cd" });
+    EXPECT_EQ(read_ok("bf7f61616162ff01ff").as<dross::dictionary>().value()["ab"], dross::value{ 1 });
+    EXPECT_EQ(read_ok("bf7f61616162ff7f61636164ffff").as<dross::dictionary>().value()["ab"], dross::value{ "cd" });
     EXPECT_EQ(read_ok("c25f41014100ff"), dross::value{ 256 });
     EXPECT_EQ(read_ok("c49f200fff"), dross::value{ 1.5 });
     EXPECT_EQ(read_ok("c07f6a323031332d30332d32316a5432303a30343a30305aff").as<dross::timestamp>(), dross::timestamp::from_string("2013-03-21T20:04:00Z").value());
@@ -705,7 +704,7 @@ TEST(cbor_deserialize_test, text_that_is_not_utf_8_is_refused)
 TEST(cbor_deserialize_test, undefined_is_read_as_null)
 {
     EXPECT_FALSE(static_cast<bool>(read_ok("f7")));
-    const auto entries = read_ok("a16161f7").as<dross::dictionary>();
+    const auto entries = read_ok("a16161f7").as<dross::dictionary>().value();
     EXPECT_TRUE(entries.contains("a"));
     EXPECT_FALSE(static_cast<bool>(entries["a"]));
 }

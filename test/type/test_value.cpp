@@ -9,10 +9,12 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 TEST(value_test, init_with_raw_int)
 {
@@ -39,7 +41,7 @@ TEST(value_test, braces_hold_the_enclosed_value)
     EXPECT_TRUE((dross::value{ dross::number{ 42 } }.is<dross::number>()));
     EXPECT_TRUE((dross::value{ dross::string{ "x" } }.is<dross::string>()));
     EXPECT_TRUE((dross::value{ dross::array{ 1, 2 } }.is<dross::array>()));
-    EXPECT_EQ((dross::value{ dross::array{ 1, 2 } }.as<dross::array>().length()), 2u);
+    EXPECT_EQ((dross::value{ dross::array{ 1, 2 } }.as<dross::array>().value().length()), 2u);
 }
 
 // bool is held as a boolean, other arithmetic types as a number, and a
@@ -48,7 +50,7 @@ TEST(value_test, bool_holds_a_boolean_and_characters_are_refused)
 {
     const dross::value flag = true;
     EXPECT_TRUE(flag.is<dross::boolean>());
-    EXPECT_TRUE(static_cast<bool>(flag.as<dross::boolean>()));
+    EXPECT_EQ(flag.as<bool>(), true);
 
     const dross::value small = std::uint8_t{ 7 };
     EXPECT_TRUE(small.is<dross::number>());
@@ -77,7 +79,7 @@ TEST(value_test, assignment_from_literals)
     v = buffer;
     EXPECT_TRUE(v.is<dross::string>());
     const dross::value from_buffer = buffer;
-    EXPECT_EQ(std::string(from_buffer.as<dross::string>()), "xyz");
+    EXPECT_EQ(from_buffer.as<std::string>(), "xyz");
 
     dross::dictionary d;
     d["age"] = 30;
@@ -320,53 +322,184 @@ TEST(value_test, is_type_checking)
     EXPECT_FALSE(empty_val.is<dross::dictionary>());
 }
 
-// Type casting tests
-TEST(value_test, value_cast_success)
+TEST(value_test, as_gives_what_is_held)
 {
-    const dross::value bool_val = dross::boolean(true);
-    const dross::value num_val = 42;
-    const dross::value str_val = "hello";
-    const dross::value arr_val = dross::array({ 1, 2, 3 });
+    const dross::array list{ 1, 2, 3 };
+    dross::dictionary table;
+    table["key"] = "text";
+    const auto now = dross::timestamp::now();
 
-    const auto extracted_bool = dross::value_cast<dross::boolean>(bool_val);
-    const auto extracted_num = dross::value_cast<dross::number>(num_val);
-    const auto extracted_str = dross::value_cast<dross::string>(str_val);
-    const auto extracted_arr = dross::value_cast<dross::array>(arr_val);
-
-    EXPECT_EQ(extracted_bool, dross::boolean(true));
-    EXPECT_EQ(extracted_num, dross::number(42));
-    EXPECT_EQ(extracted_str, dross::string("hello"));
-    EXPECT_EQ(extracted_arr, dross::array({ 1, 2, 3 }));
+    EXPECT_EQ(dross::value{ true }.as<dross::boolean>(), dross::boolean{ true });
+    EXPECT_EQ(dross::value{ 42 }.as<dross::number>(), dross::number{ 42 });
+    EXPECT_EQ(dross::value{ "hello" }.as<dross::string>(), dross::string{ "hello" });
+    EXPECT_EQ(dross::value{ list }.as<dross::array>(), list);
+    EXPECT_EQ(dross::value{ table }.as<dross::dictionary>(), table);
+    EXPECT_EQ(dross::value{ now }.as<dross::timestamp>(), now);
+    EXPECT_EQ(dross::value{ dross::data{ "bytes" } }.as<dross::data>(), dross::data{ "bytes" });
 }
 
-TEST(value_test, value_cast_wrong_type)
+namespace {
+
+template <typename T>
+void expect_no(const dross::value& held, const dross::value_errc reason)
 {
-    const dross::value num_val = 42;
-
-    // Casting to wrong type should return default constructed object
-    const auto extracted_bool = dross::value_cast<dross::boolean>(num_val);
-    const auto extracted_str = dross::value_cast<dross::string>(num_val);
-    const auto extracted_arr = dross::value_cast<dross::array>(num_val);
-
-    EXPECT_EQ(extracted_bool, dross::boolean());
-    EXPECT_EQ(extracted_str, dross::string());
-    EXPECT_EQ(extracted_arr, dross::array());
+    const auto converted = held.as<T>();
+    ASSERT_FALSE(converted.has_value());
+    EXPECT_EQ(converted.error(), reason);
 }
 
-TEST(value_test, value_cast_empty_value)
+}  // namespace
+
+TEST(value_test, as_fails_when_another_type_is_held)
 {
-    const dross::value empty_val;
+    const dross::value number = 42;
+    expect_no<dross::boolean>(number, dross::value_errc::kind_mismatch);
+    expect_no<dross::string>(number, dross::value_errc::kind_mismatch);
+    expect_no<dross::array>(number, dross::value_errc::kind_mismatch);
+    expect_no<dross::dictionary>(number, dross::value_errc::kind_mismatch);
+    expect_no<dross::timestamp>(number, dross::value_errc::kind_mismatch);
+    expect_no<dross::data>(number, dross::value_errc::kind_mismatch);
 
-    // Casting empty value should return default constructed objects
-    const auto extracted_num = dross::value_cast<dross::number>(empty_val);
-    const auto extracted_str = dross::value_cast<dross::string>(empty_val);
-    const auto extracted_arr = dross::value_cast<dross::array>(empty_val);
-    const auto extracted_dict = dross::value_cast<dross::dictionary>(empty_val);
+    const dross::value null;
+    expect_no<dross::boolean>(null, dross::value_errc::kind_mismatch);
+    expect_no<dross::number>(null, dross::value_errc::kind_mismatch);
+    expect_no<std::string>(null, dross::value_errc::kind_mismatch);
+}
 
-    EXPECT_EQ(extracted_num, dross::number());
-    EXPECT_EQ(extracted_str, dross::string());
-    EXPECT_EQ(extracted_arr, dross::array());
-    EXPECT_EQ(extracted_dict, dross::dictionary());
+TEST(value_test, as_gives_any_type_that_has_a_conversion)
+{
+    EXPECT_EQ(dross::value{ 42 }.as<int>(), 42);
+    EXPECT_EQ(dross::value{ 2.5 }.as<double>(), 2.5);
+    EXPECT_EQ(dross::value{ "hello" }.as<std::string>(), "hello");
+    EXPECT_EQ((dross::value{ dross::array{ 1, 2 } }.as<std::vector<int>>()), (std::vector<int>{ 1, 2 }));
+    EXPECT_EQ(dross::value{ 42 }.as<dross::value>(), dross::value{ 42 });
+
+    expect_no<int>(dross::value{ 2.5 }, dross::value_errc::out_of_range);
+    expect_no<std::uint8_t>(dross::value{ 256 }, dross::value_errc::out_of_range);
+    expect_no<std::vector<int>>(dross::value{ dross::array{ 1, "two" } }, dross::value_errc::kind_mismatch);
+}
+
+namespace {
+
+struct unconvertible { };
+
+template <typename T>
+concept can_convert_to_type = requires(const dross::value& held) { held.as<T>(); };
+
+}  // namespace
+
+// A type without a conversion is refused where as() is called.
+TEST(value_test, as_takes_only_a_type_that_has_a_conversion)
+{
+    static_assert(can_convert_to_type<dross::number>);
+    static_assert(can_convert_to_type<int>);
+    static_assert(can_convert_to_type<std::vector<int>>);
+    static_assert(! can_convert_to_type<char>);
+    static_assert(! can_convert_to_type<unconvertible>);
+}
+
+TEST(value_test, as_tells_a_false_from_no_boolean)
+{
+    EXPECT_EQ(dross::value{ false }.as<bool>(), false);
+    EXPECT_FALSE(dross::value{ false }.as<bool>().value_or(true));
+    EXPECT_TRUE(dross::value{}.as<bool>().value_or(true));
+}
+
+namespace {
+
+dross::value manifest()
+{
+    dross::dictionary layer;
+    layer["size"] = 12;
+    dross::dictionary result;
+    result["layers"] = dross::array{ layer, "second" };
+    result["nothing"] = nullptr;
+    return result;
+}
+
+}  // namespace
+
+TEST(value_test, a_part_is_read_by_key_and_by_index)
+{
+    const dross::value held = manifest();
+    EXPECT_EQ(held["layers"][0]["size"], dross::value{ 12 });
+    EXPECT_EQ(held["layers"][1], dross::value{ "second" });
+    EXPECT_EQ(held.value_for("layers").value_at(0).value_for("size"), dross::value{ 12 });
+
+    const std::string key = "layers";
+    const std::size_t last = 1;
+    EXPECT_EQ(&held[key][last], &(*held["layers"].get_if<dross::array>())[1]);
+}
+
+TEST(value_test, a_part_that_is_not_there_is_null)
+{
+    const dross::value held = manifest();
+
+    EXPECT_FALSE(held["missing"]);
+    EXPECT_FALSE(held["nothing"]);
+    EXPECT_FALSE(held["layers"][2]);
+    EXPECT_FALSE(held["missing"][0]["size"]);
+    // Another type than the one that is read.
+    EXPECT_FALSE(held[0]);
+    EXPECT_FALSE(held["layers"]["size"]);
+    EXPECT_FALSE(held["layers"][1]["size"]);
+
+    EXPECT_EQ(held, manifest());
+    expect_no<int>(held["layers"][2]["size"], dross::value_errc::kind_mismatch);
+}
+
+namespace {
+
+template <typename V>
+concept can_read_a_part_type = requires(V&& held, const std::string& key, const std::size_t index) {
+    std::forward<V>(held)[key];
+    std::forward<V>(held)[index];
+    std::forward<V>(held).value_for(key);
+    std::forward<V>(held).value_at(index);
+};
+
+template <typename V>
+concept can_read_some_part_type = requires(V&& held, const std::string& key) { std::forward<V>(held)[key]; }
+                                  || requires(V&& held, const std::size_t index) { std::forward<V>(held)[index]; }
+                                  || requires(V&& held, const std::string& key) { std::forward<V>(held).value_for(key); }
+                                  || requires(V&& held, const std::size_t index) { std::forward<V>(held).value_at(index); };
+
+}  // namespace
+
+// A reference into a temporary value would dangle.
+TEST(value_test, a_part_of_a_temporary_is_refused)
+{
+    static_assert(can_read_a_part_type<dross::value&>);
+    static_assert(can_read_a_part_type<const dross::value&>);
+    static_assert(! can_read_some_part_type<dross::value>);
+    static_assert(! can_read_some_part_type<const dross::value>);
+}
+
+namespace {
+
+template <typename I>
+concept can_index_type = requires(const dross::value& held, const I index) { held[index]; }
+                         || requires(const dross::value& held, const I index) { held.value_at(index); };
+
+}  // namespace
+
+// v['x'] means v["x"], and would read the element at the code of the character.
+TEST(value_test, a_character_or_a_bool_is_no_index)
+{
+    static_assert(can_index_type<int>);
+    static_assert(can_index_type<std::size_t>);
+    static_assert(can_index_type<std::uint8_t>);
+    static_assert(! can_index_type<char>);
+    static_assert(! can_index_type<wchar_t>);
+    static_assert(! can_index_type<char8_t>);
+    static_assert(! can_index_type<bool>);
+}
+
+// What is read belongs to the value, so it cannot be assigned to.
+TEST(value_test, a_part_is_read_only)
+{
+    static_assert(std::is_same_v<decltype(std::declval<dross::value&>()["key"]), const dross::value&>);
+    static_assert(std::is_same_v<decltype(std::declval<dross::value&>()[0]), const dross::value&>);
 }
 
 // Bool conversion tests
@@ -394,8 +527,7 @@ TEST(value_test, nested_array_with_mixed_types)
 
     EXPECT_TRUE(v.is<dross::array>());
 
-    const auto extracted = dross::value_cast<dross::array>(v);
-    EXPECT_EQ(extracted.length(), 4);
+    EXPECT_EQ(v.as<dross::array>().value().length(), 4);
 }
 
 TEST(value_test, reassignment_type_changes)
@@ -465,8 +597,7 @@ TEST(value_test, large_string_handling)
     const dross::value v = large_str;
 
     EXPECT_TRUE(v.is<dross::string>());
-    const auto extracted = dross::value_cast<dross::string>(v);
-    EXPECT_EQ(extracted.length(), 10000);
+    EXPECT_EQ(v.as<dross::string>().value().length(), 10000);
 }
 
 // Test with empty containers
@@ -702,8 +833,8 @@ TEST(value_test, get_if_refuses_a_temporary)
 TEST(value_test, assigning_a_part_of_what_is_held_to_the_value)
 {
     dross::value cur = dross::array{ dross::value(dross::array{ dross::value(dross::number(1)) }), dross::value(dross::number(2)) };
-    cur = cur.as<dross::array>()[0];
+    cur = cur.as<dross::array>().value()[0];
     EXPECT_EQ(cur, dross::value(dross::array{ dross::value(dross::number(1)) }));
-    cur = cur.as<dross::array>()[0];
+    cur = cur.as<dross::array>().value()[0];
     EXPECT_EQ(cur, dross::value(dross::number(1)));
 }

@@ -13,6 +13,7 @@
 #include <functional>
 #include <iterator>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -191,7 +192,7 @@ TEST(dictionary_test, subscript_operator_mutable)
 
     // Access existing
     const dross::value& val = d["new_key"];
-    EXPECT_EQ(dross::value_cast<dross::number>(val), dross::number(100));
+    EXPECT_EQ(val.as<dross::number>(), dross::number(100));
 }
 
 TEST(dictionary_test, subscript_operator_const)
@@ -205,8 +206,8 @@ TEST(dictionary_test, subscript_operator_const)
     const dross::value& val1 = const_d["key1"];
     const dross::value& val2 = const_d["key2"];
 
-    EXPECT_EQ(dross::value_cast<dross::string>(val1), dross::string("hello"));
-    EXPECT_EQ(dross::value_cast<dross::number>(val2), dross::number(3.14));
+    EXPECT_EQ(val1.as<dross::string>(), dross::string("hello"));
+    EXPECT_EQ(val2.as<dross::number>(), dross::number(3.14));
 }
 
 TEST(dictionary_test, contains_method)
@@ -533,7 +534,7 @@ TEST(dictionary_test, nested_dictionaries)
     EXPECT_TRUE(outer["inner_dict"].is<dross::dictionary>());
     EXPECT_TRUE(outer["simple"].is<dross::number>());
 
-    auto nested = dross::value_cast<dross::dictionary>(outer["inner_dict"]);
+    auto nested = outer["inner_dict"].as<dross::dictionary>().value();
     EXPECT_EQ(nested.size(), 1);
     EXPECT_TRUE(nested.contains("inner_key"));
 }
@@ -550,8 +551,8 @@ TEST(dictionary_test, dictionary_with_arrays)
 
     EXPECT_EQ(d.size(), 3);
 
-    auto numbers = dross::value_cast<dross::array>(d["numbers"]);
-    auto strings = dross::value_cast<dross::array>(d["strings"]);
+    auto numbers = d["numbers"].as<dross::array>().value();
+    auto strings = d["strings"].as<dross::array>().value();
 
     EXPECT_EQ(numbers.length(), 3);
     EXPECT_EQ(strings.length(), 3);
@@ -569,7 +570,7 @@ TEST(dictionary_test, empty_string_key)
     EXPECT_TRUE(d.contains(""));
     EXPECT_EQ(d.size(), 1);
 
-    EXPECT_EQ(dross::value_cast<dross::string>(d[""]), dross::string("empty key"));
+    EXPECT_EQ(d[""].as<dross::string>(), dross::string("empty key"));
 }
 
 TEST(dictionary_test, very_long_key)
@@ -624,11 +625,11 @@ TEST(dictionary_test, overwrite_existing_key)
 
     d["key"] = dross::value(1);
     EXPECT_EQ(d.size(), 1);
-    EXPECT_EQ(dross::value_cast<dross::number>(d["key"]), dross::number(1));
+    EXPECT_EQ(d["key"].as<dross::number>(), dross::number(1));
 
     d["key"] = dross::value("overwritten");
     EXPECT_EQ(d.size(), 1);
-    EXPECT_EQ(dross::value_cast<dross::string>(d["key"]), dross::string("overwritten"));
+    EXPECT_EQ(d["key"].as<dross::string>(), dross::string("overwritten"));
 
     d["key"] = dross::value(dross::array{ 1, 2, 3 });
     EXPECT_EQ(d.size(), 1);
@@ -652,11 +653,11 @@ TEST(dictionary_test, deep_copy_verification)
     copy["new"] = dross::value(200);
 
     // Original should be unchanged
-    EXPECT_EQ(dross::value_cast<dross::string>(original["shared"]), dross::string("original"));
+    EXPECT_EQ(original["shared"].as<dross::string>(), dross::string("original"));
     EXPECT_EQ(original.size(), 2);
     EXPECT_FALSE(original.contains("new"));
 
-    EXPECT_EQ(dross::value_cast<dross::string>(copy["shared"]), dross::string("modified"));
+    EXPECT_EQ(copy["shared"].as<dross::string>(), dross::string("modified"));
     EXPECT_EQ(copy.size(), 3);
     EXPECT_TRUE(copy.contains("new"));
 
@@ -708,7 +709,7 @@ TEST(dictionary_test, many_keys)
     for (size_t i = 0; i < count; ++i) {
         const std::string key = "key_" + std::to_string(i);
         EXPECT_TRUE(d.contains(key));
-        EXPECT_EQ(dross::value_cast<dross::number>(d[key]), dross::number(static_cast<int>(i)));
+        EXPECT_EQ(d[key].as<dross::number>(), dross::number(static_cast<int>(i)));
     }
 }
 
@@ -724,7 +725,7 @@ TEST(dictionary_test, repeated_operations)
 
         // Modify
         d[key] = dross::value(i * 2);
-        EXPECT_EQ(dross::value_cast<dross::number>(d[key]), dross::number(i * 2));
+        EXPECT_EQ(d[key].as<dross::number>(), dross::number(i * 2));
     }
 
     EXPECT_EQ(d.size(), 100);
@@ -737,7 +738,7 @@ TEST(dictionary_test, large_value_strings)
 
     d["large"] = dross::value(large_value);
     EXPECT_TRUE(d.contains("large"));
-    EXPECT_EQ(dross::value_cast<dross::string>(d["large"]), dross::string(large_value));
+    EXPECT_EQ(d["large"].as<dross::string>(), dross::string(large_value));
 }
 
 TEST(dictionary_test, mixed_operations_stress)
@@ -789,9 +790,9 @@ TEST(dictionary_test, api_completeness)
     EXPECT_FALSE(d.contains("nonexistent"));
 
     // Test value access
-    EXPECT_EQ(dross::value_cast<dross::number>(d["first"]), dross::number(1));
-    EXPECT_EQ(dross::value_cast<dross::number>(d["second"]), dross::number(2));
-    EXPECT_EQ(dross::value_cast<dross::number>(d["third"]), dross::number(3));
+    EXPECT_EQ(d["first"].as<dross::number>(), dross::number(1));
+    EXPECT_EQ(d["second"].as<dross::number>(), dross::number(2));
+    EXPECT_EQ(d["third"].as<dross::number>(), dross::number(3));
 }
 
 TEST(dictionary_test, const_dictionary_access)
@@ -809,8 +810,8 @@ TEST(dictionary_test, const_dictionary_access)
     EXPECT_TRUE(const_d.contains("beta"));
 
     // Test const operator[]
-    EXPECT_EQ(dross::value_cast<dross::string>(const_d["alpha"]), dross::string("a"));
-    EXPECT_EQ(dross::value_cast<dross::string>(const_d["beta"]), dross::string("b"));
+    EXPECT_EQ(const_d["alpha"].as<dross::string>(), dross::string("a"));
+    EXPECT_EQ(const_d["beta"].as<dross::string>(), dross::string("b"));
 }
 
 namespace {
@@ -940,6 +941,19 @@ TEST(dictionary_test, assigning_to_a_key_that_is_there_keeps_its_place)
     entries["name"] = "other";
     EXPECT_EQ(keys_of(entries), package_keys());
     EXPECT_EQ(entries["name"], dross::value{ "other" });
+}
+
+TEST(dictionary_test, value_for_reads_and_changes_an_entry_without_adding_one)
+{
+    dross::dictionary entries = package();
+    entries.value_for("name") = "other";
+    EXPECT_EQ(entries["name"], dross::value{ "other" });
+    EXPECT_THROW(static_cast<void>(entries.value_for("missing")), std::out_of_range);
+
+    const dross::dictionary& read_only = entries;
+    EXPECT_EQ(&read_only.value_for("version"), &read_only["version"]);
+    EXPECT_THROW(static_cast<void>(read_only.value_for("missing")), std::out_of_range);
+    EXPECT_EQ(keys_of(entries), package_keys());
 }
 
 TEST(dictionary_test, a_loop_visits_the_entries_added_during_it)

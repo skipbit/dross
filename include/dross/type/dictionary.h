@@ -1,9 +1,18 @@
 #pragma once
 
+// For a dictionary to bring every conversion to and from a value.
+#include "dross/type/array.h"
 #include "dross/type/value.h"
 
+#include <algorithm>
+#include <concepts>
+#include <expected>
+#include <map>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace dross {
 
@@ -164,6 +173,22 @@ public:
      * @throws std::out_of_range if the key doesn't exist
      */
     const value& operator[](const std::string& key) const;
+
+    /**
+     * @brief Get a reference to the value under a key, without adding one.
+     * @param key The key to access
+     * @return Reference to the value under the key
+     * @throws std::out_of_range if the key doesn't exist
+     */
+    value& value_for(const std::string& key);
+
+    /**
+     * @brief Get a const reference to the value under a key.
+     * @param key The key to access
+     * @return Const reference to the value under the key
+     * @throws std::out_of_range if the key doesn't exist
+     */
+    [[nodiscard]] const value& value_for(const std::string& key) const;
 
     class iterator;
     class const_iterator;
@@ -407,6 +432,59 @@ private:
     explicit const_iterator(std::unique_ptr<impl>);
 
     std::unique_ptr<impl> _impl;
+};
+
+/**
+ * @brief The conversion of std::map and std::unordered_map keyed by
+ * std::string, held as a dictionary.
+ *
+ * to_value() adds the keys in sorted order, so maps that are equal give
+ * dictionaries that are written the same way.
+ *
+ * from_value() fails with value_errc::kind_mismatch when the value is not a
+ * dictionary, and with the error of the first entry that does not convert.
+ */
+template <typename M>
+    requires(std::same_as<M, std::map<std::string, typename M::mapped_type>>
+             || std::same_as<M, std::unordered_map<std::string, typename M::mapped_type>>)
+            && value_convertible_type<typename M::mapped_type>
+struct value_traits<M> {
+    static value to_value(const M& object)
+    {
+        std::vector<const typename M::value_type*> entries;
+        entries.reserve(object.size());
+        for (const auto& entry : object) {
+            entries.push_back(&entry);
+        }
+        if constexpr (std::same_as<M, std::unordered_map<std::string, typename M::mapped_type>>) {
+            std::ranges::sort(entries, [](const auto* lhs, const auto* rhs) {
+                return lhs->first < rhs->first;
+            });
+        }
+
+        dictionary result;
+        for (const auto* entry : entries) {
+            result[entry->first] = value_traits<typename M::mapped_type>::to_value(entry->second);
+        }
+        return result;
+    }
+
+    static std::expected<M, error> from_value(const value& held)
+    {
+        const auto* const found = held.get_if<dictionary>();
+        if (found == nullptr) {
+            return std::unexpected(value_errc::kind_mismatch);
+        }
+        M result;
+        for (const auto& [key, element] : *found) {
+            auto converted = value_traits<typename M::mapped_type>::from_value(element);
+            if (! converted) {
+                return std::unexpected(std::move(converted).error());
+            }
+            result.emplace(key, std::move(*converted));
+        }
+        return result;
+    }
 };
 
 }  // namespace dross

@@ -588,7 +588,7 @@ TEST(timestamp_test, value_integration)
     EXPECT_FALSE(v.is<dross::number>());
 
     // Casting back
-    const auto ts_back = v.as<dross::timestamp>();
+    const auto ts_back = v.as<dross::timestamp>().value();
     EXPECT_EQ(ts, ts_back);
     EXPECT_EQ(ts_back.date().year(), 2024);
     EXPECT_EQ(ts_back.date().month(), 1);

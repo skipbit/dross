@@ -46,7 +46,7 @@ TEST(toml_test, simple_key_value)
     auto& dict = result.value();
     EXPECT_EQ(dict.size(), 1u);
     EXPECT_TRUE(dict.contains("key"));
-    EXPECT_EQ(std::string(dict["key"].as<string>()), "value");
+    EXPECT_EQ(dict["key"].as<std::string>(), "value");
 }
 
 TEST(toml_test, multiple_key_values)
@@ -62,9 +62,9 @@ description = "A test configuration"
 
     auto& dict = result.value();
     EXPECT_EQ(dict.size(), 3u);
-    EXPECT_EQ(std::string(dict["title"].as<string>()), "Example");
-    EXPECT_EQ(std::string(dict["version"].as<string>()), "1.0.0");
-    EXPECT_EQ(std::string(dict["description"].as<string>()), "A test configuration");
+    EXPECT_EQ(dict["title"].as<std::string>(), "Example");
+    EXPECT_EQ(dict["version"].as<std::string>(), "1.0.0");
+    EXPECT_EQ(dict["description"].as<std::string>(), "A test configuration");
 }
 
 // String Tests
@@ -74,7 +74,7 @@ TEST(toml_test, string_with_escapes)
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["text"].as<string>()), "Line 1\nLine 2\tTabbed");
+    EXPECT_EQ(dict["text"].as<std::string>(), "Line 1\nLine 2\tTabbed");
 }
 
 TEST(toml_test, quoted_keys)
@@ -84,7 +84,7 @@ TEST(toml_test, quoted_keys)
 
     auto& dict = result.value();
     EXPECT_TRUE(dict.contains("special key"));
-    EXPECT_EQ(std::string(dict["special key"].as<string>()), "value");
+    EXPECT_EQ(dict["special key"].as<std::string>(), "value");
 }
 
 TEST(toml_test, bare_keys)
@@ -165,7 +165,7 @@ TEST(toml_test, quoted_keys_read_the_same_escapes_as_strings)
 
     auto& dict = result.value();
     ASSERT_TRUE(dict.contains("a\bb\fc"));
-    EXPECT_EQ(std::string(dict["a\bb\fc"].as<string>()), "a\bb\fc");
+    EXPECT_EQ(dict["a\bb\fc"].as<std::string>(), "a\bb\fc");
 }
 
 TEST(toml_test, unicode_escapes)
@@ -186,7 +186,7 @@ TEST(toml_test, unicode_escapes)
 
         auto& dict = result.value();
         ASSERT_TRUE(dict.contains("k" + expected)) << escape;
-        EXPECT_EQ(std::string(dict["k" + expected].as<string>()), "v" + expected) << escape;
+        EXPECT_EQ(dict["k" + expected].as<std::string>(), "v" + expected) << escape;
     }
 }
 
@@ -296,7 +296,7 @@ TEST(toml_test, integers_in_hexadecimal_octal_and_binary)
     for (const auto& [content, expected] : cases) {
         auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << content << result.error().detail();
-        const auto n = result.value()["x"].as<number>();
+        const auto n = result.value()["x"].as<number>().value();
         EXPECT_EQ(std::string(n), expected) << content;
         EXPECT_FALSE(n.is_floating_point()) << content;
     }
@@ -338,7 +338,7 @@ TEST(toml_test, numbers_with_underscores)
     for (const auto& [content, expected] : cases) {
         auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << content << result.error().detail();
-        EXPECT_EQ(std::string(result.value()["x"].as<number>()), expected) << content;
+        EXPECT_EQ(std::string(result.value()["x"].as<number>().value()), expected) << content;
     }
 
     const std::vector<std::pair<std::string, std::string>> invalid_cases = {
@@ -392,7 +392,7 @@ TEST(toml_test, offset_datetimes_are_timestamps)
         auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << content << result.error().detail();
         ASSERT_TRUE(result.value()["x"].is<timestamp>()) << content;
-        EXPECT_EQ(std::string(result.value()["x"].as<timestamp>()), expected) << content;
+        EXPECT_EQ(std::string(result.value()["x"].as<timestamp>().value()), expected) << content;
 
         auto written = toml::serialize(result.value());
         ASSERT_TRUE(written.has_value()) << content;
@@ -466,8 +466,8 @@ disabled = false
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_TRUE(dict["enabled"].as<boolean>());
-    EXPECT_FALSE(dict["disabled"].as<boolean>());
+    EXPECT_EQ(dict["enabled"].as<bool>(), true);
+    EXPECT_EQ(dict["disabled"].as<bool>(), false);
 }
 
 // Array Tests
@@ -486,26 +486,26 @@ empty = []
     auto& dict = result.value();
 
     // Test numbers array
-    auto numbers = dict["numbers"].as<array>();
+    auto numbers = dict["numbers"].as<array>().value();
     EXPECT_EQ(numbers.length(), 5u);
     EXPECT_EQ(numbers[0].as<number>(), number{ "1" });
     EXPECT_EQ(numbers[4].as<number>(), number{ "5" });
 
     // Test strings array
-    auto strings = dict["strings"].as<array>();
+    auto strings = dict["strings"].as<array>().value();
     EXPECT_EQ(strings.length(), 3u);
-    EXPECT_EQ(std::string(strings[0].as<string>()), "alpha");
-    EXPECT_EQ(std::string(strings[2].as<string>()), "gamma");
+    EXPECT_EQ(strings[0].as<std::string>(), "alpha");
+    EXPECT_EQ(strings[2].as<std::string>(), "gamma");
 
     // Test mixed array
-    auto mixed = dict["mixed"].as<array>();
+    auto mixed = dict["mixed"].as<array>().value();
     EXPECT_EQ(mixed.length(), 3u);
-    EXPECT_EQ(std::string(mixed[0].as<string>()), "text");
+    EXPECT_EQ(mixed[0].as<std::string>(), "text");
     EXPECT_EQ(mixed[1].as<number>(), number{ "42" });
-    EXPECT_TRUE(mixed[2].as<boolean>());
+    EXPECT_EQ(mixed[2].as<bool>(), true);
 
     // Test empty array
-    auto empty = dict["empty"].as<array>();
+    auto empty = dict["empty"].as<array>().value();
     EXPECT_EQ(empty.length(), 0u);
 }
 
@@ -515,11 +515,11 @@ TEST(toml_test, nested_arrays)
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    auto matrix = dict["matrix"].as<array>();
+    auto matrix = dict["matrix"].as<array>().value();
     EXPECT_EQ(matrix.length(), 2u);
 
-    auto row1 = matrix[0].as<array>();
-    auto row2 = matrix[1].as<array>();
+    auto row1 = matrix[0].as<array>().value();
+    auto row2 = matrix[1].as<array>().value();
     EXPECT_EQ(row1[0].as<number>(), number{ "1" });
     EXPECT_EQ(row1[1].as<number>(), number{ "2" });
     EXPECT_EQ(row2[0].as<number>(), number{ "3" });
@@ -557,7 +557,7 @@ TEST(toml_test, inline_tables)
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    auto point = dict["point"].as<dictionary>();
+    auto point = dict["point"].as<dictionary>().value();
     EXPECT_EQ(point["x"].as<number>(), number{ "1" });
     EXPECT_EQ(point["y"].as<number>(), number{ "2" });
 }
@@ -578,13 +578,13 @@ connection_max = 5000
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["title"].as<string>()), "Main");
+    EXPECT_EQ(dict["title"].as<std::string>(), "Main");
 
-    auto database = dict["database"].as<dictionary>();
-    EXPECT_EQ(std::string(database["server"].as<string>()), "192.168.1.1");
+    auto database = dict["database"].as<dictionary>().value();
+    EXPECT_EQ(database["server"].as<std::string>(), "192.168.1.1");
     EXPECT_EQ(database["connection_max"].as<number>(), number{ "5000" });
 
-    auto ports = database["ports"].as<array>();
+    auto ports = database["ports"].as<array>().value();
     EXPECT_EQ(ports.length(), 3u);
     EXPECT_EQ(ports[0].as<number>(), number{ "8001" });
 }
@@ -605,15 +605,15 @@ dc = "eqdc10"
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    auto servers = dict["servers"].as<dictionary>();
+    auto servers = dict["servers"].as<dictionary>().value();
 
-    auto alpha = servers["alpha"].as<dictionary>();
-    EXPECT_EQ(std::string(alpha["ip"].as<string>()), "10.0.0.1");
-    EXPECT_EQ(std::string(alpha["dc"].as<string>()), "eqdc10");
+    auto alpha = servers["alpha"].as<dictionary>().value();
+    EXPECT_EQ(alpha["ip"].as<std::string>(), "10.0.0.1");
+    EXPECT_EQ(alpha["dc"].as<std::string>(), "eqdc10");
 
-    auto beta = servers["beta"].as<dictionary>();
-    EXPECT_EQ(std::string(beta["ip"].as<string>()), "10.0.0.2");
-    EXPECT_EQ(std::string(beta["dc"].as<string>()), "eqdc10");
+    auto beta = servers["beta"].as<dictionary>().value();
+    EXPECT_EQ(beta["ip"].as<std::string>(), "10.0.0.2");
+    EXPECT_EQ(beta["dc"].as<std::string>(), "eqdc10");
 }
 
 TEST(toml_test, a_parent_table_defined_after_its_child_keeps_the_child)
@@ -621,9 +621,9 @@ TEST(toml_test, a_parent_table_defined_after_its_child_keeps_the_child)
     auto result = toml::deserialize(make_data("[a.b]\nc = 1\n[a]\nd = 2\n"));
     ASSERT_TRUE(result.has_value());
 
-    auto a = result.value()["a"].as<dictionary>();
+    auto a = result.value()["a"].as<dictionary>().value();
     EXPECT_EQ(a["d"].as<number>(), number{ "2" });
-    EXPECT_EQ(a["b"].as<dictionary>()["c"].as<number>(), number{ "1" });
+    EXPECT_EQ(a["b"]["c"].as<number>(), number{ "1" });
 }
 
 TEST(toml_test, keys_and_tables_defined_twice)
@@ -647,10 +647,10 @@ TEST(toml_test, arrays_of_tables_are_read)
 {
     auto result = toml::deserialize(make_data("[[fruit]]\nname = \"apple\"\n[[fruit]]\nname = \"banana\"\n"));
     ASSERT_TRUE(result.has_value()) << result.error().detail();
-    const auto fruit = result.value()["fruit"].as<array>();
+    const auto fruit = result.value()["fruit"].as<array>().value();
     ASSERT_EQ(fruit.length(), 2u);
-    EXPECT_EQ(std::string(fruit[0].as<dictionary>()["name"].as<string>()), "apple");
-    EXPECT_EQ(std::string(fruit[1].as<dictionary>()["name"].as<string>()), "banana");
+    EXPECT_EQ(fruit[0]["name"].as<std::string>(), "apple");
+    EXPECT_EQ(fruit[1]["name"].as<std::string>().value(), "banana");
 
     // The example of TOML v1.0.0
     auto nested = toml::deserialize(make_data(
@@ -789,7 +789,7 @@ another_key = 42
 
     auto& dict = result.value();
     EXPECT_EQ(dict.size(), 2u);
-    EXPECT_EQ(std::string(dict["key"].as<string>()), "value");
+    EXPECT_EQ(dict["key"].as<std::string>(), "value");
     EXPECT_EQ(dict["another_key"].as<number>(), number{ "42" });
 }
 
@@ -912,9 +912,9 @@ items = [1, 2, 3])";
     auto& dict1 = parsed.value();
     auto& dict2 = reparsed.value();
 
-    EXPECT_EQ(std::string(dict1["title"].as<string>()), std::string(dict2["title"].as<string>()));
-    EXPECT_EQ(dict1["version"].as<number>(), dict2["version"].as<number>());
-    EXPECT_EQ(dict1["enabled"].as<boolean>(), dict2["enabled"].as<boolean>());
+    EXPECT_EQ(dict1["title"].as<std::string>(), dict2["title"].as<std::string>().value());
+    EXPECT_EQ(dict1["version"].as<number>(), dict2["version"].as<number>().value());
+    EXPECT_EQ(dict1["enabled"].as<boolean>(), dict2["enabled"].as<boolean>().value());
 }
 
 TEST(toml_test, roundtrip_complex)
@@ -949,12 +949,12 @@ ports = [8080, 8443]
     auto& original_dict = parsed.value();
     auto& roundtrip_dict = reparsed.value();
 
-    EXPECT_EQ(std::string(original_dict["title"].as<string>()), std::string(roundtrip_dict["title"].as<string>()));
+    EXPECT_EQ(original_dict["title"].as<std::string>(), roundtrip_dict["title"].as<std::string>().value());
 
-    auto orig_db = original_dict["database"].as<dictionary>();
-    auto rt_db = roundtrip_dict["database"].as<dictionary>();
-    EXPECT_EQ(std::string(orig_db["host"].as<string>()), std::string(rt_db["host"].as<string>()));
-    EXPECT_EQ(orig_db["port"].as<number>(), rt_db["port"].as<number>());
+    auto orig_db = original_dict["database"].as<dictionary>().value();
+    auto rt_db = roundtrip_dict["database"].as<dictionary>().value();
+    EXPECT_EQ(orig_db["host"].as<std::string>(), rt_db["host"].as<std::string>().value());
+    EXPECT_EQ(orig_db["port"].as<number>(), rt_db["port"].as<number>().value());
 }
 
 TEST(toml_test, roundtrip_of_control_characters)
@@ -979,7 +979,7 @@ TEST(toml_test, roundtrip_of_control_characters)
 
     auto& result = reparsed.value();
     ASSERT_TRUE(result.contains("k" + controls));
-    EXPECT_EQ(std::string(result["k" + controls].as<string>()), "v" + controls);
+    EXPECT_EQ(result["k" + controls].as<std::string>(), "v" + controls);
 }
 
 // Error Handling Tests
@@ -1127,11 +1127,11 @@ TEST(toml_test, literal_strings)
     auto result = toml::deserialize(make_data("path = 'C:\\Users\\a'\nquote = '\"'\nempty = ''\n'a b'.c = 1\n['t.u']\nx = 1\n"));
     ASSERT_TRUE(result.has_value()) << result.error().detail();
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["path"].as<string>()), "C:\\Users\\a");
-    EXPECT_EQ(std::string(dict["quote"].as<string>()), "\"");
-    EXPECT_EQ(std::string(dict["empty"].as<string>()), "");
-    EXPECT_EQ(dict["a b"].as<dictionary>()["c"].as<number>(), number{ 1 });
-    EXPECT_EQ(dict["t.u"].as<dictionary>()["x"].as<number>(), number{ 1 });
+    EXPECT_EQ(dict["path"].as<std::string>(), "C:\\Users\\a");
+    EXPECT_EQ(dict["quote"].as<std::string>(), "\"");
+    EXPECT_EQ(dict["empty"].as<std::string>(), "");
+    EXPECT_EQ(dict["a b"]["c"].as<number>(), number{ 1 });
+    EXPECT_EQ(dict["t.u"]["x"].as<number>(), number{ 1 });
 
     const std::vector<std::pair<std::string, std::string>> cases = {
         { "x = 'a\n", "line 1, column 7: Control character in literal string" },
@@ -1168,7 +1168,7 @@ TEST(toml_test, multi_line_strings)
     for (const auto& [content, expected] : cases) {
         auto result = toml::deserialize(make_data(content));
         ASSERT_TRUE(result.has_value()) << content << result.error().detail();
-        EXPECT_EQ(std::string(result.value()["x"].as<string>()), expected) << content;
+        EXPECT_EQ(result.value()["x"].as<std::string>(), expected) << content;
     }
 
     const std::vector<std::pair<std::string, std::string>> invalid_cases = {
@@ -1348,7 +1348,7 @@ TEST(toml_test, crlf_line_endings)
 
     auto& dict = result.value();
     EXPECT_EQ(dict["key"].as<number>(), number{ "1" });
-    EXPECT_EQ(dict["t"].as<dictionary>()["items"].as<array>().length(), 2u);
+    EXPECT_EQ(dict["t"]["items"].as<array>().value().length(), 2u);
 }
 
 TEST(toml_test, utf8_boundaries)
@@ -1366,7 +1366,7 @@ TEST(toml_test, utf8_boundaries)
     for (const auto& text : valid) {
         auto result = toml::deserialize(make_data("key = \"" + text + "\""));
         ASSERT_TRUE(result.has_value()) << text;
-        EXPECT_EQ(std::string(result.value()["key"].as<string>()), text);
+        EXPECT_EQ(result.value()["key"].as<std::string>(), text);
     }
 }
 
@@ -1382,7 +1382,7 @@ TEST(toml_test, whitespace_handling)
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["key1"].as<string>()), "value1");
+    EXPECT_EQ(dict["key1"].as<std::string>(), "value1");
     EXPECT_EQ(dict["key2"].as<number>(), number{ "42" });
 }
 
@@ -1397,8 +1397,8 @@ empty_array = []
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["empty_string"].as<string>()), "");
-    EXPECT_TRUE(dict["empty_array"].as<array>().empty());
+    EXPECT_EQ(dict["empty_string"].as<std::string>(), "");
+    EXPECT_TRUE(dict["empty_array"].as<array>().value().empty());
 }
 
 TEST(toml_test, unicode_strings)
@@ -1407,7 +1407,7 @@ TEST(toml_test, unicode_strings)
     ASSERT_TRUE(result.has_value());
 
     auto& dict = result.value();
-    EXPECT_EQ(std::string(dict["unicode"].as<string>()), "Hello, 世界! 🌍");
+    EXPECT_EQ(dict["unicode"].as<std::string>(), "Hello, 世界! 🌍");
 }
 
 // Serialization Error Tests
@@ -1689,7 +1689,7 @@ TEST(toml_test, detailed_type_validation)
     EXPECT_TRUE(dict.contains("key"));
     auto value_obj = dict["key"];
     EXPECT_TRUE(value_obj.is<string>());
-    auto str_value = value_obj.as<string>();
+    auto str_value = value_obj.as<string>().value();
     EXPECT_EQ(std::string(str_value), "value");
 }
 
@@ -1702,7 +1702,7 @@ TEST(toml_test, detailed_number_validation)
     EXPECT_TRUE(dict.contains("number"));
     auto value_obj = dict["number"];
     EXPECT_TRUE(value_obj.is<number>());
-    auto num_value = value_obj.as<number>();
+    auto num_value = value_obj.as<number>().value();
     EXPECT_EQ(num_value, number{ "42" });
 }
 
@@ -1715,7 +1715,7 @@ TEST(toml_test, detailed_boolean_validation)
     EXPECT_TRUE(dict.contains("flag"));
     auto value_obj = dict["flag"];
     EXPECT_TRUE(value_obj.is<boolean>());
-    auto bool_value = value_obj.as<boolean>();
+    auto bool_value = value_obj.as<boolean>().value();
     EXPECT_TRUE(bool_value);
 }
 

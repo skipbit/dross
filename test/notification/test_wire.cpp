@@ -1,7 +1,7 @@
 #include "dross/format/cbor.h"
 #include "dross/type/array.h"
 #include "dross/type/data.h"
-#include "dross/type/value_traits.h"
+#include "dross/type/value.h"
 #include "notification/wire.h"
 
 #include <gtest/gtest.h>

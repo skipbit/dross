@@ -40,8 +40,8 @@ namespace dross::toml {
  * dross::data toml_content{"title = \"Example\"\nversion = 1.0"};
  * auto result = dross::toml::deserialize(toml_content);
  * if (result) {
- *     auto& config = result.value();
- *     // Access parsed data through dictionary interface
+ *     const dross::value config = *result;
+ *     // Each is an error when the document has no such key or another type
  *     auto title = config["title"].as<dross::string>();
  *     auto version = config["version"].as<dross::number>();
  * }

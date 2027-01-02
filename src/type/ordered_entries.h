@@ -70,6 +70,7 @@ public:
     [[nodiscard]] std::size_t size() const noexcept;
 
     // Throws std::out_of_range when there is no such key.
+    [[nodiscard]] value& at(const std::string& key);
     [[nodiscard]] const value& at(const std::string& key) const;
 
     // Adds a null value at the end when there is no such key.

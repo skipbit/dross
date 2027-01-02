@@ -1,11 +1,14 @@
 #pragma once
 
+#include "dross/type/value.h"
+
+#include <expected>
 #include <initializer_list>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace dross {
-
-class value;
 
 /**
  * @brief Dynamic array container for value objects with iterator support.
@@ -439,6 +442,42 @@ private:
     explicit const_iterator(std::unique_ptr<impl>);
 
     std::unique_ptr<impl> _impl;
+};
+
+/**
+ * @brief The conversion of std::vector, held as an array.
+ *
+ * from_value() fails with value_errc::kind_mismatch when the value is not an
+ * array, and with the error of the first element that does not convert.
+ */
+template <value_convertible_type T>
+struct value_traits<std::vector<T>> {
+    static value to_value(const std::vector<T>& object)
+    {
+        array result;
+        for (const auto& element : object) {
+            result.append(value_traits<T>::to_value(element));
+        }
+        return result;
+    }
+
+    static std::expected<std::vector<T>, error> from_value(const value& held)
+    {
+        const auto* const found = held.get_if<array>();
+        if (found == nullptr) {
+            return std::unexpected(value_errc::kind_mismatch);
+        }
+        std::vector<T> result;
+        result.reserve(found->length());
+        for (const auto& element : *found) {
+            auto converted = value_traits<T>::from_value(element);
+            if (! converted) {
+                return std::unexpected(std::move(converted).error());
+            }
+            result.push_back(std::move(*converted));
+        }
+        return result;
+    }
 };
 
 }  // namespace dross

@@ -5,9 +5,11 @@
 #include "dross/ipc/unix_socket.h"
 #include "dross/notification/notification.h"
 #include "dross/notification/topic.h"
+// Brings every conversion to and from a value: without its conversion, a
+// topic's value would silently stay in this process.
+#include "dross/type/dictionary.h"
 #include "dross/type/error.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <concepts>
 #include <cstdint>

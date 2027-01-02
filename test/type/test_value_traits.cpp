@@ -9,7 +9,6 @@
 #include "dross/type/timestamp.h"
 #include "dross/type/timezone.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <gtest/gtest.h>
 
@@ -64,12 +63,8 @@ struct dross::value_traits<point> {
 
     static std::expected<point, dross::error> from_value(const dross::value& v)
     {
-        const auto* d = v.get_if<dross::dictionary>();
-        if (d == nullptr || ! d->contains("x") || ! d->contains("y")) {
-            return std::unexpected(dross::value_errc::kind_mismatch);
-        }
-        auto x = dross::value_traits<int>::from_value((*d)["x"]);
-        auto y = dross::value_traits<int>::from_value((*d)["y"]);
+        const auto x = v["x"].as<int>();
+        const auto y = v["y"].as<int>();
         if (! x || ! y) {
             return std::unexpected(! x ? x.error() : y.error());
         }

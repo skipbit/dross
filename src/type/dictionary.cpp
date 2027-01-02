@@ -111,6 +111,16 @@ value& dictionary::operator[](const std::string& key)
 
 const value& dictionary::operator[](const std::string& key) const
 {
+    return value_for(key);
+}
+
+value& dictionary::value_for(const std::string& key)
+{
+    return _store->contents.at(key);
+}
+
+const value& dictionary::value_for(const std::string& key) const
+{
     return _store->contents.at(key);
 }
 

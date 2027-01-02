@@ -9,10 +9,12 @@
 #include "dross/notification/link_event.h"
 #include "dross/notification/subscription.h"
 #include "dross/notification/topic.h"
+// Brings every conversion: without one, a topic's value from another process
+// would not be read.
+#include "dross/type/dictionary.h"
 #include "dross/type/error.h"
 #include "dross/type/function_check.h"
 #include "dross/type/value.h"
-#include "dross/type/value_traits.h"
 
 #include <concepts>
 #include <expected>

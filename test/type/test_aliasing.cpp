@@ -100,6 +100,10 @@ TEST(aliasing_test, a_value_is_assigned_a_value_of_any_type_inside_itself)
         dross::value in_list = dross::array{ inner, dross::value{ 9 }, dross::value{ 8 }, dross::value{ 7 } };
         in_list = (*in_list.get_if<dross::array>())[0];
         EXPECT_EQ(in_list, inner);
+
+        dross::value nested = table_holding(dross::array{ inner });
+        nested = nested["key"][0];
+        EXPECT_EQ(nested, inner);
     }
 }
 
@@ -115,9 +119,9 @@ TEST(aliasing_test, a_value_is_assigned_what_a_value_inside_itself_holds)
 {
     expect_assignable_from_inside(dross::boolean{ true });
     expect_assignable_from_inside(dross::number{ 7 });
-    expect_assignable_from_inside(a_text().as<dross::string>());
-    expect_assignable_from_inside(a_list().as<dross::array>());
-    expect_assignable_from_inside(a_table().as<dross::dictionary>());
+    expect_assignable_from_inside(a_text().as<dross::string>().value());
+    expect_assignable_from_inside(a_list().as<dross::array>().value());
+    expect_assignable_from_inside(a_table().as<dross::dictionary>().value());
     expect_assignable_from_inside(dross::timestamp::now());
     expect_assignable_from_inside(dross::data{ std::vector<std::uint8_t>(64, 0x5a) });
 }
