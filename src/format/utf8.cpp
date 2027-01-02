@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace dross {
@@ -69,6 +70,25 @@ bool is_valid_utf8(const std::string_view text)
         i += sequence->length;
     }
     return true;
+}
+
+void append_utf8(std::string& text, const char32_t code_point)
+{
+    if (code_point <= 0x7F) {
+        text += static_cast<char>(code_point);
+    } else if (code_point <= 0x7FF) {
+        text += static_cast<char>(0xC0U | (code_point >> 6U));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
+    } else if (code_point <= 0xFFFF) {
+        text += static_cast<char>(0xE0U | (code_point >> 12U));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
+    } else {
+        text += static_cast<char>(0xF0U | (code_point >> 18U));
+        text += static_cast<char>(0x80U | ((code_point >> 12U) & 0x3FU));
+        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
+        text += static_cast<char>(0x80U | (code_point & 0x3FU));
+    }
 }
 
 }  // namespace dross

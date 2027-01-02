@@ -55,6 +55,15 @@ Added
   throws ``std::out_of_range`` when there is none, rather than adding one
   as ``[]`` does
 
+- ``dross::json``, which reads and writes JSON (RFC 8259).
+  ``json::deserialize()`` keeps every digit of a number and the order of
+  the members, refuses a name that repeats, and names the line and column
+  of what it refuses. ``json::serialize()`` writes a ``value``, or any type
+  with ``value_traits``, on one line, or indented when it is given a
+  ``json::layout``. ``json::format()`` changes the whitespace of a JSON
+  text and nothing else. A ``timestamp``, ``data`` and NaN have no form in
+  JSON and are refused
+
 Changed
 ~~~~~~~
 

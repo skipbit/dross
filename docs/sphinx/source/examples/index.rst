@@ -188,6 +188,47 @@ other CBOR libraries.
         return 0;
     }
 
+Reading and Writing JSON
+------------------------
+
+``dross::json`` reads a JSON text into a ``value``. What is missing or of
+another kind reads as an error at the end of the path, so one check is enough.
+
+.. code-block:: cpp
+
+    #include <iostream>
+    #include <string>
+
+    #include <dross/format/json.h>
+    #include <dross/type/data.h>
+    #include <dross/type/dictionary.h>
+
+    int main()
+    {
+        const dross::data text{R"({"name": "dross", "authors": [{"name": "Ada"}]})"};
+        const auto package = dross::json::deserialize(text);
+        if (!package) {
+            // such as "line 1, column 9: expected ':'"
+            std::cerr << package.error().detail() << std::endl;
+            return 1;
+        }
+
+        const dross::value& root = *package;
+        const auto author = root["authors"][0]["name"].as<std::string>();
+        std::cout << author.value_or("unknown") << std::endl;
+
+        dross::dictionary summary;
+        summary["package"] = root["name"];
+        summary["found"] = author.has_value();
+        const auto written = dross::json::serialize(summary, {.indent = 2});
+        if (!written) {
+            std::cerr << written.error().detail() << std::endl;
+            return 1;
+        }
+        std::cout << *written << std::endl;
+        return 0;
+    }
+
 Advanced Examples
 -----------------
 

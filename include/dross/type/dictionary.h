@@ -39,7 +39,7 @@ namespace dross {
  * - Memory usage: Proportional to number of key-value pairs
  *
  * Order:
- * - Entries are visited, and written by dross::toml and dross::cbor, in the
+ * - Entries are visited, and written by dross::toml, dross::json and dross::cbor, in the
  *   order their keys were added. Assigning to a key that is there keeps its
  *   place
  * - Comparing ignores the order
