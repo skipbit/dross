@@ -18,9 +18,6 @@
 namespace dross {
 
 namespace {
-// Internal NaN representation (implementation detail)
-constexpr const char* kNanValue = "__invalid__";
-
 // Whether every character of str in [from, to) is a decimal digit.
 bool is_digits(const std::string& str, size_t from, size_t to)
 {
@@ -517,6 +514,7 @@ std::string join_quotient(const std::string& quotient, std::string decimal_part)
 // Divide two positive number strings (supports decimals). A quotient that
 // terminates within kMaxExpandedDigits digits is exact. Any other keeps
 // significant_digits significant digits, and 0 gives integer division.
+// b is not zero.
 std::string divide_positive_numbers(const std::string& a, const std::string& b, std::size_t significant_digits = kQuotientSignificantDigits)
 {
     number_parts pa(a);
@@ -531,10 +529,6 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
 
     const std::string dividend = pa.integer + pa.fractional;
     const std::string divisor = strip_leading_zeros(pb.integer + pb.fractional);
-    if (divisor == "0") {
-        return kNanValue;
-    }
-
     std::string quotient = "0";
     std::string remainder = "0";
     for (const char digit : dividend) {
@@ -571,13 +565,10 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     return canonical_text(join_quotient(quotient, decimal_part));
 }
 
-// Modulo operation for positive numbers (a % b = a - floor(a/b) * b)
+// Modulo operation for positive numbers (a % b = a - floor(a/b) * b).
+// b is not zero.
 std::string modulo_positive_numbers(const std::string& a, const std::string& b)
 {
-    if (b == "0") {
-        return kNanValue;
-    }
-
     // For modulo, we need integer division (floor division)
     std::string quotient = divide_positive_numbers(a, b, 0);  // Integer division
 
@@ -615,8 +606,9 @@ std::string signed_sum(const std::string& a_abs, bool a_neg, const std::string& 
     return b_neg ? "-" + result : result;
 }
 
-// Perform string-based arithmetic on canonical text
-std::string perform_arithmetic(const std::string& na, const std::string& nb, char operation)
+// Perform string-based arithmetic on canonical text. There is no result for a
+// zero divisor, a modulo of a fraction or an unknown operator.
+std::optional<std::string> perform_arithmetic(const std::string& na, const std::string& nb, char operation)
 {
     const bool a_neg = (na[0] == '-');
     const bool b_neg = (nb[0] == '-');
@@ -638,29 +630,30 @@ std::string perform_arithmetic(const std::string& na, const std::string& nb, cha
     }
     case '/': {
         if (nb == "0") {
-            return kNanValue;
+            return std::nullopt;
         }
         const std::string result = divide_positive_numbers(a_abs, b_abs);
-        if (result == kNanValue) {
-            return kNanValue;
-        }
         return (a_neg != b_neg) ? "-" + result : result;
     }
     case '%': {
         // Both are in canonical form, so a decimal point means a fraction.
         if ((nb == "0") || (na.find('.') != std::string::npos) || (nb.find('.') != std::string::npos)) {
-            return kNanValue;
+            return std::nullopt;
         }
         const std::string result = modulo_positive_numbers(a_abs, b_abs);
-        if (result == kNanValue) {
-            return kNanValue;
-        }
         // For modulo, result has same sign as dividend (a)
         return a_neg ? "-" + result : result;
     }
     default:
-        return kNanValue;
+        return std::nullopt;
     }
+}
+
+// The number of digits before the decimal point of digits * 10^exponent, which
+// is zero or less for a number below 1.
+std::int64_t integer_digit_count(const std::string_view digits, const std::int32_t exponent) noexcept
+{
+    return static_cast<std::int64_t>(digits.size()) + exponent;
 }
 
 // A number without an exponent. Empty digits are zero.
@@ -669,7 +662,7 @@ std::string plain_text(const bool negative, const std::string_view digits, const
     if (digits.empty()) {
         return "0";
     }
-    const std::int64_t integer_digits = static_cast<std::int64_t>(digits.size()) + exponent;
+    const std::int64_t integer_digits = integer_digit_count(digits, exponent);
     std::string result = negative ? "-" : "";
     if (exponent >= 0) {
         result.reserve(static_cast<std::size_t>(integer_digits) + 1);
@@ -697,8 +690,8 @@ std::weak_ordering compare_magnitudes(const std::string_view a, const std::int32
         return a.size() <=> b.size();
     }
     // More digits before the decimal point means a larger magnitude.
-    const std::int64_t a_integer_digits = static_cast<std::int64_t>(a.size()) + a_exponent;
-    const std::int64_t b_integer_digits = static_cast<std::int64_t>(b.size()) + b_exponent;
+    const std::int64_t a_integer_digits = integer_digit_count(a, a_exponent);
+    const std::int64_t b_integer_digits = integer_digit_count(b, b_exponent);
     if (a_integer_digits != b_integer_digits) {
         return a_integer_digits <=> b_integer_digits;
     }
@@ -855,7 +848,7 @@ number::operator long long() const
 {
     storage::digit_buffer buffer{};
     const std::string_view digits = _store.digits(buffer);
-    const std::int64_t integer_digits = static_cast<std::int64_t>(digits.size()) + _store.exponent();
+    const std::int64_t integer_digits = integer_digit_count(digits, _store.exponent());
     if (is_nan() || (integer_digits <= 0) || (integer_digits > std::numeric_limits<long long>::digits10 + 1)) {
         return 0;
     }
@@ -872,8 +865,11 @@ number number::calculate(const number& other, char op) const
     if (is_nan() || other.is_nan()) {
         return nan();
     }
-    const std::string result = perform_arithmetic(text(), other.text(), op);
-    return { result, is_floating_point() || other.is_floating_point() || is_written_as_floating_point(result) };
+    const std::optional<std::string> result = perform_arithmetic(text(), other.text(), op);
+    if (! result) {
+        return nan();
+    }
+    return { *result, is_floating_point() || other.is_floating_point() || is_written_as_floating_point(*result) };
 }
 
 number number::operator+(const number& other) const
