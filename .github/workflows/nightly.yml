@@ -66,8 +66,9 @@ jobs:
     # The packages are 274 MB, and the archive is at times too slow to send
     # them within the job's time limit. They are downloaded again only when
     # one of them changes.
-    - name: Cache the GCC packages
-      uses: actions/cache@v6
+    - name: Restore the GCC packages
+      id: restore
+      uses: actions/cache/restore@v6
       with:
         path: ~/gcc-packages/*.deb
         key: gcc-packages-${{ steps.gcc.outputs.packages }}
@@ -76,6 +77,15 @@ jobs:
       run: |
         mkdir -p ~/gcc-packages/partial
         sudo apt-get install -y -o Dir::Cache::archives="$HOME/gcc-packages" "$CC" "$CXX"
+
+    # Saved before the build, so that a night on which the new GCC breaks it
+    # keeps the packages too.
+    - name: Save the GCC packages
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/gcc-packages/*.deb
+        key: ${{ steps.restore.outputs.cache-primary-key }}
 
     - name: Report toolchain versions
       run: |
