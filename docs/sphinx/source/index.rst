@@ -178,7 +178,7 @@ Features
 
 - **Dynamic Type System**: Polymorphic value type using ``std::variant``
 - **UTF-8 Strings**: Text held as UTF-8 bytes, with byte-oriented operations
-- **Arbitrary Precision**: Number type with string-based storage
+- **Arbitrary Precision**: Decimal number type that keeps every digit
 - **Formats**: TOML, JSON and CBOR reading and writing
 - **Error Handling**: Consistent use of ``std::optional`` and ``std::expected``
 - **Modern C++**: Concepts, ranges, three-way comparison, and more

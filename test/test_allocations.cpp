@@ -127,6 +127,43 @@ TEST(timestamp_allocation_test, copying_the_parts_allocates_nothing)
     });
 }
 
+// Up to 19 significant digits are held in the number itself, and the zeros an
+// exponent stands for are not held.
+TEST(number_allocation_test, copying_up_to_19_digits_allocates_nothing)
+{
+    for (const char* text : { "0", "-7", "3.14", "9999999999999999999", "-0.1234567890123456789", "1e4095", "1e-4094", "nan" }) {
+        const dross::number original(text);
+        expect_no_allocation(text, [&] {
+            const dross::number copied(original);
+            std::ignore = copied.is_nan();
+        });
+    }
+}
+
+// Numbers of any length move without allocating.
+TEST(number_allocation_test, moving_allocates_nothing)
+{
+    for (const char* text : { "7", "12345678901234567890", "1234567890123456789012345678901234567890.5" }) {
+        dross::number original(text);
+        dross::number target(text);
+        expect_no_allocation(text, [&] {
+            dross::number moved(std::move(original));
+            target = std::move(moved);
+        });
+        EXPECT_EQ(std::string(target), text);
+    }
+}
+
+TEST(number_allocation_test, comparing_allocates_nothing)
+{
+    const dross::number longer("1234567890123456789012345678901234567890.5");
+    const dross::number wide("1e4095");
+    expect_no_allocation("compare", [&] {
+        EXPECT_LT(longer, wide);
+        EXPECT_EQ(wide, wide);
+    });
+}
+
 // Moving hands the source one new, empty storage, whatever it held.
 TEST(dictionary_allocation_test, moving_allocates_at_most_once)
 {

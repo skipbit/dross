@@ -1,138 +1,23 @@
 #include "dross/type/number.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
-#include <exception>
 #include <limits>
-#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace dross {
 
 namespace {
-// Internal NaN representation (implementation detail)
-constexpr const char* kNanValue = "__invalid__";
-
-/**
- * @brief Comprehensive number representation after parsing.
- *
- * This struct holds all parsed components of a number string, providing
- * a unified interface for all conversion operations. It avoids the need
- * for multiple parsing functions and ensures consistency across all
- * type conversions.
- */
-struct parsed_number {
-    bool is_negative = false;                    // Sign of the number
-    std::string integer_part = "0";              // Integer portion (without sign)
-    std::optional<std::string> fractional_part;  // Fractional portion (if any)
-    bool is_valid = true;                        // Whether parsing was successful
-
-    /**
-     * @brief Convert to double with proper error handling.
-     * @return std::optional<double> containing the value or nullopt on error
-     */
-    [[nodiscard]] std::optional<double> to_double() const
-    {
-        if (! is_valid) {
-            return std::nullopt;
-        }
-
-        // An exponent takes the place of the decimal point, whose character
-        // depends on the locale.
-        std::string text = (is_negative ? "-" : "") + integer_part;
-        if (fractional_part) {
-            text += *fractional_part + "e-" + std::to_string(fractional_part->size());
-        }
-
-        char* end = nullptr;
-        const double value = std::strtod(text.c_str(), &end);
-        if ((end != text.c_str() + text.size()) || std::isinf(value)) {
-            return std::nullopt;
-        }
-        return value;
-    }
-
-    /**
-     * @brief Convert to long long with proper overflow handling.
-     * @return std::optional<long long> containing the value or nullopt on error
-     */
-    [[nodiscard]] std::optional<long long> to_long_long() const
-    {
-        if (! is_valid) {
-            return std::nullopt;
-        }
-
-        // For long long conversion, we only use the integer part
-        const std::string int_str = (is_negative ? "-" : "") + integer_part;
-
-        try {
-            size_t processed = 0;
-            const long long value = std::stoll(int_str, &processed);
-            if (processed != int_str.length()) {
-                return std::nullopt;
-            }
-            return value;
-        } catch (const std::exception&) {
-            // Invalid conversion or overflow
-            return std::nullopt;
-        }
-    }
-
-    /**
-     * @brief Convert to int with rounding and clamping.
-     * @return int value with proper overflow protection
-     */
-    [[nodiscard]] int to_int() const
-    {
-        auto double_val = to_double();
-        if (! double_val) {
-            return 0;
-        }
-
-        // Apply rounding for decimal numbers
-        const double rounded = std::round(*double_val);
-
-        // Clamp to int range to prevent overflow
-        return static_cast<int>(std::clamp(rounded, static_cast<double>(std::numeric_limits<int>::min()), static_cast<double>(std::numeric_limits<int>::max())));
-    }
-};
-
-/**
- * @brief Split canonical number text into its components.
- *
- * @param str Canonical text or kNanValue
- * @return parsed_number, invalid for kNanValue
- */
-parsed_number parse_number_unified(const std::string& str)
-{
-    parsed_number result;
-
-    if (str == kNanValue) {
-        result.is_valid = false;
-        return result;
-    }
-
-    const size_t start = (str[0] == '-') ? 1 : 0;
-    result.is_negative = (start == 1);
-
-    const size_t dot = str.find('.', start);
-    if (dot == std::string::npos) {
-        result.integer_part = str.substr(start);
-    } else {
-        result.integer_part = str.substr(start, dot - start);
-        result.fractional_part = str.substr(dot + 1);
-    }
-
-    return result;
-}
-
 // Whether every character of str in [from, to) is a decimal digit.
 bool is_digits(const std::string& str, size_t from, size_t to)
 {
@@ -190,104 +75,92 @@ bool is_valid_number(const std::string& str)
 // input cannot ask for an arbitrarily long string.
 constexpr std::size_t kMaxExpandedDigits = 4096;
 
-/**
- * @brief Expand the exponent of a valid number string into decimal notation.
- *
- * Moves the decimal point in the text, so every digit that was written
- * survives. A string without an exponent is returned as it is. An expansion
- * longer than both kMaxExpandedDigits and the digits that were written gives
- * kNanValue, the only failure signal.
- *
- * @param str A string for which is_valid_number is true
- */
-std::string expand_exponent(const std::string& str)
-{
-    const size_t exp_pos = str.find_first_of("eE");
-    if (exp_pos == std::string::npos) {
-        return str;
-    }
-
-    const bool negative = (str[0] == '-');
-    const size_t start = ((str[0] == '-') || (str[0] == '+')) ? 1 : 0;
-    const std::string mantissa = str.substr(start, exp_pos - start);
-
+// A number as digits * 10^exponent. The digits have no zero at either end and
+// are empty for zero, which is not negative.
+struct scaled_digits {
     std::string digits;
-    size_t point = mantissa.length();
-    for (size_t i = 0; i < mantissa.length(); ++i) {
-        if (mantissa[i] == '.') {
-            point = i;
-        } else {
-            digits += mantissa[i];
-        }
-    }
+    std::int32_t exponent = 0;
+    bool negative = false;
+};
 
-    const size_t written_digits = digits.length();
-    const size_t first = digits.find_first_not_of('0');
-    if (first == std::string::npos) {
-        return "0";
+// The value of an exponent, as the digits after the 'e' with an optional sign,
+// or nullopt when it has more than 9 digits and so cannot stay within
+// kMaxExpandedDigits.
+std::optional<std::int64_t> read_exponent(const std::string_view text)
+{
+    const bool negative = text.starts_with('-');
+    std::string_view digits = text.substr((negative || text.starts_with('+')) ? 1 : 0);
+    digits.remove_prefix(std::min(digits.find_first_not_of('0'), digits.size()));
+    if (digits.size() > 9) {
+        return std::nullopt;
     }
-    digits.erase(0, first);
-    const long long leading = static_cast<long long>(point) - static_cast<long long>(first);
+    std::int64_t amount = 0;
+    std::from_chars(digits.data(), digits.data() + digits.size(), amount);
+    return negative ? -amount : amount;
+}
 
-    // An exponent this long cannot stay within kMaxExpandedDigits.
-    std::string exponent = str.substr(exp_pos + 1);
-    const bool exponent_negative = (exponent[0] == '-');
-    if ((exponent[0] == '-') || (exponent[0] == '+')) {
-        exponent.erase(0, 1);
-    }
-    exponent.erase(0, std::min(exponent.find_first_not_of('0'), exponent.length()));
-    if (exponent.length() > 9) {
-        return kNanValue;
-    }
-    const long long shift = exponent.empty() ? 0 : std::stoll(exponent);
-
-    // Digits before the decimal point once the exponent is applied.
-    const long long integer_digits = leading + (exponent_negative ? -shift : shift);
-    const auto length = static_cast<long long>(digits.length());
-    const long long total = (integer_digits <= 0) ? (1 - integer_digits + length) : std::max(integer_digits, length);
-    if (total > static_cast<long long>(std::max(kMaxExpandedDigits, written_digits))) {
-        return kNanValue;
-    }
-
-    std::string result;
-    if (integer_digits <= 0) {
-        result = "0." + std::string(static_cast<size_t>(-integer_digits), '0') + digits;
-    } else if (integer_digits >= length) {
-        result = digits + std::string(static_cast<size_t>(integer_digits - length), '0');
-    } else {
-        result = digits.substr(0, static_cast<size_t>(integer_digits)) + "." + digits.substr(static_cast<size_t>(integer_digits));
-    }
-
-    return negative ? ("-" + result) : result;
+// Whether digits * 10^exponent has more digits, written without an exponent,
+// than both kMaxExpandedDigits and written_digits.
+bool is_too_long(const std::size_t digit_count, const std::int64_t exponent, const std::size_t written_digits)
+{
+    const auto count = static_cast<std::int64_t>(digit_count);
+    const std::int64_t integer_digits = count + exponent;
+    const std::int64_t total = (integer_digits <= 0) ? (1 - exponent) : std::max(integer_digits, count);
+    return total > static_cast<std::int64_t>(std::max(kMaxExpandedDigits, written_digits));
 }
 
 /**
- * @brief The canonical form of a number string.
+ * @brief Read a number string.
  *
- * Expands an exponent, drops a leading '+', leading zeros of the integer part
- * and trailing zeros of the fraction, supplies "0" for an empty integer part,
- * and writes zero without a sign. Equal values therefore have equal text.
- * Every string that is not a number, or whose exponent expands beyond
- * kMaxExpandedDigits, becomes the one NaN.
+ * Gives nullopt for a string that is not a number, and for one whose exponent
+ * expands it beyond both kMaxExpandedDigits and the digits that were written.
  */
-std::string canonical_text(const std::string& str)
+std::optional<scaled_digits> read_scaled_digits(const std::string& str)
 {
     if (! is_valid_number(str)) {
-        return kNanValue;
+        return std::nullopt;
     }
 
-    const std::string expanded = expand_exponent(str);
-    if (expanded == kNanValue) {
-        return kNanValue;
+    const std::size_t start = ((str[0] == '-') || (str[0] == '+')) ? 1 : 0;
+    const std::size_t end = std::min(str.find_first_of("eE"), str.size());
+
+    scaled_digits result{ .digits = str.substr(start, end - start), .exponent = 0, .negative = (str[0] == '-') };
+    std::int64_t exponent = 0;
+    if (const std::size_t dot = result.digits.find('.'); dot != std::string::npos) {
+        result.digits.erase(dot, 1);
+        exponent = static_cast<std::int64_t>(dot) - static_cast<std::int64_t>(result.digits.size());
+    }
+    const std::size_t written_digits = result.digits.size();
+    result.digits.erase(0, std::min(result.digits.find_first_not_of('0'), written_digits));
+    if (result.digits.empty()) {
+        return scaled_digits{};
     }
 
-    const bool negative = (expanded[0] == '-');
-    const size_t start = ((expanded[0] == '-') || (expanded[0] == '+')) ? 1 : 0;
-    const std::string unsigned_part = expanded.substr(start);
+    if (end < str.size()) {
+        const auto written = read_exponent(std::string_view{ str }.substr(end + 1));
+        if (! written || is_too_long(result.digits.size(), exponent + *written, written_digits)) {
+            return std::nullopt;
+        }
+        exponent += *written;
+    }
 
-    const size_t dot = unsigned_part.find('.');
-    std::string integer = (dot == std::string::npos) ? unsigned_part : unsigned_part.substr(0, dot);
-    std::string fraction = (dot == std::string::npos) ? "" : unsigned_part.substr(dot + 1);
+    const std::size_t kept = result.digits.find_last_not_of('0') + 1;
+    exponent += static_cast<std::int64_t>(result.digits.size() - kept);
+    result.digits.resize(kept);
+    if (! std::in_range<std::int32_t>(exponent)) {
+        return std::nullopt;
+    }
+    result.exponent = static_cast<std::int32_t>(exponent);
+    return result;
+}
+
+// Drops leading zeros of the integer part and trailing zeros of the fraction
+// of unsigned decimal text, and supplies "0" for an empty integer part.
+std::string canonical_text(const std::string& str)
+{
+    const size_t dot = str.find('.');
+    std::string integer = str.substr(0, dot);
+    std::string fraction = (dot == std::string::npos) ? "" : str.substr(dot + 1);
 
     integer.erase(0, std::min(integer.find_first_not_of('0'), integer.length()));
     if (integer.empty()) {
@@ -296,12 +169,11 @@ std::string canonical_text(const std::string& str)
     const size_t last = fraction.find_last_not_of('0');
     fraction.erase((last == std::string::npos) ? 0 : (last + 1));
 
-    std::string result = integer;
     if (! fraction.empty()) {
-        result += '.';
-        result += fraction;
+        integer += '.';
+        integer += fraction;
     }
-    return (negative && (result != "0")) ? ("-" + result) : result;
+    return integer;
 }
 
 // Compare two number strings (handles both integers and decimals).
@@ -642,6 +514,7 @@ std::string join_quotient(const std::string& quotient, std::string decimal_part)
 // Divide two positive number strings (supports decimals). A quotient that
 // terminates within kMaxExpandedDigits digits is exact. Any other keeps
 // significant_digits significant digits, and 0 gives integer division.
+// b is not zero.
 std::string divide_positive_numbers(const std::string& a, const std::string& b, std::size_t significant_digits = kQuotientSignificantDigits)
 {
     number_parts pa(a);
@@ -656,10 +529,6 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
 
     const std::string dividend = pa.integer + pa.fractional;
     const std::string divisor = strip_leading_zeros(pb.integer + pb.fractional);
-    if (divisor == "0") {
-        return kNanValue;
-    }
-
     std::string quotient = "0";
     std::string remainder = "0";
     for (const char digit : dividend) {
@@ -696,13 +565,10 @@ std::string divide_positive_numbers(const std::string& a, const std::string& b, 
     return canonical_text(join_quotient(quotient, decimal_part));
 }
 
-// Modulo operation for positive numbers (a % b = a - floor(a/b) * b)
+// Modulo operation for positive numbers (a % b = a - floor(a/b) * b).
+// b is not zero.
 std::string modulo_positive_numbers(const std::string& a, const std::string& b)
 {
-    if (b == "0") {
-        return kNanValue;
-    }
-
     // For modulo, we need integer division (floor division)
     std::string quotient = divide_positive_numbers(a, b, 0);  // Integer division
 
@@ -740,13 +606,10 @@ std::string signed_sum(const std::string& a_abs, bool a_neg, const std::string& 
     return b_neg ? "-" + result : result;
 }
 
-// Perform string-based arithmetic on stored text (canonical or kNanValue)
-std::string perform_arithmetic(const std::string& na, const std::string& nb, char operation)
+// Perform string-based arithmetic on canonical text. There is no result for a
+// zero divisor, a modulo of a fraction or an unknown operator.
+std::optional<std::string> perform_arithmetic(const std::string& na, const std::string& nb, char operation)
 {
-    if ((na == kNanValue) || (nb == kNanValue)) {
-        return kNanValue;
-    }
-
     const bool a_neg = (na[0] == '-');
     const bool b_neg = (nb[0] == '-');
 
@@ -767,111 +630,127 @@ std::string perform_arithmetic(const std::string& na, const std::string& nb, cha
     }
     case '/': {
         if (nb == "0") {
-            return kNanValue;
+            return std::nullopt;
         }
         const std::string result = divide_positive_numbers(a_abs, b_abs);
-        if (result == kNanValue) {
-            return kNanValue;
-        }
         return (a_neg != b_neg) ? "-" + result : result;
     }
     case '%': {
         // Both are in canonical form, so a decimal point means a fraction.
         if ((nb == "0") || (na.find('.') != std::string::npos) || (nb.find('.') != std::string::npos)) {
-            return kNanValue;
+            return std::nullopt;
         }
         const std::string result = modulo_positive_numbers(a_abs, b_abs);
-        if (result == kNanValue) {
-            return kNanValue;
-        }
         // For modulo, result has same sign as dividend (a)
         return a_neg ? "-" + result : result;
     }
     default:
-        return kNanValue;
+        return std::nullopt;
     }
+}
+
+// The number of digits before the decimal point of digits * 10^exponent, which
+// is zero or less for a number below 1.
+std::int64_t integer_digit_count(const std::string_view digits, const std::int32_t exponent) noexcept
+{
+    return static_cast<std::int64_t>(digits.size()) + exponent;
+}
+
+// A number without an exponent. Empty digits are zero.
+std::string plain_text(const bool negative, const std::string_view digits, const std::int32_t exponent)
+{
+    if (digits.empty()) {
+        return "0";
+    }
+    const std::int64_t integer_digits = integer_digit_count(digits, exponent);
+    std::string result = negative ? "-" : "";
+    if (exponent >= 0) {
+        result.reserve(static_cast<std::size_t>(integer_digits) + 1);
+        result += digits;
+        result.append(static_cast<std::size_t>(exponent), '0');
+    } else if (integer_digits > 0) {
+        result.reserve(digits.size() + 2);
+        result += digits.substr(0, static_cast<std::size_t>(integer_digits));
+        result += '.';
+        result += digits.substr(static_cast<std::size_t>(integer_digits));
+    } else {
+        result.reserve(static_cast<std::size_t>(-std::int64_t{ exponent }) + 3);
+        result += "0.";
+        result.append(static_cast<std::size_t>(-integer_digits), '0');
+        result += digits;
+    }
+    return result;
+}
+
+// Compares digits * 10^exponent. The digits have no zero at either end and are
+// empty for zero. Allocation-free.
+std::weak_ordering compare_magnitudes(const std::string_view a, const std::int32_t a_exponent, const std::string_view b, const std::int32_t b_exponent) noexcept
+{
+    if (a.empty() || b.empty()) {
+        return a.size() <=> b.size();
+    }
+    // More digits before the decimal point means a larger magnitude.
+    const std::int64_t a_integer_digits = integer_digit_count(a, a_exponent);
+    const std::int64_t b_integer_digits = integer_digit_count(b, b_exponent);
+    if (a_integer_digits != b_integer_digits) {
+        return a_integer_digits <=> b_integer_digits;
+    }
+    return a <=> b;
+}
+
+bool is_written_as_floating_point(const std::string& text)
+{
+    return text.find_first_of(".eE") != std::string::npos;
 }
 }  // namespace
 
-class number::storage {
-public:
-    // Holds only the canonical form or kNanValue.
-    std::string number{ "0" };
-    bool floating_point = false;
+number::number() = default;
 
-    storage() = default;
-    explicit storage(const std::string& s)
-        : number(canonical_text(s))
-        , floating_point(is_written_as_floating_point(s))
-    {
-    }
-    storage(const std::string& s, bool floating_point)
-        : number(canonical_text(s))
-        , floating_point(floating_point)
-    {
-    }
+number::number(const number& other) = default;
 
-    void assign(const std::string& s)
-    {
-        number = canonical_text(s);
-        floating_point = is_written_as_floating_point(s);
-    }
-
-private:
-    static bool is_written_as_floating_point(const std::string& s)
-    {
-        return (s.find_first_of(".eE") != std::string::npos);
-    }
-};
-
-number::number()
-    : _store(std::make_unique<storage>())
-{
-}
-
-number::number(const number& other)
-    : _store(std::make_unique<storage>(*(other._store)))
-{
-}
-
-// The accessors dereference _store without checking, so a moved-from number
-// keeps an empty storage rather than a null one.
-number::number(number&& other) noexcept
-    : _store(std::move(other._store))
-{
-    other._store = std::make_unique<storage>();
-}
+number::number(number&& other) noexcept = default;
 
 number::number(const char* s)
-    : _store(std::make_unique<storage>(s))
+    : number(std::string(s))
 {
 }
 
 number::number(const std::string& s)
-    : _store(std::make_unique<storage>(s))
+    : _store(read(s, is_written_as_floating_point(s)))
+{
+}
+
+number::number(storage store) noexcept
+    : _store(std::move(store))
 {
 }
 
 number::number(const std::string& text, bool floating_point)
-    : _store(std::make_unique<storage>(text, floating_point))
+    : _store(read(text, floating_point))
 {
 }
 
 number::~number() = default;
 
+number::storage number::read(const std::string& text, bool floating_point)
+{
+    const auto parts = read_scaled_digits(text);
+    return parts ? storage(parts->digits, parts->exponent, parts->negative, floating_point) : storage::nan();
+}
+
 bool number::is_nan() const
 {
-    return (_store->number == kNanValue);
+    return _store.is_nan();
 }
 
 bool number::is_integer() const
 {
-    return (! is_nan()) && (_store->number.find('.') == std::string::npos);
+    return (! is_nan()) && (_store.exponent() >= 0);
 }
 
 bool number::is_floating_point() const
 {
-    return (! is_nan()) && _store->floating_point;
+    return _store.is_floating_point();
 }
 
 bool number::equals(const number& other) const
@@ -881,27 +760,21 @@ bool number::equals(const number& other) const
 
 std::weak_ordering number::compare(const number& other) const noexcept
 {
-    // Handle invalid numbers
-    const bool valid1 = is_valid_number(_store->number);
-    const bool valid2 = is_valid_number(other._store->number);
-
     // NaN is one value, below every number.
-    if ((! valid1) || (! valid2)) {
-        if ((! valid1) && (! valid2)) {
-            return std::weak_ordering::equivalent;
-        }
-        return valid1 ? std::weak_ordering::greater : std::weak_ordering::less;
+    if (other.is_nan()) {
+        return is_nan() ? std::weak_ordering::equivalent : std::weak_ordering::greater;
     }
-
-    // Both are valid numbers
-    const int cmp = compare_numbers(_store->number, other._store->number);
-    if (cmp < 0) {
+    if (is_nan()) {
         return std::weak_ordering::less;
     }
-    if (cmp > 0) {
-        return std::weak_ordering::greater;
+    if (_store.is_negative() != other._store.is_negative()) {
+        return _store.is_negative() ? std::weak_ordering::less : std::weak_ordering::greater;
     }
-    return std::weak_ordering::equivalent;
+
+    storage::digit_buffer buffer{};
+    storage::digit_buffer other_buffer{};
+    const auto magnitude = compare_magnitudes(_store.digits(buffer), _store.exponent(), other._store.digits(other_buffer), other._store.exponent());
+    return _store.is_negative() ? (0 <=> magnitude) : magnitude;
 }
 
 bool number::operator==(const number& other) const
@@ -919,70 +792,84 @@ std::weak_ordering number::operator<=>(const number& other) const noexcept
     return compare(other);
 }
 
-number& number::operator=(const number& other)
-{
-    _store->number = other._store->number;
-    _store->floating_point = other._store->floating_point;
-    return *this;
-}
+number& number::operator=(const number& other) = default;
 
-number& number::operator=(number&& other) noexcept
-{
-    if (this != &other) {
-        // Handing our storage to the source keeps both usable without
-        // allocating. Swapping with a new zero releases the digits that
-        // storage was carrying, which assigning would leave held.
-        _store.swap(other._store);
-        storage zero;
-        other._store->number.swap(zero.number);
-        other._store->floating_point = false;
-    }
-    return *this;
-}
+number& number::operator=(number&& other) noexcept = default;
 
 number& number::operator=(const char* s)
 {
-    _store->assign(s);
+    *this = number(s);
     return *this;
 }
 
 number& number::operator=(const std::string& s)
 {
-    _store->assign(s);
+    *this = number(s);
     return *this;
+}
+
+// Every digit, without an exponent. This is not NaN.
+std::string number::text() const
+{
+    storage::digit_buffer buffer{};
+    return plain_text(_store.is_negative(), _store.digits(buffer), _store.exponent());
 }
 
 number::operator std::string() const
 {
-    return is_nan() ? "NaN" : _store->number;
+    return is_nan() ? "NaN" : text();
 }
 
 number::operator int() const
 {
-    auto parsed = parse_number_unified(_store->number);
-    return parsed.to_int();
+    // Clamp to int range to prevent overflow
+    constexpr auto kLowest = static_cast<double>(std::numeric_limits<int>::min());
+    constexpr auto kHighest = static_cast<double>(std::numeric_limits<int>::max());
+    return static_cast<int>(std::clamp(std::round(static_cast<double>(*this)), kLowest, kHighest));
 }
 
 number::operator double() const
 {
-    auto parsed = parse_number_unified(_store->number);
-    auto val = parsed.to_double();
-    return val ? *val : 0.0;
+    if (is_nan() || _store.is_zero()) {
+        return 0.0;
+    }
+    // Written with an exponent and no decimal point, whose character depends
+    // on the locale.
+    storage::digit_buffer buffer{};
+    std::string scientific = _store.is_negative() ? "-" : "";
+    scientific += _store.digits(buffer);
+    scientific += 'e';
+    scientific += std::to_string(_store.exponent());
+    const double amount = std::strtod(scientific.c_str(), nullptr);
+    return std::isinf(amount) ? 0.0 : amount;
 }
 
 number::operator long long() const
 {
-    auto parsed = parse_number_unified(_store->number);
-    auto val = parsed.to_long_long();
-    return val ? *val : 0LL;
+    storage::digit_buffer buffer{};
+    const std::string_view digits = _store.digits(buffer);
+    const std::int64_t integer_digits = integer_digit_count(digits, _store.exponent());
+    if (is_nan() || (integer_digits <= 0) || (integer_digits > std::numeric_limits<long long>::digits10 + 1)) {
+        return 0;
+    }
+    std::string integer = (_store.is_negative() ? "-" : "") + std::string(digits.substr(0, static_cast<std::size_t>(integer_digits)));
+    integer.append(static_cast<std::size_t>(std::max<std::int32_t>(_store.exponent(), 0)), '0');
+    long long amount = 0;
+    const auto read = std::from_chars(integer.data(), integer.data() + integer.size(), amount);
+    return (read.ec == std::errc{}) ? amount : 0;
 }
 
 // Arithmetic operators
 number number::calculate(const number& other, char op) const
 {
-    number result{ perform_arithmetic(_store->number, other._store->number, op) };
-    result._store->floating_point = (result._store->floating_point || _store->floating_point || other._store->floating_point);
-    return result;
+    if (is_nan() || other.is_nan()) {
+        return nan();
+    }
+    const std::optional<std::string> result = perform_arithmetic(text(), other.text(), op);
+    if (! result) {
+        return nan();
+    }
+    return { *result, is_floating_point() || other.is_floating_point() || is_written_as_floating_point(*result) };
 }
 
 number number::operator+(const number& other) const
@@ -1044,7 +931,7 @@ number& number::operator%=(const number& other)
 // Static NaN accessor
 number number::nan()
 {
-    return number{ kNanValue };
+    return number{ storage::nan() };
 }
 
 // Stream output operator

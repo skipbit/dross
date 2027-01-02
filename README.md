@@ -11,7 +11,7 @@
 
 ## ✨ Key Features
 
-- **🔢 Arbitrary Precision Arithmetic** - String-based numbers that do not overflow; a quotient that does not terminate within 4096 digits keeps 34 significant digits
+- **🔢 Arbitrary Precision Arithmetic** - Decimal numbers that do not overflow; a quotient that does not terminate within 4096 digits keeps 34 significant digits
 - **🧵 Dynamic Type System** - Unified `value` type using `std::variant`
 - **🔧 Platform Utilities** - Environment, filesystem, and XDG support on Linux and macOS
 - **⚡ No Third-Party Dependencies** - Only the C++ standard library and the system's threads
@@ -167,7 +167,7 @@ int main()
 
 ### Type System
 - **`boolean`** - Type-safe boolean operations with logical operators
-- **`number`** - Arbitrary precision arithmetic with string-based storage
+- **`number`** - Arbitrary precision decimal arithmetic
 - **`string`** - UTF-8 text held as bytes, with byte-oriented operations
 - **`timestamp`** - Date and time handling with timezone support
 - **`timezone`** - Type-safe timezone representation with ISO 8601 support
