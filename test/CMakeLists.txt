@@ -59,6 +59,7 @@ target_sources(${TEST_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/type/test_type.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/format/test_cbor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/format/test_json.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/format/test_json_header.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/format/test_toml.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_accept_pause.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ipc/test_backoff.cpp
