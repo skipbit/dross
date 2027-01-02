@@ -93,6 +93,7 @@ The library works toward these goals. They guide design decisions, but they are 
 ## 4. Coding Style
 
 *   **`Pimpl` Idiom:** To maintain ABI stability, actively use the `Pimpl` (Pointer to implementation) idiom for classes in public headers. Hide internal implementation in private classes named `storage` or `impl`.
+    *   A small value type that programs make many of may hold its members directly, to save the allocation. `timestamp` and `number` do. Changing the size of such a class breaks the ABI.
 *   **Error Handling:**
     *   Do not use exceptions.
     *   For operations that may fail, return `std::optional` or `std::expected`.

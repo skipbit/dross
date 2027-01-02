@@ -113,6 +113,13 @@ Changed
   of fractions. A few bytes stand for thousands of such zeros, so a
   listener could be made to use far more memory than the message takes
 
+- A ``number`` takes less memory. The zeros an exponent stands for take
+  none, so ``1e4095`` takes what ``1`` does, where it used to take over
+  4000 bytes. Up to 19 significant digits are held in the ``number``
+  itself, which is now 16 bytes, so copying such a number allocates
+  nothing. Moving any number allocates nothing. On 64-bit Linux, a
+  ``value`` holding ``7`` takes 32 bytes instead of 80
+
 - The line written to standard error when a task or a callback lets an
   exception out of a run loop says "a task or a callback let an exception
   out"

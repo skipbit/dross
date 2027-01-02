@@ -3,9 +3,12 @@
 #include <array>
 #include <charconv>
 #include <compare>
+#include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <type_traits>
 
@@ -21,17 +24,17 @@ template <typename T>
 concept number_type = std::is_arithmetic_v<T>;
 
 /**
- * @brief Arbitrary precision number class with string-based storage.
+ * @brief Arbitrary precision decimal number.
  *
- * The number class provides arbitrary precision arithmetic operations using
- * string-based internal representation. This allows handling numbers of any
+ * The number class provides arbitrary precision arithmetic operations on
+ * decimal digits. This allows handling numbers of any
  * size without overflow concerns, making it suitable for financial calculations,
  * cryptographic operations, and scientific computing where precision is critical.
  *
  * Key features:
  * - Arbitrary precision arithmetic (no overflow); a quotient that does not
  *   terminate within 4096 digits keeps 34 significant digits
- * - String-based storage for maximum precision
+ * - Every decimal digit is kept
  * - Support for integers and floating-point numbers
  * - Full set of arithmetic and comparison operators
  * - Conversion to/from standard arithmetic types
@@ -43,12 +46,15 @@ concept number_type = std::is_arithmetic_v<T>;
  * - Construction: O(n) where n is the number of digits
  * - Arithmetic operations: O(max(m,n)) for addition/subtraction, O(m*n) for multiplication
  * - Comparisons: O(min(m,n)) for most cases
- * - Memory usage: Proportional to the number of digits
+ * - Memory usage: 16 bytes up to 19 significant digits, and proportional to
+ *   the significant digits beyond. The zeros an exponent stands for take none
  *
  * Error handling:
  * - Invalid operations return NaN instead of throwing exceptions
  * - Division by zero results in NaN
  * - Invalid string representations result in NaN
+ * - A last nonzero digit more than 2^31 places from the decimal point results
+ *   in NaN
  *
  * Thread safety:
  * - Const operations are thread-safe
@@ -97,9 +103,9 @@ public:
      * @param str Null-terminated string representation of the number
      *
      * Accepts decimal numbers in standard notation (e.g., "123", "-45.67", "1.23e-4").
-     * An exponent is expanded in the text, keeping every digit: "1e3" is stored
-     * as 1000. An expansion longer than 4096 digits, and longer than the
-     * number as written, results in NaN, as do invalid strings. A decimal
+     * An exponent keeps every digit: "1e3" is 1000. A number that is longer
+     * than 4096 digits without its exponent, and longer than it was written,
+     * results in NaN, as do invalid strings. A decimal
      * point or an exponent in the text makes a floating-point number.
      */
     explicit number(const char* str);
@@ -109,9 +115,9 @@ public:
      * @param str String representation of the number
      *
      * Accepts decimal numbers in standard notation (e.g., "123", "-45.67", "1.23e-4").
-     * An exponent is expanded in the text, keeping every digit: "1e3" is stored
-     * as 1000. An expansion longer than 4096 digits, and longer than the
-     * number as written, results in NaN, as do invalid strings. A decimal
+     * An exponent keeps every digit: "1e3" is 1000. A number that is longer
+     * than 4096 digits without its exponent, and longer than it was written,
+     * results in NaN, as do invalid strings. A decimal
      * point or an exponent in the text makes a floating-point number.
      */
     explicit number(const std::string& str);
@@ -445,8 +451,80 @@ public:
     static number nan();
 
 private:
+    // Holds NaN or digits * 10^exponent. The digits end in no zero, so equal
+    // values are held alike. An integer of up to 19 digits is held in place,
+    // and more digits as text of their own.
+    class storage {
+    public:
+        // The most digits that every std::uint64_t has room for
+        static constexpr std::size_t kDigitsInPlace = 19;
+
+        // Room for the digits held in place, as text
+        using digit_buffer = std::array<char, kDigitsInPlace>;
+
+        // Zero
+        storage() noexcept;
+
+        // The digits have no zero at either end, and are empty for zero.
+        storage(std::string_view digits, std::int32_t exponent, bool negative, bool floating_point);
+
+        storage(const storage& other);
+        storage(storage&& other) noexcept;
+        ~storage();
+
+        storage& operator=(const storage& other);
+        storage& operator=(storage&& other) noexcept;
+
+        static storage nan() noexcept;
+
+        [[nodiscard]] bool is_nan() const noexcept;
+        [[nodiscard]] bool is_zero() const noexcept;
+        [[nodiscard]] bool is_negative() const noexcept;
+        [[nodiscard]] bool is_floating_point() const noexcept;
+        [[nodiscard]] std::int32_t exponent() const noexcept;
+
+        // The digits, written to buffer when they are held in place. They are
+        // empty for zero.
+        [[nodiscard]] std::string_view digits(digit_buffer& buffer) const noexcept;
+
+    private:
+        enum class form : std::uint8_t {
+            nan,
+            in_place,
+            text
+        };
+
+        void take(storage& other) noexcept;
+        void clear() noexcept;
+
+        // Which member is in use is for storage to know, and to destroy.
+        union digit_holder {
+            digit_holder() noexcept;
+            digit_holder(const digit_holder&) = delete;
+            digit_holder(digit_holder&&) = delete;
+            ~digit_holder();
+
+            digit_holder& operator=(const digit_holder&) = delete;
+            digit_holder& operator=(digit_holder&&) = delete;
+
+            std::uint64_t integer;
+            std::unique_ptr<const std::string> text;
+        };
+
+        // The members after the first keep this to 16 bytes.
+        digit_holder _digits;
+        std::int32_t _exponent{ 0 };
+        form _form{ form::in_place };
+        bool _negative{ false };
+        bool _floating_point{ false };
+    };
+
+    explicit number(storage store) noexcept;
     number(const std::string& text, bool floating_point);
 
+    static storage read(const std::string& text, bool floating_point);
+
+    [[nodiscard]] std::string text() const;
     [[nodiscard]] number calculate(const number& other, char op) const;
 
     template <number_type T>
@@ -461,8 +539,7 @@ private:
         }
     }
 
-    class storage;
-    std::unique_ptr<storage> _store;
+    storage _store;
 };
 
 /**

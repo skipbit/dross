@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <compare>
+#include <cstddef>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -750,9 +751,42 @@ TEST(number_test, moved_from_can_be_used_as_zero)
     const dross::number moved(std::move(original));
 
     EXPECT_EQ(original, dross::number(0));
+    EXPECT_TRUE(original.is_integer());
     EXPECT_EQ(original + dross::number(1), dross::number(1));
     original = dross::number{ "2.5" };
     EXPECT_EQ(std::string(original), "2.5");
+}
+
+// The size is part of the ABI.
+TEST(number_test, takes_16_bytes)
+{
+    EXPECT_EQ(sizeof(dross::number), 16U);
+}
+
+// 19 significant digits are held in the number, and 20 as text of their own.
+TEST(number_test, numbers_around_19_digits_are_kept)
+{
+    const std::vector<std::string> ascending = { "-99999999999999999999", "-9999999999999999999", "999999999999999999.9", "9999999999999999999", "18446744073709551615", "18446744073709551616", "99999999999999999999", "100000000000000000000" };
+    for (std::size_t i = 0; i < ascending.size(); ++i) {
+        const dross::number n{ ascending[i] };
+        EXPECT_EQ(std::string(n), ascending[i]);
+        for (std::size_t j = 0; j < ascending.size(); ++j) {
+            EXPECT_EQ(n <=> dross::number{ ascending[j] }, i <=> j) << ascending[i] << " and " << ascending[j];
+            dross::number assigned{ ascending[j] };
+            assigned = n;
+            EXPECT_EQ(std::string(assigned), ascending[i]) << "over " << ascending[j];
+        }
+    }
+}
+
+TEST(number_test, long_long_is_zero_beyond_its_range)
+{
+    for (const char* text : { "9223372036854775808", "-9223372036854775809", "9999999999999999999", "1e18000", "1e19", "nan" }) {
+        EXPECT_EQ(static_cast<long long>(dross::number{ text }), 0LL) << text;
+    }
+    EXPECT_EQ(static_cast<long long>(dross::number{ "9223372036854775807.9" }), std::numeric_limits<long long>::max());
+    EXPECT_EQ(static_cast<long long>(dross::number{ "-9223372036854775808.9" }), std::numeric_limits<long long>::min());
+    EXPECT_EQ(static_cast<long long>(dross::number{ "9e18" }), 9000000000000000000LL);
 }
 
 TEST(number_test, assignment_operator_number)
