@@ -85,8 +85,8 @@ struct token {
     std::string content;
 };
 
-// Takes a text apart into tokens, and checks that they make one JSON value.
-// Whether a name repeats is left to the caller, who keeps the names.
+// Takes a text apart into tokens, and checks that they make one JSON value
+// whose objects each have a name once.
 class reader final {
 public:
     explicit reader(const std::string_view text)
@@ -105,16 +105,16 @@ public:
             }
             return make_token(token_kind::end_of_text, _at);
         case expectation::first_item:
-            if (current() == _closers.back()) {
+            if (current() == _open.back().closer) {
                 return close();
             }
             break;
         case expectation::next_item:
-            if (current() == _closers.back()) {
+            if (current() == _open.back().closer) {
                 return close();
             }
             if (current() != ',') {
-                return refuse(_at, std::string("expected ',' or '") + _closers.back() + "'");
+                return refuse(_at, std::string("expected ',' or '") + _open.back().closer + "'");
             }
             ++_at;
             skip_whitespace();
@@ -122,7 +122,7 @@ public:
         case expectation::value:
             return read_value();
         }
-        return (_closers.back() == '}') ? read_name() : read_value();
+        return (_open.back().closer == '}') ? read_name() : read_value();
     }
 
     // An error for the part of the text that starts at offset.
@@ -141,6 +141,13 @@ private:
         first_item,  // or the end of the array or object just opened
         next_item,   // after a comma, or the end of the array or object
         nothing,
+    };
+
+    // An array or an object that is open.
+    struct open_container {
+        char closer;
+        // The names an object has had so far
+        std::set<std::string> names;
     };
 
     // The current character, or a NUL, which no token has, at the end.
@@ -164,15 +171,15 @@ private:
 
     void value_read()
     {
-        _expected = _closers.empty() ? expectation::nothing : expectation::next_item;
+        _expected = _open.empty() ? expectation::nothing : expectation::next_item;
     }
 
     std::expected<token, error> open(const token_kind kind, const char closer)
     {
-        if (_closers.size() == kMaximumDepth) {
+        if (_open.size() == kMaximumDepth) {
             return refuse(_at, too_deep_message());
         }
-        _closers.push_back(closer);
+        _open.push_back(open_container{ .closer = closer, .names = {} });
         _expected = expectation::first_item;
         ++_at;
         return make_token(kind, _at - 1);
@@ -180,8 +187,8 @@ private:
 
     token close()
     {
-        const auto kind = (_closers.back() == '}') ? token_kind::end_object : token_kind::end_array;
-        _closers.pop_back();
+        const auto kind = (_open.back().closer == '}') ? token_kind::end_object : token_kind::end_array;
+        _open.pop_back();
         value_read();
         ++_at;
         return make_token(kind, _at - 1);
@@ -202,6 +209,9 @@ private:
             return refuse(_at, "expected ':'");
         }
         ++_at;
+        if (! _open.back().names.insert(name->content).second) {
+            return refuse(name->start, "the name " + std::string(name->spelling) + " appears twice in an object");
+        }
         _expected = expectation::value;
         return name;
     }
@@ -364,8 +374,8 @@ private:
     std::string_view _text;
     std::size_t _at{ 0 };
     expectation _expected{ expectation::value };
-    // What ends each array and object that is open, the innermost last
-    std::vector<char> _closers;
+    // The arrays and objects that are open, the innermost last
+    std::vector<open_container> _open;
 };
 
 // Puts the spellings of tokens together as a text, with the whitespace and
@@ -443,11 +453,6 @@ private:
     std::string _text;
 };
 
-std::string repeated_name_message(const std::string_view spelling)
-{
-    return "the name " + std::string(spelling) + " appears twice in an object";
-}
-
 // Puts a value together from the tokens of a text.
 class builder final {
 public:
@@ -466,7 +471,8 @@ public:
             close();
             break;
         case token_kind::name:
-            return name(part);
+            _open.back().name = part.content;
+            break;
         case token_kind::string:
             add(string{ part.content });
             break;
@@ -497,16 +503,6 @@ private:
         // The name of the value an object takes next
         std::string name;
     };
-
-    std::expected<void, std::string> name(const token& part)
-    {
-        container& innermost = _open.back();
-        if (std::get<dictionary>(innermost.items).contains(part.content)) {
-            return std::unexpected(repeated_name_message(part.spelling));
-        }
-        innermost.name = part.content;
-        return {};
-    }
 
     std::expected<void, std::string> add_number(const std::string_view spelling)
     {
@@ -564,17 +560,12 @@ public:
             _out.close(']');
             break;
         case token_kind::begin_object:
-            _names.emplace_back();
             _out.open('{');
             break;
         case token_kind::end_object:
-            _names.pop_back();
             _out.close('}');
             break;
         case token_kind::name:
-            if (! _names.back().insert(part.content).second) {
-                return std::unexpected(repeated_name_message(part.spelling));
-            }
             _out.name(part.spelling);
             break;
         case token_kind::string:
@@ -595,8 +586,6 @@ public:
 
 private:
     printer _out;
-    // The names in each object that is open, the innermost last
-    std::vector<std::set<std::string>> _names;
 };
 
 // Writes a value through a printer, which does not know of values.
