@@ -99,12 +99,13 @@ std::expected<data, error> serialize(const value& input, const layout& arrangeme
  * - A string that is not valid UTF-8, and a \\u escape for half of a
  *   surrogate pair
  * - Arrays and objects nested deeper than 128
- * - Numbers whose exponent expands them past 4096 digits, such as 1e5000
+ * - Numbers whose exponent expands them past 4096 digits, such as 1e5000,
+ *   and numbers whose exponents expand them by more than 16777216
+ *   characters in all
  * - A byte order mark
  *
- * A number with an exponent takes up to 4096 bytes for the few it is written
- * in, and every value takes more memory than its text. Limit the size of
- * input that comes from others.
+ * Every value takes more memory than its text. Limit the size of input that
+ * comes from others.
  */
 std::expected<value, error> deserialize(const data& input);
 

@@ -31,6 +31,8 @@ namespace {
 
 // How deep arrays and objects nest at most, the outermost being 1.
 constexpr std::size_t kMaximumDepth = 128;
+// How many characters the exponents of a text add to its numbers at most.
+constexpr std::size_t kMaximumExpansion = std::size_t{ 16 } * 1024 * 1024;
 
 std::string too_deep_message()
 {
@@ -510,6 +512,13 @@ private:
         if (amount.is_nan()) {
             return std::unexpected("a number expands past 4096 digits");
         }
+        if (spelling.find_first_of("eE") != std::string_view::npos) {
+            const std::size_t length = static_cast<std::string>(amount).size();
+            _expansion += (length > spelling.size()) ? (length - spelling.size()) : 0;
+            if (_expansion > kMaximumExpansion) {
+                return std::unexpected("exponents expand the numbers by more than " + std::to_string(kMaximumExpansion) + " characters in all");
+            }
+        }
         add(amount);
         return {};
     }
@@ -539,6 +548,8 @@ private:
 
     std::vector<container> _open;
     value _root;
+    // The characters that exponents have added so far
+    std::size_t _expansion{ 0 };
 };
 
 // Prints the tokens of a text as they are written in it.

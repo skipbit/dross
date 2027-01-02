@@ -150,6 +150,28 @@ TEST(json_deserialize_test, a_number_that_expands_too_far_is_refused)
     EXPECT_EQ(result.error().detail(), "line 1, column 5: a number expands past 4096 digits");
 }
 
+// A few characters stand for thousands, so many such numbers would take far
+// more memory than the text.
+TEST(json_deserialize_test, numbers_expand_up_to_a_limit_in_all)
+{
+    const auto repeated = [](const std::string& number, const std::size_t count) {
+        std::string text = "[" + number;
+        for (std::size_t i = 1; i < count; ++i) {
+            text += "," + number;
+        }
+        return text + "]";
+    };
+    // Each is expanded by 4090 characters, and 4102 of them by 16777180.
+    EXPECT_TRUE(dross::json::deserialize(repeated("1e4095", 4102)).has_value());
+    const auto result = dross::json::deserialize(repeated("1e4095", 4103));
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().detail(), "line 1, column 28716: exponents expand the numbers by more than 16777216 characters in all");
+    EXPECT_FALSE(dross::json::deserialize(repeated("1E-4090", 4200)).has_value());
+
+    EXPECT_TRUE(dross::json::format(repeated("1e4095", 4103), layout{}).has_value());
+    EXPECT_TRUE(dross::json::deserialize(repeated("1" + std::string(4095, '0'), 4103)).has_value());
+}
+
 TEST(json_deserialize_test, escapes_are_resolved)
 {
     EXPECT_EQ(read(R"("a\"b\\c\/d\b\f\n\r\t")"), dross::value{ "a\"b\\c/d\b\f\n\r\t" });
