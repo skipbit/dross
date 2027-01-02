@@ -180,6 +180,7 @@ int main()
 
 ### Format Layer
 - **`cbor`** - CBOR (RFC 8949) reading and writing of any `value`, or of a type with `value_traits`, exchangeable with other CBOR libraries
+- **`json`** - JSON (RFC 8259) reading and writing of a `value`, or of a type with `value_traits`, without losing a digit, and indenting of any JSON text
 - **`toml`** - TOML parsing into a `dictionary` and serialization back to TOML
 
 ### Platform Layer
@@ -254,7 +255,7 @@ ctest --preset release -V
 ## 🗺️ Roadmap
 
 ### Planned Features
-- **Format** - JSON, XML, YAML
+- **Format** - XML, YAML
 - **Concurrency** - Coroutines
 - **Multimedia** - Image processing, color management, transformations
 - **Application Support** - CLI parsing, logging, preferences
