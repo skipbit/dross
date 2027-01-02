@@ -81,26 +81,6 @@ bool is_bare_key_char(char c)
     return is_ascii_alnum(c) || (c == '_') || (c == '-');
 }
 
-// Appends a Unicode scalar value (no surrogates, at most U+10FFFF) as UTF-8.
-void append_utf8(std::string& text, char32_t code_point)
-{
-    if (code_point <= 0x7F) {
-        text += static_cast<char>(code_point);
-    } else if (code_point <= 0x7FF) {
-        text += static_cast<char>(0xC0U | (code_point >> 6U));
-        text += static_cast<char>(0x80U | (code_point & 0x3FU));
-    } else if (code_point <= 0xFFFF) {
-        text += static_cast<char>(0xE0U | (code_point >> 12U));
-        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
-        text += static_cast<char>(0x80U | (code_point & 0x3FU));
-    } else {
-        text += static_cast<char>(0xF0U | (code_point >> 18U));
-        text += static_cast<char>(0x80U | ((code_point >> 12U) & 0x3FU));
-        text += static_cast<char>(0x80U | ((code_point >> 6U) & 0x3FU));
-        text += static_cast<char>(0x80U | (code_point & 0x3FU));
-    }
-}
-
 /**
  * @brief TOML parser implementation using recursive descent parsing.
  *
